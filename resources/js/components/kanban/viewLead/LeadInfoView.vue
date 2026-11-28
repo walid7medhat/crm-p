@@ -1,27 +1,54 @@
 <template>
-    <div class="lead-info-view">
-        <div class="info-section">
-            <div class="info-section-head">
-                <div class="info-section-title mb-0">Lead Information</div>
-                <!-- emit(edit-request) for all info-->
-                <button v-if="showEditIcon && canEdit" class="lead-edit-inline-btn" @click="emit('edit-section', 'leadInfo')">
-                    <iconify-icon class="edit-icon-btn" color="var(--color-primary)" icon="lucide:pencil"></iconify-icon>
-                </button>
+    <div class="lead-info-view" :class="{ 'lead-info-view--mobile-rest': hideContactSection }">
+        <!-- Responsible Person — outside Lead Information (own strip above the card) -->
+        <div
+            v-if="$slots['before-lead-information']"
+            class="before-lead-information"
+        >
+            <slot name="before-lead-information" />
+        </div>
+
+        <!-- Lead Information -->
+        <div
+            v-if="!hideContactSection && !hideClientSection"
+            class="info-section info-section--client lead-information-wrap"
+        >
+            <div class="lead-information-header-row">
+                <div class="info-section-title mb-0">
+                    <iconify-icon icon="lucide:gem" class="lead-info-title-icon" aria-hidden="true"></iconify-icon>
+                    Lead Information
+                </div>
+                <div class="lead-information-header-actions">
+                    <button
+                        v-if="showEditIcon && canEdit"
+                        type="button"
+                        class="lead-edit-inline-btn"
+                        title="Edit lead information"
+                        @click="emit('edit-section', 'leadInfo')"
+                    >
+                        <iconify-icon class="edit-icon-btn" color="var(--color-primary)" icon="lucide:pencil"></iconify-icon>
+                    </button>
+                </div>
+            </div>
+            <div class="lead-information-panel">
+            <div v-if="$slots['lead-information-extra']" class="lead-information-extra">
+                <slot name="lead-information-extra" />
             </div>
             <div class="lead-info-grid">
-            <div class="info-group" v-if="lead?.salutation">
+            <!-- Lead Name / Source live in the top contact card (and modal title) — not repeated here -->
+            <div class="info-group info-group--client-field" v-if="lead?.salutation">
                 <label class="form-label-custom">Salutation</label>
                 <div class="info-value">{{ lead?.salutation || '—' }}</div>
             </div>
-            <div class="info-group">
+            <div class="info-group info-group--client-field">
                 <label class="form-label-custom">First Name</label>
                 <div class="info-value">{{ lead?.first_name || '—' }}</div>
             </div>
-            <div class="info-group">
+            <div class="info-group info-group--client-field">
                 <label class="form-label-custom">Last Name</label>
                 <div class="info-value">{{ lead?.last_name || '—' }}</div>
             </div>
-            <div class="info-group" v-if="lead?.work_phone">
+            <div class="info-group info-group--client-field" v-if="lead?.work_phone">
                 <label class="form-label-custom">Primary Phone</label>
                 <div class="phone-field-row">
                     <div class="info-value">
@@ -54,7 +81,7 @@
                     </template>
                 </div>
             </div>
-            <div class="info-group" v-if="lead?.email">
+            <div class="info-group info-group--client-field" v-if="lead?.email">
                 <label class="form-label-custom">Primary Email</label>
                 <div class="info-value">
                     <span v-if="canView">{{ lead?.email || '—' }}</span>
@@ -64,7 +91,7 @@
                     </span>
                 </div>
             </div>
-            <div class="info-group" v-if="lead?.work_phone_2">
+            <div class="info-group info-group--client-field" v-if="lead?.work_phone_2">
                 <label class="form-label-custom">Secondary Phone</label>
                 <div class="phone-field-row">
                     <div class="info-value">
@@ -97,7 +124,7 @@
                     </template>
                 </div>
             </div>
-            <div class="info-group" v-if="lead?.secondary_email">
+            <div class="info-group info-group--client-field" v-if="lead?.secondary_email">
                 <label class="form-label-custom">Secondary Email</label>
                 <div class="info-value">
                     <span v-if="canView">{{ lead?.secondary_email || '—' }}</span>
@@ -107,7 +134,7 @@
                     </span>
                 </div>
             </div>
-            <div class="info-group" v-if="lead?.whatsapp_username">
+            <div class="info-group info-group--client-field" v-if="lead?.whatsapp_username">
                 <label class="form-label-custom">WhatsApp Username</label>
                 <div class="phone-field-row">
                     <div class="info-value">
@@ -136,14 +163,30 @@
                 </div>
             </div>
             </div>
-            
+            </div>
         </div>
 
-        <div class="info-section" v-if="portalLinks.length || hasAdditionalQuestions || lead?.more_information">
-            <div class="info-section-title">More Information</div>
+        <div
+            class="info-section info-section--more"
+            v-if="portalLinks.length || hasAdditionalQuestions || lead?.more_information"
+        >
+            <div class="info-section-head">
+                <div class="info-section-title mb-0">More Information</div>
+                <button
+                    v-if="showEditIcon && canEdit"
+                    class="lead-edit-inline-btn"
+                    title="Edit more information"
+                    @click="emit('edit-section', 'leadInfo')"
+                >
+                    <iconify-icon class="edit-icon-btn" color="var(--color-primary)" icon="lucide:pencil"></iconify-icon>
+                </button>
+            </div>
 
-            <div v-if="portalLinks.length" class="info-group portal-links-group">
-                <label class="form-label-custom">Property Portal Links</label>
+            <div v-if="portalLinks.length" class="info-group portal-links-group more-info-block">
+                <label class="form-label-custom more-info-label">
+                    <iconify-icon icon="lucide:link-2" class="more-info-label-icon" aria-hidden="true"></iconify-icon>
+                    Property Portal Links
+                </label>
                 <div class="portal-links">
                     <a
                         v-for="(link, idx) in portalLinks"
@@ -154,29 +197,30 @@
                         class="portal-link-chip"
                         :class="`portal-link-chip--${link.portal}`"
                     >
-                        <iconify-icon
-                            :icon="link.portal === 'bayut' ? 'lucide:building-2' : (link.portal === 'propertyfinder' ? 'lucide:search' : 'lucide:external-link')"
-                        ></iconify-icon>
-                        <span class="portal-link-chip__label">{{ link.label }}</span>
-                        <span class="portal-link-chip__url">{{ link.url }}</span>
+                        <span class="portal-link-chip__icon" aria-hidden="true">
+                            <iconify-icon
+                                :icon="link.portal === 'bayut' ? 'lucide:building-2' : (link.portal === 'propertyfinder' ? 'lucide:search' : 'lucide:external-link')"
+                            ></iconify-icon>
+                        </span>
+                        <span class="portal-link-chip__copy">
+                            <span class="portal-link-chip__label">{{ link.label }}</span>
+                            <span class="portal-link-chip__url">{{ link.url }}</span>
+                        </span>
+                        <iconify-icon icon="lucide:arrow-up-right" class="portal-link-chip__go" aria-hidden="true"></iconify-icon>
                     </a>
                 </div>
             </div>
-            <!-- <div
-                v-else-if="expectsPortalLink"
-                class="info-group portal-links-group"
-            >
-                <label class="form-label-custom">Property Portal Links</label>
-                <div class="portal-links-missing">
-                    No Property Finder / Bayut listing URL was found in Bitrix comments or fields for this lead.
-                    Re-sync from Bitrix after the latest update so HTML/WhatsApp links are preserved.
-                </div>
-            </div> -->
             
             <!-- Hidden when it only held links already shown above as portal chips. -->
-            <div class="info-group" v-if="lead?.more_information && formattedMoreInformation">
-                <label class="form-label-custom">Comments</label>
-                <div class="info-value info-value-block">
+            <div
+                class="info-group more-info-block more-info-block--note"
+                v-if="lead?.more_information && formattedMoreInformation"
+            >
+                <label class="form-label-custom more-info-label">
+                    <iconify-icon icon="lucide:message-square-text" class="more-info-label-icon" aria-hidden="true"></iconify-icon>
+                    Comments
+                </label>
+                <div class="info-value info-value-block more-info-note">
                     <span
                         class="bitrix-rich-text"
                         v-html="formattedMoreInformation"
@@ -184,50 +228,29 @@
                 </div>
             </div>
 
-            <template v-if="questionRows.length">
-                <div class="info-group" v-for="row in questionRows" :key="row.key">
-                    <label class="form-label-custom">{{ formatQuestion(row.question) }}</label>
-                    <div class="info-value">
+            <div v-if="questionRows.length" class="more-info-qa-grid">
+                <div
+                    class="info-group more-info-qa-card"
+                    v-for="row in questionRows"
+                    :key="row.key"
+                >
+                    <label class="form-label-custom more-info-label">{{ formatQuestion(row.question) }}</label>
+                    <div class="info-value more-info-answer">
                         <span class="bitrix-rich-text" v-html="row.html"></span>
                     </div>
                 </div>
-            </template>
+            </div>
             <div v-else-if="!formattedMoreInformation && !portalLinks.length" class="info-empty">
                 No additional information
             </div>
         </div>
-        <!-- Ad tracking from WordPress — the API only sends it to super_admin and user #33. -->
-        <div v-if="trackingRows.length" class="info-section">
-            <div class="info-section-title">Ad Tracking</div>
-            <div class="info-group" v-for="row in trackingRows" :key="row.key">
-                <label class="form-label-custom">{{ row.label }}</label>
-                <div class="info-value" style="word-break: break-all;">
-                    <a
-                        v-if="row.key === 'landing_page' && /^https?:\/\//i.test(row.value)"
-                        :href="row.value"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                    >{{ row.value }}</a>
-                    <span v-else>{{ row.value }}</span>
-                </div>
-            </div>
-        </div>
- <!-- ✅ WhatsApp Qualification Section -->
-        <div v-if="lead?.whatsapp_qualification && lead.whatsapp_qualification.length > 0" class="info-section whatsapp-qualification-section">
-            <div class="info-section-title">WhatsApp Qualification</div>
-            
-            <div 
-                v-for="(item, index) in lead.whatsapp_qualification" 
-                :key="index"
-                class="info-group"
-            >
-                <label class="form-label-custom">{{ item.question }}</label>
-                <div class="info-value">{{ item.answer }}</div>
-            </div>
-        </div>
+        <!-- Client Requirement — after More Information (mobile Figma order) -->
         <div v-if="showClientRequirementArea" id="lead-section-requirements" class="client-requirement-wrap">
             <div class="client-requirement-header-row">
-                <div class="info-section-title mb-0">Client Requirement</div>
+                <div class="info-section-title mb-0">
+                    <iconify-icon icon="lucide:gem" class="client-req-title-icon" aria-hidden="true"></iconify-icon>
+                    Client Requirement
+                </div>
                 <div class="client-requirement-header-actions">
                     <button
                         v-if="showEditIcon && canEdit"
@@ -244,9 +267,10 @@
             <div class="client-requirement-panel">
                 <template v-if="hasPrimaryClientBlockContent">
                     <div class="client-req-block">
-                        <div v-if="showEditIcon && canEdit" class="client-req-block-actions">
+                        <div class="client-req-block-actions">
                             <div class="client-req-action-main">
                                 <button
+                                    v-if="showEditIcon && canEdit"
                                     type="button"
                                     class="client-qualification-btn"
                                     :class="{ 'is-active': qualificationSourceId === 'primary' }"
@@ -256,9 +280,17 @@
                                     <iconify-icon icon="lucide:badge-check" />
                                     <span>{{ qualificationSourceId === 'primary' ? 'Selected priority' : 'Set as priority' }}</span>
                                 </button>
+                                <span
+                                    v-else-if="qualificationSourceId === 'primary'"
+                                    class="client-qualification-btn is-active is-readonly"
+                                >
+                                    <iconify-icon icon="lucide:badge-check" />
+                                    <span>Selected priority</span>
+                                </span>
                             </div>
-                            <span class="client-req-created-at">{{ formatUpdatedAtDisplay(lead?.updated_at) }}</span>
+                            <span class="client-req-created-at">{{ formatShortDateDisplay(lead?.updated_at) }}</span>
                             <button
+                                v-if="showEditIcon && canEdit"
                                 type="button"
                                 class="lead-edit-inline-btn"
                                 title="Edit primary requirement"
@@ -267,7 +299,15 @@
                                 <iconify-icon class="edit-icon-btn" color="var(--color-primary)" icon="lucide:pencil"></iconify-icon>
                             </button>
                         </div>
-                        <div v-if="hasPrimaryClientCoreContent" class="client-requirement-list">
+                        <div v-if="primaryRequirementTags.length" class="client-req-tags" aria-label="Client requirement tags">
+                            <span
+                                v-for="(tag, tagIdx) in primaryRequirementTags"
+                                :key="`primary-tag-${tagIdx}`"
+                                class="client-req-tag"
+                                :class="`client-req-tag--${tag.tone}`"
+                            >{{ tag.label }}</span>
+                        </div>
+                        <div v-if="hasPrimaryClientCoreContent" class="client-requirement-list client-requirement-list--fields">
                             <div class="info-group client-req-location" v-if="lead?.area">
                                 <label class="form-label-custom">Location</label>
                                 <div class="info-value location-selected-view">
@@ -315,10 +355,6 @@
                             <div class="info-group" v-if="lead?.available_date != null">
                                 <label class="form-label-custom">Available Date</label>
                                 <div class="info-value">{{ lead?.available_date != null ? lead.available_date : '—' }}</div>
-                            </div>
-                            <div class="info-group" v-if="lead?.source_information">
-                                <label class="form-label-custom">Source Information</label>
-                                <div class="info-value">{{ lead?.source_information || '—' }}</div>
                             </div>
                             <div class="info-group" v-if="lead?.unqualified_status">
                                 <label class="form-label-custom">Unqualified Status</label>
@@ -452,9 +488,10 @@
                         v-else
                         class="client-req-block client-req-block--extra"
                     >
-                        <div v-if="showEditIcon && canEdit" class="client-req-block-actions">
+                        <div class="client-req-block-actions">
                             <div class="client-req-action-main">
                                 <button
+                                    v-if="showEditIcon && canEdit"
                                     type="button"
                                     class="client-qualification-btn"
                                     :class="{ 'is-active': qualificationSourceId === req.id }"
@@ -464,9 +501,17 @@
                                     <iconify-icon icon="lucide:badge-check" />
                                     <span>{{ qualificationSourceId === req.id ? 'Selected priority' : 'Set as priority'}}</span>
                                 </button>
+                                <span
+                                    v-else-if="qualificationSourceId === req.id"
+                                    class="client-qualification-btn is-active is-readonly"
+                                >
+                                    <iconify-icon icon="lucide:badge-check" />
+                                    <span>Selected priority</span>
+                                </span>
                             </div>
-                            <span class="client-req-created-at">{{ formatUpdatedAtDisplay(req.updated_at || req.created_at) }}</span>
+                            <span class="client-req-created-at">{{ formatShortDateDisplay(req.updated_at || req.created_at) }}</span>
                             <button
+                                v-if="showEditIcon && canEdit"
                                 type="button"
                                 class="lead-edit-inline-btn"
                                 title="Edit this requirement"
@@ -475,7 +520,19 @@
                                 <iconify-icon class="edit-icon-btn" color="var(--color-primary)" icon="lucide:pencil"></iconify-icon>
                             </button>
                         </div>
-                        <div class="client-requirement-list">
+                        <div
+                            v-if="extraRequirementTags(req).length"
+                            class="client-req-tags"
+                            aria-label="Client requirement tags"
+                        >
+                            <span
+                                v-for="(tag, tagIdx) in extraRequirementTags(req)"
+                                :key="`extra-${idx}-tag-${tagIdx}`"
+                                class="client-req-tag"
+                                :class="`client-req-tag--${tag.tone}`"
+                            >{{ tag.label }}</span>
+                        </div>
+                        <div class="client-requirement-list client-requirement-list--fields">
                             <div class="info-group client-req-location" v-if="req.area_label || req.area_id">
                                 <label class="form-label-custom">Location</label>
                                 <div class="info-value location-selected-view">
@@ -520,6 +577,38 @@
             </div>
         </div>
 
+        <!-- Mobile Figma: matching properties + qualification pills sit here -->
+        <slot name="after-client-requirement" />
+
+        <!-- Ad tracking from WordPress — the API only sends it to super_admin and user #33. -->
+        <div v-if="trackingRows.length" class="info-section">
+            <div class="info-section-title">Ad Tracking</div>
+            <div class="info-group" v-for="row in trackingRows" :key="row.key">
+                <label class="form-label-custom">{{ row.label }}</label>
+                <div class="info-value" style="word-break: break-all;">
+                    <a
+                        v-if="row.key === 'landing_page' && /^https?:\/\//i.test(row.value)"
+                        :href="row.value"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                    >{{ row.value }}</a>
+                    <span v-else>{{ row.value }}</span>
+                </div>
+            </div>
+        </div>
+ <!-- ✅ WhatsApp Qualification Section -->
+        <div v-if="lead?.whatsapp_qualification && lead.whatsapp_qualification.length > 0" class="info-section whatsapp-qualification-section">
+            <div class="info-section-title">WhatsApp Qualification</div>
+            
+            <div 
+                v-for="(item, index) in lead.whatsapp_qualification" 
+                :key="index"
+                class="info-group"
+            >
+                <label class="form-label-custom">{{ item.question }}</label>
+                <div class="info-value">{{ item.answer }}</div>
+            </div>
+        </div>
         <div
             v-if="showClientReqEditor && editingExtraIndex === null"
             ref="newClientReqEditorRef"
@@ -701,7 +790,10 @@
             </div>
         </div>
 
-        <MatchingPropertiesSection v-if="lead?.id && showMatchingProperties" :lead="lead" />
+        <MatchingPropertiesSection
+            v-if="lead?.id && showMatchingProperties && !hideMatching"
+            :lead="lead"
+        />
 
         <div v-if="showResponsibleSection && !lead?.hide_responsible_person" class="info-section">
             <div class="info-section-title">Responsible Person</div>
@@ -906,6 +998,21 @@ const props = defineProps({
     readonly: { type: Boolean, default: false },
     /** When true (e.g. Next Actions focus=matching), mount matching listings immediately. */
     preferMatching: {
+        type: Boolean,
+        default: false,
+    },
+    /** Mobile Lead View shows contact fields in LeadMobileContactCard instead. */
+    hideContactSection: {
+        type: Boolean,
+        default: false,
+    },
+    /** Hide Client Information card (mobile hero already shows contact). */
+    hideClientSection: {
+        type: Boolean,
+        default: false,
+    },
+    /** Mobile Lead View mounts MatchingPropertiesSection after Client Requirement. */
+    hideMatching: {
         type: Boolean,
         default: false,
     },
@@ -1579,7 +1686,6 @@ const hasClientTailContent = computed(() => {
     return Boolean(
         props.lead?.branch != null ||
             props.lead?.available_date != null ||
-            props.lead?.source_information ||
             props.lead?.unqualified_status ||
             props.lead?.why_lost_lead ||
             Object.keys(clientRequiredMetaFields.value).length > 0
@@ -1599,7 +1705,6 @@ const hasClientRequiredInfo = computed(() => {
             props.lead?.lead_type ||
             props.lead?.property_status ||
             props.lead?.purpose_buying ||
-            props.lead?.source_information ||
             props.lead?.budget > 0 ||
             props.lead?.budget_from > 0 ||
             props.lead?.budget_to > 0 ||
@@ -1649,6 +1754,73 @@ const formatUpdatedAtDisplay = (input) => {
     const d = new Date(input)
     if (Number.isNaN(d.getTime())) return 'Updated: —'
     return `Updated: ${d.toLocaleDateString('en-GB')}`
+}
+
+const formatShortDateDisplay = (input) => {
+    if (!input) return ''
+    const d = new Date(input)
+    if (Number.isNaN(d.getTime())) return ''
+    return d.toLocaleDateString('en-GB')
+}
+
+function locationCountryTag(areaValue) {
+    const name = String(areaValue || '').trim()
+    if (!name) return 'UAE'
+    const parts = name.split(',').map((p) => p.trim()).filter(Boolean)
+    if (parts.length > 1) return parts[parts.length - 1]
+    return locationSecondLine(name) || 'UAE'
+}
+
+function budgetTagFromSource(source) {
+    if (!source) return ''
+    const from = source.budget_from
+    const to = source.budget_to
+    if (from != null && to != null && from !== '' && to !== '' && Number(from) === Number(to)) {
+        return `${formatBudgetThousands(from)} AED`
+    }
+    if (to != null && to !== '' && Number(to) > 0) return `${formatBudgetThousands(to)} AED`
+    if (from != null && from !== '' && Number(from) > 0) return `${formatBudgetThousands(from)} AED`
+    if (source.budget != null && source.budget !== '' && Number(source.budget) > 0) {
+        return `${formatBudgetThousands(source.budget)} AED`
+    }
+    return ''
+}
+
+function buildRequirementTags(source, { isExtra = false } = {}) {
+    if (!source) return []
+    const tags = []
+    const area = isExtra ? (source.area_label || source.area) : source.area
+    const propertyType = isExtra ? (source.property_type_label || source.property_type) : source.property_type
+    const leadType = source.lead_type
+    const propertyStatus = source.property_status
+    const bedrooms = source.bedrooms
+    const purpose = source.purpose_buying
+    const isRent = String(leadType || '').toLowerCase() === 'rent'
+    const isPlots = isExtra ? isReqPlotsOrLand(source) : isPlotsOrLand.value
+
+    if (area) tags.push({ label: locationCountryTag(area), tone: 'geo' })
+    if (propertyType) tags.push({ label: String(propertyType), tone: 'type' })
+    if (leadType) tags.push({ label: displayLeadType(leadType), tone: 'deal' })
+    if (propertyStatus && !isRent) tags.push({ label: displayPropertyStatus(propertyStatus), tone: 'status' })
+    if (bedrooms !== null && bedrooms !== undefined && bedrooms !== '' && !isPlots) {
+        const beds = formatBedroomsDisplay(bedrooms)
+        tags.push({
+            label: beds === 'Studio' ? 'Studio' : `${beds} Bed`,
+            tone: 'beds',
+        })
+        // Keep a secondary bedrooms chip when design shows both “Bedrooms: 1” and “1 Bed”.
+        if (beds !== 'Studio') tags.push({ label: `Bedrooms: ${beds}`, tone: 'type' })
+    }
+    const budget = budgetTagFromSource(source)
+    if (budget) tags.push({ label: budget, tone: 'budget' })
+    if (purpose && !isRent) tags.push({ label: String(purpose), tone: 'purpose' })
+    return tags
+}
+
+const primaryRequirementTags = computed(() => buildRequirementTags(props.lead, { isExtra: false }))
+
+function extraRequirementTags(req) {
+    return buildRequirementTags(req, { isExtra: true })
 }
 
 const hasExtraBlockDisplay = (req) => {
@@ -2070,6 +2242,57 @@ const saveClientRequirement = async () => {
 </script>
 
 <style scoped>
+.before-lead-information {
+    margin: 0 0 8px;
+}
+
+.lead-information-wrap {
+    margin-bottom: 8px;
+    border: 1px solid #efe4f3;
+    border-radius: 10px;
+    background: #fff;
+    overflow: hidden;
+    box-shadow: 0 1px 0 rgba(var(--color-primary-rgb), 0.04);
+    padding: 0 !important;
+}
+
+.lead-information-header-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 0;
+    padding: 0 6px 0 0;
+    background: linear-gradient(90deg, #f7eef9 0%, #fff 68%);
+    border-bottom: 1px solid #f3eaf6;
+}
+
+.lead-information-header-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+.lead-information-panel {
+    padding: 8px 10px 10px;
+}
+
+.lead-information-header-row .info-section-title {
+    background: transparent;
+    border-bottom: none;
+    margin: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.lead-info-title-icon {
+    font-size: 14px;
+    color: var(--color-primary);
+    flex-shrink: 0;
+}
+
 .client-requirement-wrap {
     margin-bottom: 8px;
     border: 1px solid #efe4f3;
@@ -2106,6 +2329,15 @@ const saveClientRequirement = async () => {
     background: transparent;
     border-bottom: none;
     margin: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.client-req-title-icon {
+    font-size: 14px;
+    color: var(--color-primary);
+    flex-shrink: 0;
 }
 
 .client-req-block {
@@ -2418,9 +2650,20 @@ const saveClientRequirement = async () => {
 
 .info-section > .info-group,
 .info-section > .portal-links-group,
+.info-section > .more-info-qa-grid,
 .info-section .info-empty {
     margin-left: 10px;
     margin-right: 10px;
+}
+
+.info-section--more .more-info-qa-grid {
+    display: grid;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.info-section--more .more-info-qa-card {
+    margin-bottom: 0 !important;
 }
 
 
@@ -2439,16 +2682,30 @@ const saveClientRequirement = async () => {
     font-size: 15px;
 }
 
+.client-req-tags {
+    display: none;
+}
+
+.client-qualification-btn.is-readonly {
+    pointer-events: none;
+    cursor: default;
+}
+
 @media (max-width: 768px) {
     .client-req-block-actions {
         justify-content: flex-start;
         align-items: center;
+        gap: 8px;
+        margin-bottom: 10px;
     }
 
     .client-req-created-at {
         width: auto;
         margin-top: 0;
         align-self: auto;
+        font-size: 11px;
+        font-weight: 600;
+        color: #94a3b8;
     }
 
     .client-req-action-main {
@@ -2463,6 +2720,417 @@ const saveClientRequirement = async () => {
     .lead-info-grid,
     .client-requirement-list {
         grid-template-columns: 1fr;
+    }
+
+    .before-lead-information {
+        margin: 0 0 8px;
+    }
+
+    /* —— Mobile Lead Information: same card shell as Client Requirement —— */
+    .lead-information-wrap {
+        border: 1px solid rgba(var(--color-primary-rgb), 0.14) !important;
+        border-radius: 16px !important;
+        background:
+            radial-gradient(120% 80% at 0% 0%, rgba(var(--color-primary-rgb), 0.07) 0%, transparent 55%),
+            #fff !important;
+        box-shadow:
+            0 1px 0 rgba(255, 255, 255, 0.95) inset,
+            0 10px 24px rgba(var(--color-primary-rgb), 0.1) !important;
+        overflow: hidden;
+        padding: 0 !important;
+    }
+
+    .lead-information-header-row {
+        padding: 10px 12px;
+        background: transparent;
+        border-bottom: 1px solid rgba(var(--color-primary-rgb), 0.08);
+    }
+
+    .lead-information-header-row .info-section-title {
+        font-size: 11px !important;
+        font-weight: 800 !important;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--color-primary) !important;
+    }
+
+    .lead-information-header-row .info-section-title::before {
+        display: none !important;
+    }
+
+    .lead-information-panel {
+        padding: 10px 12px 12px;
+    }
+
+    .lead-information-extra {
+        margin-bottom: 10px;
+    }
+
+    .lead-information-extra :deep(.lm-contact-card) {
+        border: 0;
+        box-shadow: none;
+        background: transparent;
+        padding: 0;
+        border-radius: 0;
+    }
+
+    /* Contact card already shows name/phone — hide labeled client fields on mobile */
+    .lead-information-panel .info-group--client-field {
+        display: none !important;
+    }
+
+    .lead-information-panel .info-value {
+        border: 1px solid #e8e6ee;
+        border-radius: 10px;
+        padding: 8px 10px;
+        background: #fff;
+        font-weight: 650;
+    }
+
+    /* —— Mobile Client Requirement: separate tag cards —— */
+    .client-requirement-wrap {
+        border: 1px solid rgba(var(--color-primary-rgb), 0.14);
+        border-radius: 16px;
+        background:
+            radial-gradient(120% 80% at 0% 0%, rgba(var(--color-primary-rgb), 0.07) 0%, transparent 55%),
+            #fff;
+        box-shadow:
+            0 1px 0 rgba(255, 255, 255, 0.95) inset,
+            0 10px 24px rgba(var(--color-primary-rgb), 0.1);
+        overflow: hidden;
+    }
+
+    .client-requirement-header-row {
+        padding: 10px 12px;
+        background: transparent;
+        border-bottom: 1px solid rgba(var(--color-primary-rgb), 0.08);
+    }
+
+    .client-requirement-header-row .info-section-title {
+        font-size: 11px !important;
+        font-weight: 800 !important;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--color-primary) !important;
+    }
+
+    .client-requirement-panel {
+        padding: 10px 12px 12px;
+        gap: 10px;
+    }
+
+    .client-req-block {
+        padding: 12px;
+        border: 1px solid rgba(var(--color-primary-rgb), 0.1);
+        border-radius: 14px;
+        background: linear-gradient(145deg, #ffffff 0%, #faf8fc 100%);
+        box-shadow:
+            0 1px 0 rgba(255, 255, 255, 0.95) inset,
+            0 6px 14px rgba(15, 23, 42, 0.05);
+    }
+
+    .client-req-block + .client-req-block {
+        border-top: 1px solid rgba(var(--color-primary-rgb), 0.1);
+        padding-top: 12px;
+        margin-top: 0;
+    }
+
+    .client-qualification-btn {
+        min-height: 26px;
+        padding: 3px 10px;
+        border-radius: 999px;
+        font-size: 10px;
+        font-weight: 700;
+    }
+
+    .client-qualification-btn.is-active {
+        background: #ecfdf5;
+        border-color: #86efac;
+        color: #166534;
+    }
+
+    .client-req-tags {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .client-req-tag {
+        display: inline-flex;
+        align-items: center;
+        max-width: 100%;
+        padding: 5px 10px;
+        border-radius: 999px;
+        border: 1px solid transparent;
+        font-size: 11px;
+        font-weight: 650;
+        line-height: 1.2;
+        color: #1c1424;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        box-shadow: 0 1px 0 rgba(255, 255, 255, 0.7) inset;
+    }
+
+    .client-req-tag--geo {
+        color: #0369a1;
+        background: #e0f2fe;
+        border-color: #bae6fd;
+    }
+    .client-req-tag--type {
+        color: #92400e;
+        background: #fef3c7;
+        border-color: #fde68a;
+    }
+    .client-req-tag--deal {
+        color: #166534;
+        background: #dcfce7;
+        border-color: #bbf7d0;
+    }
+    .client-req-tag--status {
+        color: #9f1239;
+        background: #ffe4e6;
+        border-color: #fecdd3;
+    }
+    .client-req-tag--beds {
+        color: var(--color-primary);
+        background: rgba(var(--color-primary-rgb), 0.1);
+        border-color: rgba(var(--color-primary-rgb), 0.22);
+    }
+    .client-req-tag--budget {
+        color: #9d174d;
+        background: #fce7f3;
+        border-color: #fbcfe8;
+    }
+    .client-req-tag--purpose {
+        color: var(--color-primary);
+        background: rgba(var(--color-primary-rgb), 0.08);
+        border-color: rgba(var(--color-primary-rgb), 0.2);
+    }
+
+    /* Field grids stay for desktop; mobile uses tags for the core requirement. */
+    .client-requirement-list--fields {
+        display: none !important;
+    }
+
+    .client-requirement-list--tail {
+        display: grid !important;
+        grid-template-columns: 1fr;
+        gap: 8px;
+        margin-top: 10px;
+        padding-top: 10px;
+        border-top: 1px solid rgba(var(--color-primary-rgb), 0.08);
+    }
+
+    /* Lead Information keeps clear field labels on mobile */
+    .lead-info-view .info-section {
+        border-radius: 16px;
+        border: 1px solid rgba(var(--color-primary-rgb), 0.12);
+        box-shadow:
+            0 1px 0 rgba(255, 255, 255, 0.95) inset,
+            0 8px 18px rgba(var(--color-primary-rgb), 0.08);
+        overflow: hidden;
+    }
+
+    .lead-info-view .info-section-title,
+    .lead-info-view .info-section-head .info-section-title {
+        font-size: 11px !important;
+        font-weight: 800 !important;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--color-primary) !important;
+    }
+
+    .lead-info-view .form-label-custom {
+        display: block !important;
+        font-size: 11px !important;
+        font-weight: 700 !important;
+        color: #5c5366 !important;
+        margin-bottom: 4px !important;
+    }
+
+    .lead-info-view .info-value {
+        min-height: 34px;
+        font-size: 12px;
+    }
+
+    /* —— More Information: modern elevated mobile card —— */
+    .info-section--more {
+        position: relative;
+        padding: 0 !important;
+        border-radius: 18px !important;
+        border: 1px solid rgba(var(--color-primary-rgb), 0.14) !important;
+        background:
+            radial-gradient(120% 90% at 100% 0%, rgba(var(--color-primary-rgb), 0.1) 0%, transparent 52%),
+            linear-gradient(180deg, #ffffff 0%, #f8f6fa 100%) !important;
+        box-shadow:
+            0 1px 0 rgba(255, 255, 255, 0.95) inset,
+            0 12px 28px rgba(var(--color-primary-rgb), 0.12),
+            0 2px 6px rgba(15, 23, 42, 0.04) !important;
+        overflow: hidden;
+    }
+
+    .info-section--more::before {
+        content: '';
+        position: absolute;
+        inset: 0 0 auto 0;
+        height: 3px;
+        background: var(--gradient-primary);
+        opacity: 0.9;
+    }
+
+    .info-section--more > .info-section-title,
+    .info-section--more > .info-section-head {
+        margin: 0 !important;
+        padding: 14px 14px 10px !important;
+        border-bottom: 1px solid rgba(var(--color-primary-rgb), 0.08);
+        background: transparent !important;
+    }
+
+    .info-section--more > .info-section-head .info-section-title {
+        margin: 0 !important;
+        padding: 0 !important;
+        border-bottom: 0 !important;
+        background: transparent !important;
+    }
+
+    .info-section--more > .info-section-title::before,
+    .info-section--more > .info-section-head .info-section-title::before {
+        box-shadow: 0 0 0 3px rgba(var(--color-primary-rgb), 0.16);
+    }
+
+    .info-section--more > .more-info-block,
+    .info-section--more > .more-info-qa-grid,
+    .info-section--more > .info-empty {
+        padding-left: 12px;
+        padding-right: 12px;
+    }
+
+    .info-section--more > .more-info-block:first-of-type,
+    .info-section--more > .more-info-qa-grid:first-of-type {
+        padding-top: 10px;
+    }
+
+    .info-section--more > .more-info-block:last-child,
+    .info-section--more > .more-info-qa-grid:last-child,
+    .info-section--more > .info-empty:last-child {
+        padding-bottom: 14px;
+    }
+
+    .info-section--more .more-info-label {
+        font-size: 10px !important;
+        font-weight: 800 !important;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--color-primary) !important;
+        margin-bottom: 8px !important;
+    }
+
+    .info-section--more .more-info-qa-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 8px;
+        padding-top: 8px;
+        padding-bottom: 14px;
+    }
+
+    .info-section--more .more-info-qa-card {
+        margin: 0 !important;
+        padding: 10px 12px;
+        border-radius: 14px;
+        border: 1px solid rgba(255, 255, 255, 0.8);
+        background: linear-gradient(145deg, #ffffff 0%, #f7f4fa 100%);
+        box-shadow:
+            0 1px 0 rgba(255, 255, 255, 0.95) inset,
+            0 6px 14px rgba(15, 23, 42, 0.06);
+    }
+
+    .info-section--more .more-info-answer {
+        min-height: auto !important;
+        border: 0 !important;
+        background: transparent !important;
+        padding: 0 !important;
+        font-size: 12px !important;
+        font-weight: 600 !important;
+        color: #2a2230 !important;
+        align-items: flex-start !important;
+        display: block !important;
+        line-height: 1.45;
+    }
+
+    .info-section--more .more-info-block--note {
+        margin-top: 4px;
+        margin-bottom: 4px;
+    }
+
+    .info-section--more .more-info-note {
+        min-height: auto !important;
+        border-radius: 14px !important;
+        border: 1px solid rgba(var(--color-primary-rgb), 0.12) !important;
+        background:
+            linear-gradient(145deg, #ffffff 0%, rgba(var(--color-primary-rgb), 0.04) 100%) !important;
+        padding: 12px !important;
+        box-shadow:
+            0 1px 0 rgba(255, 255, 255, 0.9) inset,
+            0 6px 14px rgba(var(--color-primary-rgb), 0.08);
+        font-size: 12px !important;
+        font-weight: 500 !important;
+        line-height: 1.5;
+        display: block !important;
+        align-items: flex-start !important;
+    }
+
+    .info-section--more .portal-link-chip {
+        padding: 11px 12px;
+        border-radius: 14px;
+        border: 1px solid rgba(255, 255, 255, 0.8);
+        background: linear-gradient(145deg, #ffffff 0%, #f4f7fb 100%);
+        box-shadow:
+            0 1px 0 rgba(255, 255, 255, 0.95) inset,
+            0 8px 16px rgba(15, 23, 42, 0.07);
+    }
+
+    .info-section--more .portal-link-chip:active {
+        transform: translateY(1px) scale(0.995);
+    }
+
+    .info-section--more .portal-link-chip__icon {
+        width: 32px;
+        height: 32px;
+        border-radius: 11px;
+        box-shadow:
+            0 1px 0 rgba(255, 255, 255, 0.55) inset,
+            0 4px 10px rgba(15, 23, 42, 0.1);
+    }
+
+    .info-section--more .portal-link-chip__label {
+        font-size: 12px;
+        font-weight: 800;
+        color: var(--color-text-primary, #171717);
+    }
+
+    .info-section--more .portal-link-chip__url {
+        font-size: 10px;
+        color: #64748b;
+    }
+
+    .info-section--more .portal-link-chip__go {
+        width: 24px;
+        height: 24px;
+        border-radius: 999px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(var(--color-primary-rgb), 0.1);
+        color: var(--color-primary);
+    }
+
+    .info-section--more .portal-link-chip--bayut {
+        background: linear-gradient(145deg, #ffffff 0%, #f0fdf4 100%);
+    }
+
+    .info-section--more .portal-link-chip--propertyfinder {
+        background: linear-gradient(145deg, #ffffff 0%, #fffbeb 100%);
     }
 }
 
@@ -2630,15 +3298,15 @@ const saveClientRequirement = async () => {
 
 .portal-link-chip {
     display: flex;
-    align-items: flex-start;
-    gap: 8px;
+    align-items: center;
+    gap: 10px;
     padding: 10px 12px;
     border-radius: 10px;
     border: 1px solid #e2e8f0;
     background: #f8fafc;
     text-decoration: none;
     color: #0f172a;
-    transition: border-color 0.15s ease, background 0.15s ease;
+    transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
 }
 
 .portal-link-chip:hover {
@@ -2646,33 +3314,73 @@ const saveClientRequirement = async () => {
     background: #eff6ff;
 }
 
-.portal-link-chip iconify-icon {
-    font-size: 16px;
-    margin-top: 2px;
-    color: #2563eb;
+.portal-link-chip__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 9px;
     flex-shrink: 0;
+    background: rgba(37, 99, 235, 0.1);
+    color: #2563eb;
 }
 
-.portal-link-chip--bayut iconify-icon {
+.portal-link-chip__icon iconify-icon {
+    font-size: 15px;
+    color: inherit;
+}
+
+.portal-link-chip--bayut .portal-link-chip__icon {
+    background: rgba(22, 163, 74, 0.12);
     color: #16a34a;
 }
 
-.portal-link-chip--propertyfinder iconify-icon {
+.portal-link-chip--propertyfinder .portal-link-chip__icon {
+    background: rgba(217, 119, 6, 0.12);
     color: #d97706;
+}
+
+.portal-link-chip__copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1 1 auto;
 }
 
 .portal-link-chip__label {
     font-size: 12px;
     font-weight: 700;
-    min-width: 110px;
     color: #334155;
 }
 
 .portal-link-chip__url {
-    font-size: 12px;
+    font-size: 11px;
     color: #2563eb;
     word-break: break-all;
-    line-height: 1.4;
+    line-height: 1.35;
+}
+
+.portal-link-chip__go {
+    flex-shrink: 0;
+    font-size: 14px;
+    color: #94a3b8;
+}
+
+.more-info-label {
+    display: inline-flex !important;
+    align-items: center;
+    gap: 6px;
+}
+
+.more-info-label-icon {
+    font-size: 13px;
+    color: var(--color-primary);
+}
+
+.more-info-qa-grid {
+    display: contents;
 }
 
 .portal-links-missing {

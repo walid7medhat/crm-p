@@ -1,7 +1,14 @@
 <template v-if="entries.length > 0" >
-    <div v-if="entries.length > 0" class="lead-activity-timeline bg-white p-3 radius-12 shadow-sm mt-3">
+    <div
+        v-if="entries.length > 0"
+        class="lead-activity-timeline bg-white p-3 radius-12 shadow-sm mt-3"
+        :class="{ 'lead-activity-timeline--modern': modernMobile }"
+    >
         <div class="activity-timeline-header d-flex justify-content-between align-items-center pb-2 mb-3 border-bottom">
-            <span class="modal-title">Lead Activity</span>
+            <span class="modal-title">
+                <span v-if="modernMobile" class="timeline-title-mark" aria-hidden="true"></span>
+                Lead Activity
+            </span>
         </div>
 
         <div v-if="loading && entries.length === 0" class="loading-state py-5 text-center">
@@ -30,6 +37,7 @@
                         v-for="(item, idx) in group.items"
                         :key="item.id || `${group.dateKey}-${idx}`"
                         class="activity-card-item"
+                        :class="modernMobile ? `activity-card-item--${item.action || 'default'}` : null"
                     >
                         <div class="activity-card-left">
                             <!-- Show who did the action: user avatar or fallback icon -->
@@ -125,7 +133,12 @@ const props = defineProps({
     leadId: {
         type: [Number, String],
         default: null
-    }
+    },
+    /** Mobile-only elevated / 3D timeline treatment. */
+    modernMobile: {
+        type: Boolean,
+        default: false,
+    },
 })
 
 const instance = getCurrentInstance()
@@ -246,6 +259,7 @@ function transformEntry(entry) {
     const detailsHtml = buildDetailsHtml(entry)
     return {
         id: entry.id,
+        action,
         dateStr,
         dateLabel: formatDateLabel(dateStr),
         time: formatTime(dateStr),
@@ -718,5 +732,283 @@ onMounted(() => {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+    .lead-activity-timeline {
+        margin-top: 8px !important;
+        padding: 10px !important;
+        border-radius: 14px !important;
+        border: 1px solid var(--color-border, #e8e6ee);
+        box-shadow: none !important;
+    }
+
+    .activity-timeline-header {
+        margin-bottom: 8px !important;
+        padding-bottom: 6px !important;
+    }
+
+    .activity-timeline-header .modal-title {
+        font-size: 12px;
+        font-weight: 700;
+    }
+
+    .activity-timeline {
+        padding-left: 16px;
+    }
+
+    .date-header-text {
+        font-size: 10px;
+        letter-spacing: 0.04em;
+    }
+
+    /* —— Modern 3D mobile timeline —— */
+    .lead-activity-timeline--modern {
+        position: relative;
+        margin-top: 10px !important;
+        padding: 14px 12px 12px !important;
+        border: 1px solid rgba(var(--color-primary-rgb), 0.14) !important;
+        border-radius: 18px !important;
+        background:
+            radial-gradient(120% 80% at 0% 0%, rgba(var(--color-primary-rgb), 0.1) 0%, transparent 55%),
+            linear-gradient(180deg, #ffffff 0%, #faf8fc 100%) !important;
+        box-shadow:
+            0 1px 0 rgba(255, 255, 255, 0.9) inset,
+            0 10px 28px rgba(var(--color-primary-rgb), 0.12),
+            0 2px 6px rgba(15, 23, 42, 0.04) !important;
+        overflow: hidden;
+    }
+
+    .lead-activity-timeline--modern::before {
+        content: '';
+        position: absolute;
+        inset: 0 0 auto 0;
+        height: 3px;
+        background: var(--gradient-primary);
+        opacity: 0.9;
+    }
+
+    .lead-activity-timeline--modern .activity-timeline-header {
+        border-bottom: 0 !important;
+        margin-bottom: 12px !important;
+        padding-bottom: 0 !important;
+    }
+
+    .lead-activity-timeline--modern .activity-timeline-header .modal-title {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        font-weight: 800;
+        letter-spacing: -0.01em;
+        color: var(--color-text-primary, #171717);
+    }
+
+    .timeline-title-mark {
+        width: 8px;
+        height: 8px;
+        border-radius: 3px;
+        background: var(--gradient-primary);
+        box-shadow: 0 0 0 3px rgba(var(--color-primary-rgb), 0.16);
+        transform: rotate(45deg);
+        flex-shrink: 0;
+    }
+
+    .lead-activity-timeline--modern .activity-timeline {
+        padding-left: 22px;
+    }
+
+    .lead-activity-timeline--modern .activity-timeline::before {
+        left: 9px;
+        width: 3px;
+        background:
+            linear-gradient(
+                180deg,
+                rgba(var(--color-primary-rgb), 0.55) 0%,
+                rgba(var(--color-primary-rgb), 0.18) 45%,
+                rgba(148, 163, 184, 0.35) 100%
+            );
+        box-shadow: 0 0 10px rgba(var(--color-primary-rgb), 0.28);
+        border-radius: 999px;
+    }
+
+    .lead-activity-timeline--modern .timeline-indicator-wrapper {
+        left: -22px;
+        width: 22px;
+        height: 22px;
+        background: transparent;
+    }
+
+    .lead-activity-timeline--modern .timeline-dot {
+        width: 14px;
+        height: 14px;
+        border: 3px solid #fff;
+        background: var(--gradient-primary);
+        box-shadow:
+            0 0 0 2px rgba(var(--color-primary-rgb), 0.28),
+            0 4px 10px rgba(var(--color-primary-rgb), 0.35);
+    }
+
+    .lead-activity-timeline--modern .date-header-text {
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        color: var(--color-primary);
+        text-shadow: 0 1px 0 rgba(255, 255, 255, 0.8);
+    }
+
+    .lead-activity-timeline--modern .activity-cards-wrapper {
+        gap: 10px;
+        margin-bottom: 16px;
+    }
+
+    .lead-activity-timeline--modern .activity-card-item {
+        gap: 10px;
+        padding: 11px 12px;
+        border: 1px solid rgba(255, 255, 255, 0.7);
+        border-radius: 14px;
+        background:
+            linear-gradient(145deg, #ffffff 0%, #f7f4fa 100%);
+        box-shadow:
+            0 1px 0 rgba(255, 255, 255, 0.95) inset,
+            0 8px 18px rgba(15, 23, 42, 0.07),
+            0 2px 4px rgba(var(--color-primary-rgb), 0.06);
+        transform: translateZ(0);
+        transition: transform 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .lead-activity-timeline--modern .activity-card-item:active {
+        transform: translateY(1px) scale(0.995);
+        box-shadow:
+            0 1px 0 rgba(255, 255, 255, 0.9) inset,
+            0 4px 10px rgba(15, 23, 42, 0.06);
+    }
+
+    .lead-activity-timeline--modern .activity-card-item::before {
+        left: -20px;
+        top: 18px;
+        width: 10px;
+        height: 10px;
+        border: 2px solid #fff;
+        background: #fff;
+        box-shadow:
+            0 0 0 2px rgba(var(--color-primary-rgb), 0.35),
+            0 2px 6px rgba(var(--color-primary-rgb), 0.25);
+    }
+
+    .lead-activity-timeline--modern .activity-card-item--stage_changed {
+        border-color: rgba(var(--color-primary-rgb), 0.22);
+        background:
+            linear-gradient(145deg, #ffffff 0%, rgba(var(--color-primary-rgb), 0.07) 100%);
+        box-shadow:
+            0 1px 0 rgba(255, 255, 255, 0.95) inset,
+            0 10px 22px rgba(var(--color-primary-rgb), 0.14),
+            0 2px 4px rgba(15, 23, 42, 0.04);
+    }
+
+    .lead-activity-timeline--modern .activity-card-item--stage_changed::after {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 10px;
+        bottom: 10px;
+        width: 3px;
+        border-radius: 0 4px 4px 0;
+        background: var(--gradient-primary);
+        box-shadow: 0 0 8px rgba(var(--color-primary-rgb), 0.35);
+    }
+
+    .lead-activity-timeline--modern .activity-card-item--updated {
+        background:
+            linear-gradient(145deg, #ffffff 0%, #f3f6fb 100%);
+    }
+
+    .lead-activity-timeline--modern .activity-type-icon {
+        width: 32px;
+        height: 32px;
+        border-radius: 11px;
+        box-shadow:
+            0 1px 0 rgba(255, 255, 255, 0.35) inset,
+            0 6px 12px rgba(15, 23, 42, 0.18);
+    }
+
+    .lead-activity-timeline--modern .activity-type-icon.icon-dark-blue,
+    .lead-activity-timeline--modern .activity-type-icon.icon-blue {
+        background: var(--gradient-primary);
+    }
+
+    .lead-activity-timeline--modern .activity-type-icon.icon-grey {
+        background:
+            linear-gradient(145deg, #64748b 0%, #334155 100%);
+    }
+
+    .lead-activity-timeline--modern .activity-type-icon.icon-orange {
+        background:
+            linear-gradient(145deg, #fbbf24 0%, #d97706 100%);
+    }
+
+    .lead-activity-timeline--modern .activity-type-icon-content {
+        font-size: 15px;
+        filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.2));
+    }
+
+    .lead-activity-timeline--modern .activity-type-label {
+        font-size: 12px;
+        font-weight: 800;
+        color: var(--color-text-primary, #171717);
+    }
+
+    .lead-activity-timeline--modern .activity-time {
+        font-size: 10px;
+        font-weight: 700;
+        color: #64748b;
+    }
+
+    .lead-activity-timeline--modern .activity-avatar,
+    .lead-activity-timeline--modern .activity-avatar-placeholder {
+        width: 24px;
+        height: 24px;
+        box-shadow:
+            0 0 0 2px #fff,
+            0 3px 8px rgba(15, 23, 42, 0.16);
+    }
+
+    .lead-activity-timeline--modern .activity-details {
+        font-size: 11px;
+        color: #475569;
+    }
+
+    .lead-activity-timeline--modern .activity-details :deep(.detail-dot) {
+        background: var(--color-primary);
+        box-shadow: 0 0 0 2px rgba(var(--color-primary-rgb), 0.18);
+    }
+
+    .lead-activity-timeline--modern .activity-details :deep(.detail-new) {
+        color: var(--color-primary);
+        font-weight: 700;
+    }
+
+    .lead-activity-timeline--modern .activity-details :deep(.detail-arrow) {
+        color: var(--color-primary);
+        font-weight: 800;
+        opacity: 0.7;
+    }
+
+    .lead-activity-timeline--modern .btn-show-older {
+        color: var(--color-primary);
+        font-weight: 700;
+        padding: 8px 12px;
+        border-radius: 999px;
+        background: rgba(var(--color-primary-rgb), 0.08);
+        border: 1px solid rgba(var(--color-primary-rgb), 0.14);
+        box-shadow: 0 4px 10px rgba(var(--color-primary-rgb), 0.1);
+    }
+
+    .lead-activity-timeline--modern .show-older-wrapper {
+        border-top: 0 !important;
+        display: flex;
+        justify-content: center;
+        padding-top: 4px !important;
+    }
 }
 </style>

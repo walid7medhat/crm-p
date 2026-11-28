@@ -1,6 +1,37 @@
 <template>
-    <div v-if="!shouldHideSection" class="responsible-card">
-        <div class="info-group">
+    <div v-if="!shouldHideSection" class="responsible-card" :class="{ 'responsible-card--compact': compact }">
+        <!-- Compact mobile card (Figma): tap opens existing Change Responsible Person flow -->
+        <button
+            v-if="compact"
+            type="button"
+            class="rp-compact"
+            :disabled="isUpdatingPerson"
+            :aria-label="`Responsible: ${lead?.responsible_person?.name || 'Unassigned'}. Change`"
+            @click="openPersonModal"
+        >
+            <span class="rp-compact-kicker">
+                <span>Responsible</span>
+                <iconify-icon icon="lucide:refresh-cw" class="rp-compact-sync" aria-hidden="true" />
+            </span>
+            <span class="rp-compact-body">
+                <img
+                    v-if="lead?.responsible_person?.avatar"
+                    :src="lead?.responsible_person?.avatar"
+                    alt=""
+                    class="rp-compact-avatar"
+                />
+                <span v-else class="rp-compact-avatar rp-compact-avatar--fallback" aria-hidden="true">
+                    <iconify-icon icon="lucide:user"></iconify-icon>
+                </span>
+                <span class="rp-compact-copy min-w-0">
+                    <span class="rp-compact-name">{{ lead?.responsible_person?.name || 'Unassigned' }}</span>
+                    <span v-if="branchLabel" class="rp-compact-meta">({{ branchLabel }})</span>
+                </span>
+                <iconify-icon icon="lucide:chevron-down" class="rp-compact-caret" aria-hidden="true" />
+            </span>
+        </button>
+
+        <div v-else class="info-group">
             <div
                 ref="personHoverAnchor"
                 class="rp-row person-hover-anchor"
@@ -78,73 +109,102 @@
 
         <b-modal
             v-model="showPersonModal"
-            title="Change Responsible Person"
+            title="Change Responsible"
             hide-footer
-            size="md"
-            class="person-modal"
+            size="sm"
+            modal-class="person-modal"
+            content-class="person-modal-sheet"
             :z-index="14500"
             @hidden="resetPersonModal"
         >
             <div class="person-modal-content">
-                <div class="search-input-wrapper mb-3">
+                <div class="search-input-wrapper">
+                    <iconify-icon icon="lucide:search" class="person-search-icon" aria-hidden="true" />
                     <b-form-input
                         v-model="personSearchQuery"
-                        placeholder="search by name and phone and email"
+                        placeholder="Search name, phone, email"
                         class="person-search-input"
                     />
                 </div>
-                <div v-if="isLoadingPersons" class="text-center py-4">
-                    <b-spinner small variant="warning" label="Loading..."></b-spinner>
-                    <p class="mt-2 text-muted">Loading persons...</p>
+
+                <div v-if="isLoadingPersons" class="person-loading">
+                    <b-spinner small variant="primary" label="Loading..."></b-spinner>
+                    <span>Loading…</span>
                 </div>
 
                 <div v-else class="person-list-scroll">
-                    <div
+                    <button
                         v-for="user in filteredPersons"
                         :key="user.id"
-                        class="person-item d-flex align-items-center justify-content-between p-2"
+                        type="button"
+                        class="person-item"
+                        :class="{
+                            selected: selectedPersonId === user.id,
+                            current: lead?.responsible_person?.id === user.id,
+                        }"
                         @click="selectPerson(user)"
-                        :class="{ 'selected': selectedPersonId === user.id, 'current': lead?.responsible_person?.id === user.id }"
                     >
-                        <div class="d-flex align-items-center gap-2">
-                            <img
-                                :src="user.avatar || 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQz_em9Ua12dTx64KMpyFSdH1sbuA2Ud5BKxQ&s'"
-                                class="person-item-avatar"
-                            />
-                            <div class="person-item-info">
-                                <div class="person-item-name">
-                                    <span class="user-item-name">{{ user.name }}</span>
-                                    <span v-if="user.position || user.role_name" class="user-position-badge">{{ user.position || user.role_name }}</span>
-                                </div>
-                                <div class="user-item-meta-line">
-                                    <span class="meta-value">{{ user.parent_name }}</span>
-                                    <span class="meta-divider" v-if="user.branch_name">|</span>
-                                    <span class="meta-value" v-if="user.branch_name">{{ user.branch_name }}</span>
-                                </div>
+                        <img
+                            :src="user.avatar || 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQz_em9Ua12dTx64KMpyFSdH1sbuA2Ud5BKxQ&s'"
+                            class="person-item-avatar"
+                            alt=""
+                        />
+                        <div class="person-item-info min-w-0">
+                            <div class="person-item-name">
+                                <span class="user-item-name">{{ user.name }}</span>
+                                <span
+                                    v-if="user.position || user.role_name"
+                                    class="user-position-badge"
+                                >{{ user.position || user.role_name }}</span>
+                            </div>
+                            <div
+                                v-if="user.parent_name || user.branch_name"
+                                class="user-item-meta-line"
+                            >
+                                <span v-if="user.parent_name" class="meta-value">{{ user.parent_name }}</span>
+                                <span v-if="user.parent_name && user.branch_name" class="meta-divider">·</span>
+                                <span v-if="user.branch_name" class="meta-value">{{ user.branch_name }}</span>
                             </div>
                         </div>
-                        <div class="d-flex align-items-center gap-2">
-                            <span v-if="lead?.responsible_person?.id === user.id" class="current-badge">Current</span>
-                            <iconify-icon v-if="selectedPersonId === user.id" icon="lucide:check" class="text-warning"></iconify-icon>
+                        <div class="person-item-trail">
+                            <span
+                                v-if="lead?.responsible_person?.id === user.id"
+                                class="current-badge"
+                            >Current</span>
+                            <span
+                                v-if="selectedPersonId === user.id"
+                                class="person-check"
+                                aria-hidden="true"
+                            >
+                                <iconify-icon icon="lucide:check" />
+                            </span>
                         </div>
-                    </div>
+                    </button>
                 </div>
 
-                <div v-if="personUpdateError" class="alert alert-danger mt-3 py-2">
-                    <iconify-icon icon="lucide:alert-circle" class="me-1"></iconify-icon>
-                    {{ personUpdateError }}
+                <div v-if="personUpdateError" class="person-error">
+                    <iconify-icon icon="lucide:alert-circle" />
+                    <span>{{ personUpdateError }}</span>
                 </div>
 
-                <div class="modal-footer-custom mt-3">
-                    <b-button variant="light" @click="showPersonModal = false" :disabled="isUpdatingPerson">Cancel</b-button>
-                    <b-button
-                        variant="warning"
-                        @click="updateResponsiblePerson"
+                <div class="modal-footer-custom">
+                    <button
+                        type="button"
+                        class="person-btn person-btn--ghost"
+                        :disabled="isUpdatingPerson"
+                        @click="showPersonModal = false"
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="button"
+                        class="person-btn person-btn--primary"
                         :disabled="!selectedPersonId || isUpdatingPerson || selectedPersonId === lead?.responsible_person?.id"
+                        @click="updateResponsiblePerson"
                     >
                         <b-spinner v-if="isUpdatingPerson" small></b-spinner>
-                        <span v-else>Update Person</span>
-                    </b-button>
+                        <span v-else>Update</span>
+                    </button>
                 </div>
             </div>
         </b-modal>
@@ -159,11 +219,18 @@
 
 <script setup>
 import { ref, computed, watch, nextTick } from 'vue'
-import { BButton, BModal, BFormInput, BSpinner } from 'bootstrap-vue-3'
+import { BModal, BFormInput, BSpinner } from 'bootstrap-vue-3'
 import api from '@/plugins/axios'
 import ProfilePopup from '../shared/ProfilePopup.vue'
 
-const props = defineProps({ lead: Object })
+const props = defineProps({
+    lead: Object,
+    /** Compact floating card used in the mobile Lead View hero. */
+    compact: {
+        type: Boolean,
+        default: false,
+    },
+})
 const emit = defineEmits(['person-updated'])
 
 // The modal paints first from a lightweight kanban-card seed (has stage_id, not the
@@ -366,6 +433,122 @@ const updateResponsiblePerson = async () => {
   background: #fff;
 }
 
+.responsible-card--compact {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.rp-compact {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  padding: 7px 9px 8px;
+  border: 1px solid rgba(var(--color-primary-rgb), 0.18);
+  border-radius: 12px;
+  background:
+    linear-gradient(180deg, rgba(var(--color-primary-rgb), 0.06) 0%, #fff 70%);
+  box-shadow:
+    0 0 0 3px rgba(var(--color-primary-rgb), 0.06),
+    0 8px 18px rgba(var(--color-primary-rgb), 0.12);
+  text-align: left;
+  cursor: pointer;
+}
+
+.rp-compact:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.rp-compact-kicker {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  color: var(--color-primary);
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  line-height: 1;
+}
+
+.rp-compact-sync {
+  font-size: 10px;
+  opacity: 0.85;
+  flex-shrink: 0;
+}
+
+.rp-compact-body {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  width: 100%;
+}
+
+.rp-compact-avatar {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  object-fit: cover;
+}
+
+.rp-compact-avatar--fallback {
+  display: grid;
+  place-items: center;
+  background: rgba(var(--color-primary-rgb), 0.1);
+  color: var(--color-primary);
+  font-size: 12px;
+}
+
+.rp-compact-copy {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 5px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.rp-compact-name {
+  font-size: 11px;
+  font-weight: 700;
+  color: #1c1424;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.rp-compact-meta {
+  font-size: 9px;
+  font-weight: 600;
+  color: #64748b;
+  line-height: 1.2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.rp-compact-caret {
+  flex: 0 0 auto;
+  font-size: 14px;
+  color: var(--color-primary);
+}
+
+.min-w-0 { min-width: 0; }
+
 .responsible-card .info-group {
   position: relative;
 }
@@ -556,151 +739,256 @@ const updateResponsiblePerson = async () => {
 .person-card-pop-leave-to { opacity: 0; transform: translateY(4px) scale(0.98); }
 .edit-person-btn { text-decoration: none; color: var(--color-primary); font-size: 12px; font-weight: 500; display: flex; align-items: center; gap: 4px; }
 .edit-icon { font-size: 14px; }
-.person-list-scroll { max-height: 350px; overflow-y: auto; padding-right: 5px; }
-.person-item { cursor: pointer; border-radius: 8px; transition: all .2s; margin-bottom: 4px; border: 1px solid transparent; }
-.person-item:hover { background: #F8FAFC; border-color: var(--color-primary); }
-.person-item.selected { background: #FFFBEB; border-color: var(--color-primary); }
-.person-item.current { background: #F0F9FF; }
-.person-item-avatar { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; }
-.person-item-name { font-weight: 600; font-size: 14px; color: #1E293B; }
-.user-position-badge { background: #f8fafc; border: 1px solid #e2e8f0; color: #475569; font-size: 11px; font-weight: 600; padding: 4px 8px; border-radius: 999px; margin-left: 10px; }
-.user-item-meta-line { margin-top: 2px; display: flex; align-items: center; gap: 6px; font-size: 11px; color: #64748b; }
-.meta-label { font-weight: 600; color: #64748b; }
-.meta-value { font-weight: 500; color: #334155; }
-.meta-divider { color: #cbd5e1; }
-.current-badge { background: #E2E8F0; color: #475569; font-size: 11px; font-weight: 500; padding: 2px 8px; border-radius: 12px; }
-.modal-footer-custom { display: flex; justify-content: flex-end; gap: 12px; border-top: 1px solid #E2E8F0; padding-top: 1.5rem; }
-.modal-footer-custom .btn { padding: .5rem 1.5rem; border-radius: 100px; font-size: 14px; font-weight: 500; }
-
-/* Modal polish */
-:deep(.person-modal .modal-content) {
-    border: 1px solid #e6edf5;
-    border-radius: 14px;
-    box-shadow: 0 18px 40px rgba(15, 23, 42, 0.16);
-    overflow: hidden;
-}
-
-:deep(.person-modal .modal-header) {
-    padding: 10px 14px;
-    border-bottom: 1px solid #edf1f6;
-    background: linear-gradient(180deg, #fcfdff 0%, #ffffff 100%);
-}
-
-:deep(.person-modal .modal-title) {
-    font-size: 11px !important;
-    font-weight: 700;
-    color: #0f172a;
-}
-
-/* Strong override for teleported bootstrap modal header title */
-:deep(.person-modal .modal-header .modal-title),
-:deep(.modal.person-modal .modal-title) {
-    font-size: 11px !important;
-    line-height: 1.2 !important;
-}
-
-/* Directly target bootstrap h5 title element */
-:deep(.person-modal .modal-header h5.modal-title),
-:deep(.modal.person-modal .modal-header h5.modal-title) {
-    font-size: 11px !important;
-    line-height: 1.2 !important;
-    margin: 0 !important;
-}
-
-:deep(.person-modal .modal-dialog) {
-    max-width: 560px;
-}
-
-:deep(.person-modal .btn-close) {
-    transform: scale(0.85);
-}
-
-:deep(.person-modal .modal-body) {
-    padding: 10px 14px 12px;
-    background: #fbfcfe;
-}
-
 .person-modal-content {
-    background: #fff;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    background: transparent;
+}
+
+.search-input-wrapper {
+    position: relative;
+}
+
+.person-search-icon {
+    position: absolute;
+    left: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: 13px;
+    color: #94a3b8;
+    pointer-events: none;
+    z-index: 1;
 }
 
 .person-search-input {
-    height: 30px;
-    border-radius: 7px;
-    border: 1px solid #d3deea;
-    font-size: 10px;
-    padding: 0 9px;
-    background: #ffffff;
-    box-shadow: inset 0 1px 1px rgba(15, 23, 42, 0.03);
+    height: 34px;
+    border-radius: 10px;
+    border: 1px solid rgba(var(--color-primary-rgb), 0.14);
+    font-size: 11px !important;
+    padding: 0 10px 0 30px !important;
+    background: #fff;
+    box-shadow: none;
 }
 
 .person-search-input:focus {
-    border-color: #b9cbe3;
-    box-shadow: 0 0 0 2px rgba(185, 203, 227, 0.25);
+    border-color: rgba(var(--color-primary-rgb), 0.35);
+    box-shadow: 0 0 0 3px rgba(var(--color-primary-rgb), 0.12);
 }
 
 .person-search-input::placeholder {
-    font-size: 8px;
-    color: #9aa9bc;
+    font-size: 10px !important;
+    color: #94a3b8;
+}
+
+.person-loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 88px;
+    font-size: 11px;
+    color: #64748b;
 }
 
 .person-list-scroll {
-    border: 1px solid #edf1f6;
-    border-radius: 10px;
-    background: #fff;
-    padding: 6px;
+    max-height: min(42vh, 280px);
+    overflow-y: auto;
+    padding: 4px;
+    border: 1px solid rgba(var(--color-primary-rgb), 0.1);
+    border-radius: 12px;
+    background:
+        linear-gradient(180deg, #ffffff 0%, #faf8fc 100%);
 }
 
-.person-item { padding: 8px !important; }
-.person-item-name { font-size: 12px; }
-.user-position-badge { font-size: 10px; padding: 2px 7px; }
-.user-item-meta-line { font-size: 10px; }
-.meta-value { font-size: 10px; }
-.current-badge { font-size: 10px; }
-
-.modal-footer-custom {
-    border-top: 1px solid #edf1f6;
-    padding-top: 12px;
-}
-
-.modal-footer-custom .btn {
-    font-size: 12px;
-    padding: 0.4rem 1rem;
-    min-width: 96px;
-}
-.user-item-name {
-    font-weight: 600;
-    font-size: 14px;
-    color: #0B0736;
-    font-family: 'Montserrat';
-    text-transform: capitalize;
-}
-
-.info-subline {
+.person-item {
+    width: 100%;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
+    padding: 7px 8px !important;
+    margin: 0 0 4px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.person-item:last-child {
+    margin-bottom: 0;
+}
+
+.person-item:hover,
+.person-item:focus-visible {
+    background: rgba(var(--color-primary-rgb), 0.05);
+    border-color: rgba(var(--color-primary-rgb), 0.14);
+    outline: none;
+}
+
+.person-item.selected {
+    background: rgba(var(--color-primary-rgb), 0.08);
+    border-color: rgba(var(--color-primary-rgb), 0.28);
+}
+
+.person-item.current:not(.selected) {
+    background: #f8fafc;
+}
+
+.person-item-avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    object-fit: cover;
+    flex: 0 0 auto;
+}
+
+.person-item-info {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.person-item-name {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    min-width: 0;
+}
+
+.user-item-name {
+    font-weight: 650;
+    font-size: 11px;
+    line-height: 1.2;
+    color: #171717;
+    text-transform: capitalize;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 100%;
+}
+
+.user-position-badge {
+    background: rgba(15, 23, 42, 0.04);
+    border: 1px solid #e2e8f0;
+    color: #64748b;
+    font-size: 9px;
+    font-weight: 650;
+    padding: 1px 6px;
+    border-radius: 999px;
+    line-height: 1.35;
+}
+
+.user-item-meta-line {
     margin-top: 2px;
-    font-size: 12px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    font-size: 9px;
+    color: #94a3b8;
 }
 
-.sub-key {
-    color: #64748B;
+.meta-value {
     font-weight: 500;
+    color: #64748b;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
-.sub-value {
-    color: #334155;
-    font-weight: 600;
+.meta-divider {
+    color: #cbd5e1;
 }
-.person-search-input::placeholder {
-    font-size: 10px !important;
+
+.person-item-trail {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 0 auto;
+}
+
+.current-badge {
+    background: #ecfdf5;
+    border: 1px solid #bbf7d0;
+    color: #166534;
+    font-size: 9px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 999px;
+}
+
+.person-check {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 999px;
+    background: var(--color-primary);
+    color: #fff;
+    font-size: 11px;
+}
+
+.person-error {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 7px 9px;
+    border-radius: 10px;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #b91c1c;
+    font-size: 10px;
+    line-height: 1.35;
+}
+
+.modal-footer-custom {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    border-top: 1px solid rgba(var(--color-primary-rgb), 0.1);
+    padding-top: 10px;
+}
+
+.person-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 32px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.person-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.person-btn--ghost {
+    background: #f1f5f9;
+    border-color: #e2e8f0;
+    color: #334155;
+}
+
+.person-btn--primary {
+    background: var(--color-primary);
+    color: #fff;
+    min-width: 88px;
+}
+
+.min-w-0 {
+    min-width: 0;
 }
 </style>
 
 <style>
-/* Global override because bootstrap modal is teleported outside scoped root */
-/* Above ViewLeadModal (12200) so Change Responsible is not trapped behind it. */
+/* Teleported modal — above ViewLeadModal (12200) */
 .modal.person-modal,
 .person-modal.modal {
     z-index: 14500 !important;
@@ -713,18 +1001,67 @@ const updateResponsiblePerson = async () => {
 .person-modal.modal .modal-dialog {
     position: relative;
     z-index: 2 !important;
+    max-width: 380px;
+    margin: 1.25rem auto;
 }
-.person-modal .modal-header h5.modal-title {
-    font-size: 17px !important;
-    line-height: 1.2 !important;
+
+.person-modal .modal-content,
+.person-modal-sheet {
+    border: 1px solid rgba(var(--color-primary-rgb, 124, 58, 237), 0.14) !important;
+    border-radius: 16px !important;
+    box-shadow:
+        0 1px 0 rgba(255, 255, 255, 0.95) inset,
+        0 18px 40px rgba(15, 23, 42, 0.16) !important;
+    overflow: hidden;
+    background:
+        radial-gradient(120% 80% at 100% 0%, rgba(var(--color-primary-rgb, 124, 58, 237), 0.08) 0%, transparent 55%),
+        #fff !important;
+}
+
+.person-modal .modal-header {
+    padding: 10px 12px !important;
+    border-bottom: 1px solid rgba(var(--color-primary-rgb, 124, 58, 237), 0.08) !important;
+    background: transparent !important;
+}
+
+.person-modal .modal-header h5.modal-title,
+.person-modal .modal-title {
+    font-size: 12px !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.02em;
+    color: #171717 !important;
     margin: 0 !important;
+    line-height: 1.2 !important;
 }
-.person-search-input::placeholder {
-    font-size: 10px !important;
+
+.person-modal .btn-close {
+    width: 28px !important;
+    height: 28px !important;
+    border-radius: 999px !important;
+    background-color: rgba(var(--color-primary-rgb, 124, 58, 237), 0.12) !important;
+    opacity: 1 !important;
+    transform: scale(0.78);
 }
-.btn-content{
-        display: flex;
-    align-items: center;
-    gap: 2px;
+
+.person-modal .modal-body {
+    padding: 10px 12px 12px !important;
+    background: transparent !important;
+}
+
+@media (max-width: 768px) {
+    .modal.person-modal .modal-dialog,
+    .person-modal.modal .modal-dialog {
+        max-width: calc(100vw - 28px);
+        margin: 12vh auto 16px;
+    }
+
+    .person-modal .modal-content,
+    .person-modal-sheet {
+        border-radius: 18px !important;
+    }
+
+    .person-list-scroll {
+        max-height: min(38vh, 240px) !important;
+    }
 }
 </style>

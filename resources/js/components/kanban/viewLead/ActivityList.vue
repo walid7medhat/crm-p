@@ -1560,4 +1560,86 @@ onUnmounted(() => {
 .reminder-option:hover {
     background: #F8FAFC;
 }
+
+@media (max-width: 768px) {
+    .bg-white.p-3.radius-12.shadow-sm.mt-3 {
+        margin-top: 0 !important;
+        padding: 12px 10px !important;
+        border-radius: 16px !important;
+        border: 1px solid rgba(var(--color-primary-rgb), 0.12);
+        background:
+            radial-gradient(120% 80% at 100% 0%, rgba(var(--color-primary-rgb), 0.08) 0%, transparent 55%),
+            linear-gradient(180deg, #ffffff 0%, #faf8fc 100%) !important;
+        box-shadow:
+            0 1px 0 rgba(255, 255, 255, 0.95) inset,
+            0 10px 24px rgba(var(--color-primary-rgb), 0.1) !important;
+    }
+
+    .modal-header-custom {
+        border-bottom: 0 !important;
+        margin-bottom: 10px !important;
+        padding-bottom: 0 !important;
+    }
+
+    .modal-title {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px !important;
+        font-weight: 800 !important;
+    }
+
+    .modal-title::before {
+        content: '';
+        width: 8px;
+        height: 8px;
+        border-radius: 3px;
+        background: var(--gradient-primary);
+        box-shadow: 0 0 0 3px rgba(var(--color-primary-rgb), 0.16);
+        transform: rotate(45deg);
+    }
+
+    .activity-card-item {
+        border-radius: 14px !important;
+        border: 1px solid rgba(255, 255, 255, 0.75) !important;
+        background: linear-gradient(145deg, #ffffff 0%, #f7f4fa 100%) !important;
+        box-shadow:
+            0 1px 0 rgba(255, 255, 255, 0.95) inset,
+            0 8px 18px rgba(15, 23, 42, 0.07) !important;
+    }
+
+    .activity-type-icon {
+        border-radius: 11px !important;
+        box-shadow:
+            0 1px 0 rgba(255, 255, 255, 0.3) inset,
+            0 5px 12px rgba(15, 23, 42, 0.16) !important;
+    }
+
+    .activity-icon-blue,
+    .activity-icon-green,
+    .activity-icon-orange {
+        background: var(--gradient-primary) !important;
+    }
+
+    .activity-type-label {
+        font-weight: 800 !important;
+    }
+
+    .timeline-icon.timeline-icon-check {
+        background: var(--gradient-primary) !important;
+        box-shadow:
+            0 0 0 3px rgba(var(--color-primary-rgb), 0.16),
+            0 4px 10px rgba(var(--color-primary-rgb), 0.3);
+    }
+
+    .timeline-line {
+        width: 3px !important;
+        background: linear-gradient(
+            180deg,
+            rgba(var(--color-primary-rgb), 0.5) 0%,
+            rgba(var(--color-primary-rgb), 0.12) 100%
+        ) !important;
+        box-shadow: 0 0 8px rgba(var(--color-primary-rgb), 0.22);
+    }
+}
 </style>

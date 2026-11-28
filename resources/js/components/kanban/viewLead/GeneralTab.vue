@@ -1,6 +1,6 @@
 <template>
-    <div class="lead-view-grid">
-        <!-- Left Column: Lead Information -->
+    <div class="lead-view-grid" :class="{ 'lead-view-grid--mobile': isMobile }">
+        <!-- Left Column: Lead Information → More Information → Client Requirement -->
         <div ref="editSectionAnchorRef" class="lead-view-main">
             <div class="info-card bg-white  radius-12">
                 <!-- View Mode (read-only; do not use ViewLead.vue here – it is a full modal and would cause infinite recursion) -->
@@ -12,10 +12,49 @@
                     :can-edit="lead?.can_edit"
                     :show-edit-icon="true"
                     :prefer-matching="focusSection === 'matching'"
+                    :hide-contact-section="false"
+                    :hide-client-section="false"
+                    :hide-matching="isMobile"
                     @edit-section="handleEditSection"
                     @edit-request="toggleEditMode"
                     @lead-updated="handleLeadUpdated"
-                />
+                >
+                    <template v-if="isMobile" #lead-information-extra>
+                        <div class="lm-lead-info-top">
+                            <LeadMobileContactCard :lead="lead" />
+                        </div>
+                    </template>
+                    <template v-if="isMobile" #after-client-requirement>
+                        <div class="lm-after-info">
+                            <MatchingPropertiesSection
+                                v-if="lead?.id && showMobileMatching"
+                                compact
+                                :lead="lead"
+                            />
+
+                            <div
+                                v-if="canViewLeadQualificationSection && (qualityStatusBadge || callResultBadge || leadTypeBadge)"
+                                class="lm-qualify-pills"
+                            >
+                                <span
+                                    v-if="qualityStatusBadge"
+                                    class="lm-qualify-pill"
+                                    :class="`lm-qualify-pill--${qualityStatusBadge.tone}`"
+                                >{{ qualityStatusBadge.label }}</span>
+                                <span
+                                    v-if="callResultBadge"
+                                    class="lm-qualify-pill"
+                                    :class="`lm-qualify-pill--${callResultBadge.tone}`"
+                                >{{ callResultBadge.label }}</span>
+                                <span
+                                    v-if="leadTypeBadge"
+                                    class="lm-qualify-pill"
+                                    :class="`lm-qualify-pill--${leadTypeBadge.tone}`"
+                                >{{ leadTypeBadge.label }}</span>
+                            </div>
+                        </div>
+                    </template>
+                </LeadInfoView>
 
                 <!-- Edit Mode (footer Save/Cancel moved to global bottom bar below) -->
                 <EditLead 
@@ -34,7 +73,10 @@
         <!-- Right Column: Activity & Comments -->
         <div class="lead-view-side">
             <div class="activity-card" v-if="!lead?.hide_created_info">
-              <div v-if="canViewLeadQualificationSection && (qualityStatusBadge || callResultBadge || leadTypeBadge)" class="info-section compact-status-section mb-3">
+              <div
+                v-if="!isMobile && canViewLeadQualificationSection && (qualityStatusBadge || callResultBadge || leadTypeBadge)"
+                class="info-section compact-status-section mb-3"
+              >
                     <div class="d-flex align-items-center justify-content-between mb-3">
                         <div class="info-section-title lead-section-title-match mb-0">Lead Qualification</div>
                     </div>
@@ -76,7 +118,7 @@
                 </div>
 
                <ResponsiblePersonSection
-                    v-if="lead?.id"
+                    v-if="lead?.id && !isMobile"
                     :lead="lead"
                     @person-updated="handlePersonUpdated"
                 />
@@ -85,7 +127,10 @@
                 v-if="canViewCommentsAndActivities"
                 :id="activeViewTab === 'activity' ? 'lead-section-activity' : 'lead-section-comments'"
               >
-              <div class="lead-feed-toolbar d-flex justify-content-between align-items-center mb-2">
+              <div
+                v-if="!isMobile"
+                class="lead-feed-toolbar d-flex justify-content-between align-items-center mb-2"
+              >
 
                 <!-- Activity/Comments Toggle -->
                 <div class="d-flex gap-1 p-1 radius-100 w-fit-content toggle-buttons-container">
@@ -133,55 +178,76 @@
                     </div>
                 </div>
 
-                <!-- Activity View -->
-                <ActivitySection
-                    v-if="canViewCommentsAndActivities && showCommentsRail && activeViewTab === 'activity'"
-                    :lead-id="lead?.id"
-                    @activity-created="handleActivityCreated"
-                />
+                <div
+                    v-else-if="isMobile && lead?.can_delete && canDeleteAll"
+                    class="lm-feed-admin"
+                >
+                    <button
+                        class="btn-admin-action btn-delete-all"
+                        @click="confirmDeleteAllCommentsActivities"
+                        :title="activeViewTab === 'activity' ? 'Delete all activities' : 'Delete all comments'"
+                    >
+                        <iconify-icon icon="lucide:trash-2" width="16" height="16"></iconify-icon>
+                        <span>Hide All</span>
+                    </button>
+                </div>
 
-                <!-- Comments View -->
-                <CommentsSection
-                    v-if="canViewCommentsAndActivities && showCommentsRail && activeViewTab === 'comments'"
-                    :lead-id="lead?.id"
-                    @comment-created="handleCommentCreated"
-                />
+                <div class="lm-feed-stack" :class="{ 'lm-feed-stack--mobile': isMobile }">
+                    <!-- Activity View -->
+                    <ActivitySection
+                        v-if="canViewCommentsAndActivities && showCommentsRail && activeViewTab === 'activity'"
+                        :lead-id="lead?.id"
+                        @activity-created="handleActivityCreated"
+                    />
 
-            </div>
+                    <!-- Comments View — input first, comments + timeline below -->
+                    <CommentsSection
+                        v-if="canViewCommentsAndActivities && showCommentsRail && activeViewTab === 'comments'"
+                        :lead-id="lead?.id"
+                        :compact="isMobile"
+                        @comment-created="handleCommentCreated"
+                    />
 
-            <!-- Keep the side rail visually quiet until ready — no "Loading…" flash. -->
-            <div
-                v-if="canViewCommentsAndActivities && lead?.id && !showCommentsRail"
-                class="lead-feed-deferred lead-feed-deferred--silent"
-                aria-hidden="true"
-            ></div>
+                    <!-- Keep the side rail visually quiet until ready — no "Loading…" flash. -->
+                    <div
+                        v-if="canViewCommentsAndActivities && lead?.id && !showCommentsRail"
+                        class="lead-feed-deferred lead-feed-deferred--silent"
+                        aria-hidden="true"
+                    ></div>
 
-            <!-- Lead Activity List -->
-            <ActivityList
-                v-if="canViewCommentsAndActivities && showCommentsRail && activeViewTab === 'activity'"
-                ref="activityListRef"
-                :lead-id="lead?.id"
-                 :key-delete="activityListKey"
-            />
-            <CommentList
-                v-if="canViewCommentsAndActivities && showCommentsRail && activeViewTab === 'comments'"
-                ref="commentListRef"
-                :lead-id="lead?.id"
-                 :key="commentListKey"
-                @comments-loaded="handleCommentsLoaded"
-            />
+                    <!-- Lead Activity List -->
+                    <ActivityList
+                        v-if="canViewCommentsAndActivities && showCommentsRail && activeViewTab === 'activity'"
+                        ref="activityListRef"
+                        class="lm-activity-list"
+                        :lead-id="lead?.id"
+                        :key-delete="activityListKey"
+                    />
 
-            <!-- Defer timeline until after first paint so lead details appear sooner. -->
-            <LeadActivityTimeline
-                v-if="canViewCommentsAndActivities && showCommentsRail && activeViewTab === 'comments' && lead?.id && showActivityTimeline"
-                :key="`timeline-${lead?.id}-${lead?.stage_id}`"
-                :lead-id="lead?.id"
+                    <!-- Comments sit directly under the input on mobile -->
+                    <CommentList
+                        v-if="canViewCommentsAndActivities && showCommentsRail && activeViewTab === 'comments'"
+                        ref="commentListRef"
+                        class="lead-comment-list"
+                        :lead-id="lead?.id"
+                        :key="commentListKey"
+                        @comments-loaded="handleCommentsLoaded"
+                    />
 
-            />
+                    <!-- Modern activity / lead-updated timeline -->
+                    <LeadActivityTimeline
+                        v-if="canViewCommentsAndActivities && showCommentsRail && activeViewTab === 'comments' && lead?.id && showActivityTimeline"
+                        :key="`timeline-${lead?.id}-${lead?.stage_id}-${timelineRefreshKey}`"
+                        :lead-id="lead?.id"
+                        :modern-mobile="isMobile"
+                    />
+                </div>
               </div>
+
             <!-- Lead Created (first section from bottom) -->
             <div v-if="lead?.id" class="lead-created-section">
                 <LeadCreatedCard :lead="lead" />
+            </div>
             </div>
         </div>
 
@@ -209,7 +275,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import EditLead from '../editLead/EditLead.vue'
 import LeadInfoView from './LeadInfoView.vue'
 import LeadCreatedCard from './LeadCreatedCard.vue'
@@ -220,9 +286,54 @@ import CommentList from './CommentList.vue'
 import LeadActivityTimeline from './LeadActivityTimeline.vue'
 import ResponsiblePersonSection from './ResponsiblePersonSection.vue'
 import MergedLeadsSection from './MergedLeadsSection.vue'
+import LeadMobileContactCard from './LeadMobileContactCard.vue'
+import MatchingPropertiesSection from './MatchingPropertiesSection.vue'
 
 import api from '@/plugins/axios'
 import Swal from 'sweetalert2'
+
+const MOBILE_MQ = '(max-width: 768px)'
+const isMobile = ref(typeof window !== 'undefined' && window.matchMedia(MOBILE_MQ).matches)
+const showMobileMatching = ref(false)
+let mobileMq = null
+let mobileMatchingTimer = null
+let mobileMatchingIdle = null
+
+function onMobileMqChange(e) {
+    isMobile.value = e.matches
+}
+
+function clearMobileMatchingSchedule() {
+    if (mobileMatchingTimer != null) {
+        clearTimeout(mobileMatchingTimer)
+        mobileMatchingTimer = null
+    }
+    if (mobileMatchingIdle != null && typeof cancelIdleCallback === 'function') {
+        cancelIdleCallback(mobileMatchingIdle)
+        mobileMatchingIdle = null
+    }
+}
+
+function scheduleMobileMatching(leadId) {
+    clearMobileMatchingSchedule()
+    showMobileMatching.value = false
+    if (!leadId || !isMobile.value) return
+    const reveal = () => {
+        mobileMatchingIdle = null
+        mobileMatchingTimer = null
+        if (Number(props.lead?.id) !== Number(leadId)) return
+        showMobileMatching.value = true
+    }
+    if (props.focusSection === 'matching') {
+        showMobileMatching.value = true
+        return
+    }
+    if (typeof requestIdleCallback === 'function') {
+        mobileMatchingIdle = requestIdleCallback(reveal, { timeout: 2000 })
+    } else {
+        mobileMatchingTimer = setTimeout(reveal, 400)
+    }
+}
 const props = defineProps({
     lead: {
         type: Object,
@@ -261,6 +372,7 @@ const editDraftStatus = ref('')
 const editSectionAnchorRef = ref(null)
 const commentListKey = ref(0)
 const activityListKey = ref(0)
+const timelineRefreshKey = ref(0)
 
 function clearSecondarySchedule() {
     if (secondaryLoadTimer != null) {
@@ -334,6 +446,21 @@ function scheduleSecondarySections(leadId) {
 watch(() => props.focusSection, (section) => {
     if (section === 'comments' || section === 'activity') activeViewTab.value = section
 }, { immediate: true })
+
+watch(
+    () => [props.lead?.id, isMobile.value, props.focusSection],
+    ([leadId]) => scheduleMobileMatching(leadId),
+    { immediate: true }
+)
+
+watch(isMobile, (mobile) => {
+    if (!mobile) {
+        clearMobileMatchingSchedule()
+        showMobileMatching.value = false
+    } else if (props.lead?.id) {
+        scheduleMobileMatching(props.lead.id)
+    }
+})
 watch(activeViewTab, (section) => {
     if (section === 'comments' || section === 'activity') emit('section-change', section)
     // Timeline only applies to the comments rail — mount it when that tab is chosen.
@@ -640,9 +767,18 @@ const confirmDeleteAllActivities = () => {
     })
 }
 
+const enterEditMode = () => {
+    if (!props.lead?.can_edit) return false
+    editingSection.value = null
+    isEditMode.value = true
+    scrollEditSectionIntoView()
+    return true
+}
+
 defineExpose({
     resetEditMode,
-    confirmLeave
+    confirmLeave,
+    enterEditMode,
 })
 
 // Watch for stageId changes from parent
@@ -741,6 +877,8 @@ const handleCommentCreated = (newComment) => {
     if (commentListRef.value && commentListRef.value.addComment) {
         commentListRef.value.addComment(newComment)
     }
+    // Remount mobile timeline so the new comment appears in the Figma-style feed.
+    if (isMobile.value) timelineRefreshKey.value += 1
 }
 
 const handleCommentsLoaded = (rows) => {
@@ -756,6 +894,20 @@ const handleActivityCreated = (newActivity) => {
 onMounted(() => {
     console.log('📝 GeneralTab: Component mounted, isEditMode = false')
     isEditMode.value = false
+    if (typeof window !== 'undefined') {
+        mobileMq = window.matchMedia(MOBILE_MQ)
+        isMobile.value = mobileMq.matches
+        mobileMq.addEventListener?.('change', onMobileMqChange)
+        // Safari < 14
+        mobileMq.addListener?.(onMobileMqChange)
+    }
+})
+
+onUnmounted(() => {
+    clearMobileMatchingSchedule()
+    mobileMq?.removeEventListener?.('change', onMobileMqChange)
+    mobileMq?.removeListener?.(onMobileMqChange)
+    mobileMq = null
 })
 
 watch(
@@ -856,6 +1008,141 @@ watch(
     .lead-view-side {
         overflow: visible;
         max-height: none;
+    }
+}
+
+.lm-hero {
+    display: none;
+}
+
+@media (max-width: 768px) {
+    .lead-view-grid--mobile {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        height: auto;
+    }
+
+    .lm-hero {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        order: 1;
+    }
+
+    /* Figma order: contact → Lead/More/Client Req → matching/pills → comments/activity */
+    .lead-view-grid--mobile .lead-view-main {
+        order: 2;
+    }
+
+    .lead-view-grid--mobile .lead-view-side {
+        order: 3;
+    }
+
+    .lm-after-info {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        margin-top: 10px;
+        padding: 0 2px;
+    }
+
+
+    .lead-view-grid--mobile .activity-card {
+        border: 0;
+        background: transparent;
+        padding: 0;
+        box-shadow: none;
+    }
+
+    .lm-qualify-pills {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+        gap: 6px;
+    }
+
+    .lm-qualify-pill {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 32px;
+        padding: 5px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 700;
+        border: 1px solid transparent;
+        text-align: center;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        box-shadow:
+            0 1px 0 rgba(255, 255, 255, 0.75) inset,
+            0 4px 10px rgba(15, 23, 42, 0.05);
+    }
+
+    .lm-qualify-pill--hot { color: #b91c1c; background: linear-gradient(180deg, #fff5f5 0%, #fef2f2 100%); border-color: #fecaca; }
+    .lm-qualify-pill--warm { color: #b45309; background: linear-gradient(180deg, #fffdf5 0%, #fffbeb 100%); border-color: #fde68a; }
+    .lm-qualify-pill--cold { color: #0369a1; background: linear-gradient(180deg, #f5fbff 0%, #f0f9ff 100%); border-color: #bae6fd; }
+    .lm-qualify-pill--ok { color: #0369a1; background: linear-gradient(180deg, #f0f9ff 0%, #e0f2fe 100%); border-color: #bae6fd; }
+    .lm-qualify-pill--sale { color: var(--color-primary); background: linear-gradient(180deg, #faf7fc 0%, rgba(var(--color-primary-rgb), 0.1) 100%); border-color: rgba(var(--color-primary-rgb), 0.22); }
+    .lm-qualify-pill--rent { color: #0f766e; background: linear-gradient(180deg, #f3fffb 0%, #f0fdfa 100%); border-color: #99f6e4; }
+    .lm-qualify-pill--muted { color: #475569; background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%); border-color: #cbd5e1; }
+    .lm-qualify-pill--neutral { color: #334155; background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%); border-color: #e2e8f0; }
+    .lm-qualify-pill--lost { color: #991b1b; background: linear-gradient(180deg, #fff5f5 0%, #fef2f2 100%); border-color: #fecaca; }
+
+    .lm-feed-admin {
+        display: flex;
+        justify-content: flex-end;
+        margin: 2px 0 8px;
+    }
+
+    .lm-feed-admin .btn-delete-all {
+        border-radius: 999px;
+        padding: 6px 12px;
+        font-size: 11px;
+        font-weight: 700;
+        box-shadow: 0 4px 10px rgba(239, 68, 68, 0.12);
+    }
+
+    .lm-feed-stack--mobile {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        padding: 12px 10px;
+        border-radius: 18px;
+        border: 1px solid rgba(var(--color-primary-rgb), 0.12);
+        background:
+            radial-gradient(120% 90% at 100% 0%, rgba(var(--color-primary-rgb), 0.08) 0%, transparent 50%),
+            linear-gradient(180deg, #ffffff 0%, #f8f6fa 100%);
+        box-shadow:
+            0 1px 0 rgba(255, 255, 255, 0.9) inset,
+            0 12px 28px rgba(var(--color-primary-rgb), 0.1),
+            0 2px 6px rgba(15, 23, 42, 0.04);
+    }
+
+    .lm-feed-stack--mobile :deep(.comment-input-section),
+    .lm-feed-stack--mobile :deep(.lead-comment-list),
+    .lm-feed-stack--mobile :deep(.lead-activity-timeline),
+    .lm-feed-stack--mobile :deep(.lm-activity-list) {
+        margin-top: 0 !important;
+    }
+
+    .lead-view-grid--mobile .lead-created-section {
+        margin-top: 10px;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        box-shadow: none;
+        border-radius: 0;
+    }
+
+    .lead-view-grid--mobile .lead-created-section :deep(.lead-created-card) {
+        border-radius: 14px;
+        border: 1px solid rgba(var(--color-primary-rgb), 0.12);
+        background: linear-gradient(145deg, #ffffff 0%, #f7f4fa 100%);
+        box-shadow:
+            0 1px 0 rgba(255, 255, 255, 0.95) inset,
+            0 8px 18px rgba(15, 23, 42, 0.06);
     }
 }
 

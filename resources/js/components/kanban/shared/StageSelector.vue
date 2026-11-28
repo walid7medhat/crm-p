@@ -1,21 +1,26 @@
 <template>
     <div class="stage-selector-wrapper py-3 pt-0 pb-0" :class="{ 'stage-selector-disabled': disabled, 'stage-selector--panel': appearance === 'panel' }" :title="disabled ? 'Stage cannot be changed from here' : undefined">
         <div v-if="appearance === 'panel' && isMobile" class="stage-current-bar">
-            <div
-                class="stage-current"
-                :style="currentStageStyle"
-            >
-                <span class="stage-text">{{ currentStage?.name || 'Stage' }}</span>
+            <div class="stage-current-bar__left">
+                <div
+                    class="stage-current"
+                    :style="currentStageStyle"
+                >
+                    <span class="stage-text">{{ currentStage?.name || 'Stage' }}</span>
+                </div>
+                <button
+                    v-if="!disabled"
+                    type="button"
+                    class="stage-change-btn"
+                    @click="openStagePicker"
+                >
+                    Change stage
+                    <iconify-icon icon="lucide:chevron-right" aria-hidden="true" />
+                </button>
             </div>
-            <button
-                v-if="!disabled"
-                type="button"
-                class="stage-change-btn"
-                @click="openStagePicker"
-            >
-                Change stage
-                <iconify-icon icon="lucide:chevron-right" aria-hidden="true" />
-            </button>
+            <div v-if="$slots['mobile-tools']" class="stage-current-bar__right">
+                <slot name="mobile-tools" />
+            </div>
         </div>
         <!-- Track = exact height of pills row so arrows align vertically in the middle -->
         <div v-else class="stage-selector-track">
@@ -693,6 +698,7 @@ onUnmounted(() => {
 .stage-current-bar {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     gap: 8px;
     min-width: 0;
     padding: 6px;
@@ -701,13 +707,54 @@ onUnmounted(() => {
     background: #faf6fb;
 }
 
+.stage-current-bar__left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.stage-current-bar__right {
+    flex: 0 0 auto;
+    width: 132px;
+    max-width: 40%;
+    min-width: 0;
+}
+
+.stage-current-bar__right :deep(.responsible-card--compact),
+.stage-current-bar__right :deep(.rp-compact) {
+    width: 100%;
+    max-width: none;
+}
+
+.stage-current-bar__right :deep(.rp-compact) {
+    padding: 5px 7px 6px;
+    box-shadow:
+        0 0 0 2px rgba(var(--color-primary-rgb), 0.05),
+        0 4px 10px rgba(var(--color-primary-rgb), 0.1);
+}
+
+.stage-current-bar__right :deep(.rp-compact-name) {
+    font-size: 10px;
+}
+
+.stage-current-bar__right :deep(.rp-compact-meta) {
+    display: none;
+}
+
+.stage-current-bar__right :deep(.rp-compact-avatar) {
+    width: 20px;
+    height: 20px;
+}
+
 .stage-current {
     display: inline-flex;
     align-items: center;
     min-width: 0;
-    max-width: 52%;
+    max-width: min(46vw, 140px);
     min-height: 32px;
-    padding: 5px 14px;
+    padding: 5px 12px;
     border-radius: 999px;
     border: 1px solid transparent;
     background-color: var(--stage-color) !important;
@@ -723,24 +770,27 @@ onUnmounted(() => {
     color: inherit !important;
     -webkit-text-fill-color: currentColor !important;
     text-align: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .stage-change-btn {
-    margin-left: auto;
     display: inline-flex;
     align-items: center;
     gap: 2px;
     flex: 0 0 auto;
     height: 32px;
-    padding: 0 12px;
-    border: 1px solid #eadff0;
+    padding: 0 10px;
+    border: 1px solid rgba(var(--color-primary-rgb), 0.18);
     border-radius: 999px;
-    background: #fff;
+    background: rgba(var(--color-primary-rgb), 0.08);
     color: var(--color-primary);
     font-family: Montserrat, system-ui, sans-serif;
     font-size: 11px;
     font-weight: 700;
     cursor: pointer;
+    white-space: nowrap;
 }
 
 .stage-change-btn:active {

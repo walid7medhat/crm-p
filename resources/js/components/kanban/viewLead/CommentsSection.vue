@@ -1,17 +1,20 @@
 <template>
-    <div class="comment-input-section">
-        <label class="mb-2 d-block modal-title">Contact Customer</label>
+    <div class="comment-input-section" :class="{ 'comment-input-section--compact': compact }">
+        <label v-if="!compact" class="mb-2 d-block modal-title">Contact Customer</label>
         <div 
             ref="commentBoxRef"
             class="comment-box border radius-12 p-3 position-relative"
-            :class="{ 'has-error': validationErrors.comment || validationErrors.lead_id }"
+            :class="{
+                'has-error': validationErrors.comment || validationErrors.lead_id,
+                'comment-box--compact': compact,
+            }"
         >
             <textarea 
                 ref="textareaRef"
                 class="form-control border-0 p-0 text-sm shadow-none custom-textarea" 
                 :class="{ 'is-invalid': validationErrors.comment || validationErrors.lead_id }"
                 placeholder="Type @ to mention someone" 
-                rows="4"
+                :rows="compact ? 1 : 4"
                 :value="commentText"
                 @input="onCommentInput"
                 @keydown="onCommentKeydown"
@@ -63,7 +66,10 @@
             <div v-if="errorMessage && !validationErrors.comment && !validationErrors.lead_id" class="invalid-feedback">
                 {{ errorMessage }}
             </div>
-            <div class="d-flex justify-content-between align-items-center mt-3">
+            <div
+                v-if="!compact"
+                class="d-flex justify-content-between align-items-center mt-3"
+            >
                 <div class="d-flex align-items-center gap-3">
                     <button class="icon-btn d-flex align-items-center gap-2" @click="showFileModal = true">
                         <iconify-icon icon="lucide:paperclip" class="icon-btn-icon"></iconify-icon>
@@ -74,6 +80,32 @@
                         <span class="icon-btn-text">Create Document</span>
                     </button> -->
                 </div>
+            </div>
+            <div v-else class="comment-compact-actions">
+                <button
+                    type="button"
+                    class="comment-compact-icon"
+                    title="Attach file"
+                    aria-label="Attach file"
+                    @click="showFileModal = true"
+                >
+                    <iconify-icon icon="lucide:paperclip" width="16" height="16"></iconify-icon>
+                </button>
+                <button
+                    type="button"
+                    class="comment-compact-send"
+                    title="Send comment"
+                    aria-label="Send comment"
+                    :disabled="isSubmitting"
+                    @click="handleSave"
+                >
+                    <iconify-icon
+                        :icon="isSubmitting ? 'lucide:loader-2' : 'lucide:send'"
+                        width="15"
+                        height="15"
+                        :class="{ spin: isSubmitting }"
+                    ></iconify-icon>
+                </button>
             </div>
         </div>
 
@@ -156,8 +188,8 @@
             </div>
         </div>
 
-        <!-- Action Buttons -->
-        <div class="modal-footer-custom">
+        <!-- Action Buttons (desktop / non-compact) -->
+        <div v-if="!compact" class="modal-footer-custom">
             <button class="btn-cancel" @click="handleCancel">
                 Cancel
             </button>
@@ -181,7 +213,12 @@ const props = defineProps({
     leadId: {
         type: [Number, String],
         required: true
-    }
+    },
+    /** Single-line composer used on mobile Lead View. */
+    compact: {
+        type: Boolean,
+        default: false,
+    },
 })
 
 const emit = defineEmits(['comment-created'])
@@ -1022,5 +1059,97 @@ const handleCancelFileModal = () => {
 .mention-fade-leave-to {
     opacity: 0;
     transform: translateY(-4px);
+}
+
+.comment-input-section--compact {
+    margin-bottom: 0;
+}
+
+.comment-box--compact {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    padding: 10px 12px !important;
+    border-radius: 16px !important;
+    border: 1px solid rgba(var(--color-primary-rgb), 0.16) !important;
+    background:
+        linear-gradient(180deg, #ffffff 0%, #faf8fc 100%);
+    box-shadow:
+        0 1px 0 rgba(255, 255, 255, 0.95) inset,
+        0 8px 20px rgba(var(--color-primary-rgb), 0.1),
+        0 2px 4px rgba(15, 23, 42, 0.04);
+}
+
+.comment-box--compact .custom-textarea {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 24px;
+    max-height: 88px;
+    resize: none;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.4;
+    padding: 3px 0 !important;
+    color: var(--color-text-primary, #171717);
+}
+
+.comment-box--compact .custom-textarea::placeholder {
+    color: #94a3b8;
+    font-weight: 500;
+}
+
+.comment-compact-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+    padding-bottom: 1px;
+}
+
+.comment-compact-icon,
+.comment-compact-send {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border: 0;
+    border-radius: 999px;
+    cursor: pointer;
+    padding: 0;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.comment-compact-icon {
+    background: rgba(var(--color-primary-rgb), 0.08);
+    color: var(--color-primary);
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.7) inset;
+}
+
+.comment-compact-send {
+    background: var(--gradient-primary);
+    color: #fff;
+    box-shadow:
+        0 1px 0 rgba(255, 255, 255, 0.28) inset,
+        0 6px 14px rgba(var(--color-primary-rgb), 0.35);
+}
+
+.comment-compact-icon:active,
+.comment-compact-send:active {
+    transform: translateY(1px) scale(0.96);
+}
+
+.comment-compact-send:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+    box-shadow: none;
+}
+
+.spin {
+    animation: comment-spin 0.8s linear infinite;
+}
+
+@keyframes comment-spin {
+    to { transform: rotate(360deg); }
 }
 </style>

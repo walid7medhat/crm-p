@@ -1,13 +1,56 @@
 <template>
-    <div v-if="lead?.id" id="lead-section-matching" class="matching-properties-section info-section">
-        <div class="info-section-title">Matching property</div>
+    <div
+        v-if="lead?.id"
+        id="lead-section-matching"
+        class="matching-properties-section info-section"
+        :class="{ 'matching-properties-section--compact': compact }"
+    >
+        <div v-if="!compact" class="info-section-title">Matching property</div>
 
-        <div v-if="loading">Loading matches…</div>
-        <div v-else-if="resolvingIntegration">Loading project from integration…</div>
-        <div v-else-if="error">{{ error }}</div>
-        <div v-else-if="integrationMissingProject && !scoredMode && !listings.length">...</div>
-        <div v-else-if="!hasSearchCriteria && !scoredMode && !listings.length">Add budget, area or bedrooms to see matching homes.</div>
-        <div v-else-if="!listings.length">No matching listings found.</div>
+        <div v-if="loading" class="matching-empty-hint">Loading matches…</div>
+        <div v-else-if="resolvingIntegration" class="matching-empty-hint">Loading project from integration…</div>
+        <div v-else-if="error" class="matching-empty-hint">{{ error }}</div>
+        <div v-else-if="integrationMissingProject && !scoredMode && !listings.length" class="matching-empty-hint">...</div>
+        <div v-else-if="!hasSearchCriteria && !scoredMode && !listings.length" class="matching-empty-hint">Add budget, area or bedrooms to see matching homes.</div>
+        <div v-else-if="!listings.length" class="matching-empty-hint">No matching listings found.</div>
+
+        <template v-else-if="compact && primaryListing">
+            <a
+                :href="`/property-details/${primaryListing.id}`"
+                class="matching-compact-card matching-card-link"
+                :data-listing-id="primaryListing.id"
+                @click.stop="onMatchingCardClick($event, primaryListing)"
+            >
+                <div class="matching-compact-copy min-w-0">
+                    <div class="matching-compact-title">{{ compactTitle(primaryListing) }}</div>
+                    <div class="matching-compact-meta">{{ compactMeta(primaryListing) }}</div>
+                    <div class="matching-compact-price">
+                        {{ formatPrice(primaryListing.price) }}
+                        <span class="matching-currency">AED</span>
+                    </div>
+                </div>
+                <div class="matching-compact-media">
+                    <img
+                        v-if="primaryListing.main_image"
+                        :src="primaryListing.main_image"
+                        alt=""
+                        class="matching-compact-img"
+                        loading="lazy"
+                        @error="onImgError"
+                    />
+                    <div v-else class="matching-compact-img matching-card-img--placeholder">
+                        <iconify-icon icon="lucide:image-off" width="16" height="16"></iconify-icon>
+                    </div>
+                    <span
+                        v-if="primaryListing.match_score != null"
+                        class="matching-compact-score"
+                    >{{ primaryListing.match_score }}% Match</span>
+                </div>
+            </a>
+            <div class="matching-more-wrap matching-more-wrap--compact">
+                <router-link :to="moreRoute" class="matching-btn-more">More properties ></router-link>
+            </div>
+        </template>
 
         <template v-else>
             <!-- Native scroll-snap strip (avoids vue3-carousel + Bootstrap .carousel class conflicts that collapsed slides). -->
@@ -292,7 +335,12 @@ const props = defineProps({
     lead: {
         type: Object,
         default: null
-    }
+    },
+    /** Horizontal Figma-style card for mobile Lead View. */
+    compact: {
+        type: Boolean,
+        default: false,
+    },
 })
 
 const listings = ref([])
@@ -715,6 +763,21 @@ function formatBeds(n) {
     if (n === 0 || n === '0') return 'Studio'
     if (n == null || n === '') return '—'
     return String(n)
+}
+
+const primaryListing = computed(() => listings.value?.[0] || null)
+
+function compactTitle(item) {
+    return item?.project?.title || displayTitle(item)
+}
+
+function compactMeta(item) {
+    const parts = []
+    if (item?.property_type) parts.push(item.property_type)
+    const beds = formatBeds(item?.number_of_bedrooms ?? item?.bedrooms)
+    if (beds && beds !== '—') parts.push(beds === 'Studio' ? 'Studio' : `${beds} Bed`)
+    if (item?.size_sqft) parts.push(`${item.size_sqft} Sqft`)
+    return parts.join(' • ') || displayTitle(item)
 }
 
 function statusBadge(item) {
@@ -1200,5 +1263,111 @@ function onImgError(e) {
     border-color: #f59e0b;
     color: #c2410c;
     background: #fffbeb;
+}
+
+.matching-properties-section--compact {
+    border: 1px solid var(--color-border, #e8e6ee);
+    border-radius: 14px;
+    padding: 10px;
+    margin: 0;
+    background:
+        linear-gradient(135deg, rgba(var(--color-primary-rgb), 0.05) 0%, #fff 55%);
+    box-shadow: 0 6px 16px rgba(var(--color-primary-rgb), 0.08);
+}
+
+.matching-compact-card {
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+    min-width: 0;
+}
+
+.matching-compact-copy {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+}
+
+.matching-compact-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--color-text-primary, #171717);
+    line-height: 1.2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.matching-compact-meta {
+    font-size: 10px;
+    font-weight: 500;
+    color: var(--color-text-secondary, #64748b);
+    line-height: 1.25;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.matching-compact-price {
+    margin-top: 4px;
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--color-text-primary, #171717);
+    line-height: 1.2;
+}
+
+.matching-compact-media {
+    position: relative;
+    flex: 0 0 78px;
+    width: 78px;
+}
+
+.matching-compact-img {
+    width: 78px;
+    height: 64px;
+    object-fit: cover;
+    border-radius: 10px;
+    display: block;
+    background: #f1f5f9;
+}
+
+.matching-compact-score {
+    position: absolute;
+    left: 50%;
+    bottom: -2px;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    padding: 2px 6px;
+    border-radius: 999px;
+    font-size: 8px;
+    font-weight: 800;
+    color: #fff;
+    background: var(--gradient-primary);
+    box-shadow: 0 2px 6px rgba(var(--color-primary-rgb), 0.28);
+}
+
+.matching-more-wrap--compact {
+    justify-content: flex-end;
+    margin-top: 8px;
+}
+
+.matching-more-wrap--compact .matching-btn-more {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--color-primary);
+    font-size: 11px;
+    font-weight: 700;
+    box-shadow: none;
+}
+
+.matching-more-wrap--compact .matching-btn-more:hover {
+    background: transparent;
+    color: var(--color-primary-hover);
+    border: 0;
 }
 </style>

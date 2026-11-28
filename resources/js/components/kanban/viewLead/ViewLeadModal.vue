@@ -25,6 +25,15 @@
             <div class="modal-header-custom" :class="{ 'is-above-requirement': qualifiedRequirementBlocking }">
                 <div class="lead-header-accent" aria-hidden="true"></div>
                 <div class="lead-header-main" data-motion="identity">
+                    <button
+                        type="button"
+                        class="close-btn view-lead-back-btn"
+                        aria-label="Back"
+                        title="Back"
+                        @click="closeWithMotion"
+                    >
+                        <iconify-icon icon="lucide:chevron-left"></iconify-icon>
+                    </button>
                     <div class="lead-header-identity">
                         <div class="lead-header-mark" aria-hidden="true">
                             <iconify-icon icon="lucide:user-round"></iconify-icon>
@@ -41,7 +50,7 @@
                                     <button
                                         v-if="canEditName"
                                         type="button"
-                                        class="lead-title-edit-btn"
+                                        class="lead-title-edit-btn lead-title-edit-btn--desktop"
                                         aria-label="Edit lead name"
                                         title="Edit lead name"
                                         @click.stop="startEditName"
@@ -90,20 +99,32 @@
                             Create deal
                         </button>
                     </div>
-                    <button
-                        v-if="canDeleteThisLead"
-                        type="button"
-                        class="close-btn view-lead-delete-btn"
-                        aria-label="Delete lead"
-                        title="Delete lead"
-                        :disabled="deletingLead"
-                        @click="deleteThisLead"
-                    >
-                        <iconify-icon :icon="deletingLead ? 'lucide:loader-2' : 'lucide:trash-2'" :class="{ 'spin': deletingLead }"></iconify-icon>
-                    </button>
-                    <button type="button" class="close-btn view-lead-close-btn" aria-label="Close lead" @click="closeWithMotion">
-                        <iconify-icon icon="lucide:x"></iconify-icon>
-                    </button>
+                    <div class="lead-header-tools">
+                        <button
+                            v-if="canEditLeadFromHeader"
+                            type="button"
+                            class="close-btn view-lead-edit-btn view-lead-edit-btn--desktop-only"
+                            aria-label="Edit lead"
+                            title="Edit lead"
+                            @click="openLeadEditFromHeader"
+                        >
+                            <iconify-icon icon="lucide:pencil"></iconify-icon>
+                        </button>
+                        <button
+                            v-if="canDeleteThisLead"
+                            type="button"
+                            class="close-btn view-lead-delete-btn"
+                            aria-label="Delete lead"
+                            title="Delete lead"
+                            :disabled="deletingLead"
+                            @click="deleteThisLead"
+                        >
+                            <iconify-icon :icon="deletingLead ? 'lucide:loader-2' : 'lucide:trash-2'" :class="{ 'spin': deletingLead }"></iconify-icon>
+                        </button>
+                        <button type="button" class="close-btn view-lead-close-btn" aria-label="Close lead" @click="closeWithMotion">
+                            <iconify-icon icon="lucide:x"></iconify-icon>
+                        </button>
+                    </div>
                 </div>
             </div>
 
@@ -118,12 +139,22 @@
             </button>
 
             <div data-motion="stages">
-            <StageSelector v-model="leadStageId"
-            appearance="panel"
-            :require-validation="true"
-            :disabled="disableStageChange"
-            :class="pt-0"
-            @stage-change-request="handleStageChangeRequest"/>
+            <StageSelector
+                v-model="leadStageId"
+                appearance="panel"
+                :require-validation="true"
+                :disabled="disableStageChange"
+                :class="pt-0"
+                @stage-change-request="handleStageChangeRequest"
+            >
+                <template v-if="lead?.id" #mobile-tools>
+                    <ResponsiblePersonSection
+                        compact
+                        :lead="lead"
+                        @person-updated="handleResponsiblePersonUpdated"
+                    />
+                </template>
+            </StageSelector>
             </div>
 
             <!-- Tabs -->
@@ -227,6 +258,7 @@ import StageSelector from '../shared/StageSelector.vue'
 import StageChangeReasonModal from '../leadList/StageChangeReasonModal.vue'
 import ConvertLeadModal from '../leadList/ConvertLeadModal.vue'
 import LeadDealsPopup from './LeadDealsPopup.vue'
+import ResponsiblePersonSection from './ResponsiblePersonSection.vue'
 
 import BrandLoader from '@/components/layout/BrandLoader.vue'
 import GeneralTab from './GeneralTab.vue'
@@ -528,7 +560,7 @@ const blockQualifiedRequirementEscape = async (event) => {
     show.value = false
 }
 
-const QUALIFIED_REQUIREMENT_ALLOW = '.view-lead-close-btn, .view-lead-delete-btn,.complete-requirement-cta, .lead-converted-deal-link, .lead-converted-create-deal, .tab-item, .btn-toggle, .scroll-hover-edge, .btn-show-older, .show-older-link'
+const QUALIFIED_REQUIREMENT_ALLOW = '.view-lead-close-btn, .view-lead-back-btn, .view-lead-edit-btn, .view-lead-delete-btn,.complete-requirement-cta, .lead-converted-deal-link, .lead-converted-create-deal, .tab-item, .btn-toggle, .scroll-hover-edge, .btn-show-older, .show-older-link'
 
 const isQualifiedRequirementAction = (target) => {
     if (!(target instanceof Element)) return false
@@ -714,6 +746,22 @@ const canEditName = computed(() => {
     if (roles.includes('sales') && !isHigherRole && !user.value?.is_listing_team) return false
     return perms.includes('leads-edit')
 })
+
+const canEditLeadFromHeader = computed(() => Boolean(lead.value?.can_edit))
+
+const openLeadEditFromHeader = async () => {
+    if (qualifiedRequirementPending.value) {
+        openQualifiedRequirementForm()
+        return
+    }
+    if (!canEditLeadFromHeader.value) return
+    activeTab.value = 'general'
+    activeJump.value = 'details'
+    focusSection.value = 'details'
+    await nextTick()
+    const entered = generalTabRef.value?.enterEditMode?.()
+    if (!entered && canEditName.value) startEditName()
+}
 
 const startEditName = () => {
     if (qualifiedRequirementPending.value) {
@@ -1657,6 +1705,26 @@ const handleLeadUpdate = (event, eventType = 'unknown') => {
     }
 }
 
+const handleResponsiblePersonUpdated = (updatedPerson) => {
+    if (!lead.value || !updatedPerson) return
+    lead.value = {
+        ...lead.value,
+        responsible_person_id: updatedPerson.id,
+        responsible_person: {
+            ...(lead.value.responsible_person || {}),
+            id: updatedPerson.id,
+            name: updatedPerson.name,
+            avatar: updatedPerson.avatar,
+            role_name: updatedPerson.role_name || lead.value?.responsible_person?.role_name,
+            parent_name: updatedPerson.parent_name,
+            manager_name: updatedPerson.manager_name,
+            branch_name: updatedPerson.branch_name,
+            office_name: updatedPerson.office_name,
+        },
+    }
+    if (lead.value.id) setCachedLead(lead.value.id, lead.value)
+}
+
 const handleLeadUpdateFromTab = (updatedLeadData) => {
     console.log('📝 ViewLeadModal: Received lead update from GeneralTab:', updatedLeadData)
     lead.value = updatedLeadData
@@ -2257,6 +2325,25 @@ defineExpose({
     margin-left: auto;
 }
 
+.lead-header-tools {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+}
+
+.lead-header-actions + .lead-header-tools {
+    margin-left: 0;
+}
+
+.lead-header-main > .lead-header-tools:last-child {
+    margin-left: 0;
+}
+
+.lead-header-main > .lead-header-identity + .lead-header-tools {
+    margin-left: auto;
+}
+
 .view-lead-modal-content :deep(.stage-selector-wrapper) {
     padding-top: 0;
     padding-bottom: 0;
@@ -2803,18 +2890,28 @@ textarea, input, select {
     overflow: visible !important;
 }
 
+.view-lead-back-btn {
+    display: none;
+}
+
+.view-lead-edit-btn {
+    display: none;
+}
+
 @media (max-width: 768px) {
     .close-btn,
-    .view-lead-close-btn {
+    .view-lead-close-btn,
+    .view-lead-back-btn,
+    .view-lead-delete-btn {
         position: relative !important;
         top: auto !important;
         right: auto !important;
         left: auto !important;
         transform: none;
-        width: 26px !important;
-        height: 26px !important;
-        min-width: 26px !important;
-        min-height: 26px !important;
+        width: 28px !important;
+        height: 28px !important;
+        min-width: 28px !important;
+        min-height: 28px !important;
         margin-left: 0;
         padding: 0;
         display: flex !important;
@@ -2822,18 +2919,73 @@ textarea, input, select {
         align-items: center;
         flex-shrink: 0;
         box-shadow: none;
-        border-radius: 8px;
+        border-radius: 999px;
         border: none;
-        background: var(--gradient-primary) !important;
-        color: #ffffff !important;
         z-index: 10 !important;
     }
 
+    .view-lead-back-btn {
+        order: 1;
+        background: rgba(15, 23, 42, 0.06) !important;
+        color: #0f172a !important;
+    }
+
+    /* Section pencils handle edit on mobile — hide header edit */
+    .view-lead-edit-btn,
+    .view-lead-edit-btn--desktop-only {
+        display: none !important;
+    }
+
+    .view-lead-delete-btn {
+        background: rgba(220, 53, 69, 0.12) !important;
+        color: #dc3545 !important;
+        border: 1px solid rgba(220, 53, 69, 0.28) !important;
+    }
+
+    .view-lead-close-btn {
+        display: flex !important;
+        background: rgba(var(--color-primary-rgb), 0.12) !important;
+        color: var(--color-primary) !important;
+        border: 1px solid rgba(var(--color-primary-rgb), 0.22) !important;
+        box-shadow: none !important;
+    }
+
     .close-btn iconify-icon,
-    .view-lead-close-btn iconify-icon {
+    .view-lead-back-btn iconify-icon,
+    .view-lead-edit-btn iconify-icon,
+    .view-lead-delete-btn iconify-icon,
+    .view-lead-close-btn iconify-icon,
+    .close-btn svg,
+    .view-lead-back-btn svg,
+    .view-lead-edit-btn svg,
+    .view-lead-delete-btn svg,
+    .view-lead-close-btn svg {
         width: 16px !important;
         height: 16px !important;
-        color: #ffffff !important;
+        color: inherit !important;
+        fill: currentColor !important;
+        stroke: currentColor !important;
+    }
+
+    .view-lead-back-btn iconify-icon,
+    .view-lead-back-btn svg {
+        color: #0f172a !important;
+    }
+
+    .view-lead-edit-btn iconify-icon,
+    .view-lead-edit-btn svg,
+    .view-lead-close-btn iconify-icon,
+    .view-lead-close-btn svg {
+        color: var(--color-primary) !important;
+    }
+
+    .view-lead-delete-btn iconify-icon,
+    .view-lead-delete-btn svg {
+        color: #dc3545 !important;
+    }
+
+    .lead-header-accent {
+        display: none;
     }
 
     .modal-header-custom {
@@ -2842,46 +2994,53 @@ textarea, input, select {
         z-index: 10;
         flex-shrink: 0;
         align-items: stretch;
-        width: calc(100% + 20px);
-        margin: 0 -10px 8px;
+        width: 100%;
+        margin: 0 0 6px;
         padding: 0 !important;
         border-radius: 0;
         border-left: 0;
         border-right: 0;
+        background: transparent !important;
+        border: 0 !important;
+        overflow: visible;
     }
 
     .lead-header-main {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
-        gap: 6px 8px;
+        gap: 4px 6px;
         width: 100%;
-        padding: 6px 10px;
+        padding: 4px 8px 6px;
     }
 
     .lead-header-identity {
         flex: 1 1 0;
         min-width: 0;
-        max-width: calc(100% - 44px);
-        order: 1;
+        order: 2;
+        justify-content: center;
+        max-width: none;
     }
 
-    .lead-header-kicker {
-        display: none;
+    .lead-header-copy {
+        width: 100%;
+        align-items: center;
+        text-align: center;
     }
 
-    .lead-header-mark {
-        width: 26px;
-        height: 26px;
-        flex-basis: 26px;
-        border-radius: 8px;
-        font-size: 14px;
-        background: var(--gradient-primary);
-        color: #ffffff;
+    .lead-title-read-row {
+        justify-content: center;
+        width: 100%;
+    }
+
+    .lead-header-kicker,
+    .lead-header-mark,
+    .lead-title-edit-btn--desktop {
+        display: none !important;
     }
 
     .lead-header-actions {
-        order: 3;
+        order: 4;
         flex: 1 1 100%;
         width: 100%;
         margin-left: 0;
@@ -2892,6 +3051,12 @@ textarea, input, select {
         display: none;
     }
 
+    .lead-header-tools {
+        order: 3;
+        margin-left: 0;
+        gap: 4px;
+    }
+
     .lead-converted-deal-link,
     .lead-converted-create-deal {
         flex: 1 1 0;
@@ -2900,15 +3065,15 @@ textarea, input, select {
         justify-content: center;
     }
 
-    .view-lead-close-btn {
-        order: 2;
-        flex: 0 0 32px;
-    }
-
     .modal-title {
         font-size: 13px;
         line-height: 1.2;
-        padding-right: 4px;
+        padding-right: 0;
+        text-align: center;
+        width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
     :deep(.kanban-mobile-fullscreen-modal) {
@@ -2929,10 +3094,10 @@ textarea, input, select {
         height: 100dvh;
         max-height: 100dvh;
         border-radius: 0 !important;
-        padding: calc(8px + env(safe-area-inset-top, 0px)) 10px 10px !important;
+        padding: calc(6px + env(safe-area-inset-top, 0px)) 10px calc(10px + env(safe-area-inset-bottom, 0px)) !important;
         display: flex;
         flex-direction: column;
-        background: #f8fbff;
+        background: var(--color-background, #f3f2f6);
         overflow: hidden;
     }
     .modal-body-custom,
@@ -2941,16 +3106,17 @@ textarea, input, select {
         min-height: 0;
         display: block;
         overflow-y: auto;
-        padding: 8px 4px 16px !important;
+        padding: 6px 2px 18px !important;
+        background: transparent !important;
     }
     .modal-header-custom,
     .stage-selector-wrapper,
     .tabs-container {
         background: #fff;
         border-radius: 14px;
-        border: 1px solid #eef2f7;
-        padding-left: 12px !important;
-        padding-right: 12px !important;
+        border: 1px solid var(--color-border, #e8e6ee);
+        padding-left: 10px !important;
+        padding-right: 10px !important;
     }
 
     .modal-header-custom {
@@ -2958,10 +3124,10 @@ textarea, input, select {
         margin-left: 0;
         margin-right: 0;
         border-radius: 0;
-        border-left: 0;
-        border-right: 0;
+        border: 0 !important;
         padding-left: 0 !important;
         padding-right: 0 !important;
+        background: transparent !important;
     }
     :deep(.stage-selector-wrapper .stage-text) {
         font-size: 11px !important;
@@ -2971,9 +3137,35 @@ textarea, input, select {
         background: transparent !important;
         padding-left: 0 !important;
         padding-right: 0 !important;
+        margin-bottom: 6px !important;
     }
     .tabs-container {
-        margin-top: 8px;
+        margin-top: 0;
+        margin-bottom: 6px;
+        padding-top: 4px !important;
+        padding-bottom: 4px !important;
+        border-radius: 999px !important;
+        background: var(--color-surface-muted, #f4f5f7) !important;
+        border-color: transparent !important;
+    }
+
+    .view-lead-tabs {
+        gap: 4px;
+    }
+
+    .tab-item {
+        min-height: 28px;
+        font-size: 11px;
+        padding: 0 6px;
+        border: 0;
+        background: transparent;
+        color: var(--color-tab-inactive, #4b4568);
+    }
+
+    .tab-item.active {
+        background: var(--gradient-primary) !important;
+        color: #fff !important;
+        box-shadow: 0 4px 10px rgba(var(--color-primary-rgb), 0.22);
     }
 
     .lead-jump {
@@ -3006,28 +3198,14 @@ textarea, input, select {
         box-shadow: 0 6px 16px rgba(0, 0, 0, 0.16);
     }
 
-    .lead-header-mark {
-        width: 26px;
-        height: 26px;
-        flex-basis: 26px;
-        border-radius: 8px;
-        font-size: 14px;
-        background: var(--gradient-primary);
-        color: #ffffff;
-    }
-
-    .lead-header-mark iconify-icon {
-        color: #ffffff !important;
-    }
-
     .modal-title {
         font-size: 13px;
         font-weight: 700;
-        color: #1c1424;
+        color: var(--color-text-primary, #171717);
     }
 
     .stage-selector-wrapper {
-        margin-bottom: 8px;
+        margin-bottom: 6px;
     }
     .details-content,
     .timeline-content,
@@ -3243,32 +3421,69 @@ textarea, input, select {
         overflow: hidden !important;
     }
 
-    /* Teleported modal: ensure close button always visible on mobile */
+    #view-lead-modal .view-lead-back-btn,
+    #view-lead-modal .view-lead-delete-btn,
     #view-lead-modal .view-lead-close-btn {
         position: relative !important;
         top: auto !important;
         right: auto !important;
         left: auto !important;
-        width: 26px !important;
-        height: 26px !important;
-        min-width: 26px !important;
-        min-height: 26px !important;
-        flex: 0 0 26px !important;
-        margin-left: 0 !important;
-        z-index: 20 !important;
+        width: 28px !important;
+        height: 28px !important;
+        min-width: 28px !important;
+        min-height: 28px !important;
         display: flex !important;
         align-items: center !important;
         justify-content: center !important;
-        border: none !important;
-        border-radius: 8px !important;
-        background: var(--gradient-primary) !important;
-        color: #fff !important;
+        border-radius: 999px !important;
         box-shadow: none !important;
+        z-index: 20 !important;
     }
 
+    /* Edit lives on Lead Information / Client Requirement sections on mobile */
+    #view-lead-modal .view-lead-edit-btn,
+    #view-lead-modal .view-lead-edit-btn--desktop-only {
+        display: none !important;
+    }
+
+    #view-lead-modal .view-lead-back-btn {
+        background: rgba(15, 23, 42, 0.06) !important;
+        color: #0f172a !important;
+        border: none !important;
+    }
+
+    #view-lead-modal .view-lead-delete-btn {
+        background: rgba(220, 53, 69, 0.12) !important;
+        color: #dc3545 !important;
+        border: 1px solid rgba(220, 53, 69, 0.28) !important;
+    }
+
+    #view-lead-modal .view-lead-close-btn {
+        background: rgba(var(--color-primary-rgb), 0.12) !important;
+        color: var(--color-primary) !important;
+        border: 1px solid rgba(var(--color-primary-rgb), 0.22) !important;
+    }
+
+    #view-lead-modal .view-lead-back-btn iconify-icon,
+    #view-lead-modal .view-lead-back-btn svg {
+        color: #0f172a !important;
+        fill: currentColor !important;
+    }
+
+    #view-lead-modal .view-lead-edit-btn iconify-icon,
+    #view-lead-modal .view-lead-edit-btn svg,
     #view-lead-modal .view-lead-close-btn iconify-icon,
     #view-lead-modal .view-lead-close-btn svg {
-        color: #fff !important;
+        color: var(--color-primary) !important;
+        fill: currentColor !important;
+        width: 16px !important;
+        height: 16px !important;
+    }
+
+    #view-lead-modal .view-lead-delete-btn iconify-icon,
+    #view-lead-modal .view-lead-delete-btn svg {
+        color: #dc3545 !important;
+        fill: currentColor !important;
         width: 16px !important;
         height: 16px !important;
     }
@@ -3276,23 +3491,27 @@ textarea, input, select {
     #view-lead-modal .modal-header-custom {
         display: flex !important;
         align-items: stretch !important;
-        width: calc(100% + 20px) !important;
-        margin-left: -10px !important;
-        margin-right: -10px !important;
+        width: 100% !important;
+        margin-left: 0 !important;
+        margin-right: 0 !important;
         padding: 0 !important;
         border-radius: 0 !important;
-        overflow: hidden !important;
+        overflow: visible !important;
         flex-shrink: 0 !important;
+        background: transparent !important;
+        border: 0 !important;
     }
 
     #view-lead-modal .lead-header-main {
         flex-wrap: wrap !important;
+        align-items: center !important;
     }
 
     #view-lead-modal .lead-header-identity {
         flex: 1 1 0 !important;
         min-width: 0 !important;
-        max-width: calc(100% - 44px) !important;
+        max-width: none !important;
+        justify-content: center !important;
     }
 
     #view-lead-modal .lead-header-copy,
@@ -3300,6 +3519,8 @@ textarea, input, select {
         min-width: 0 !important;
         max-width: 100% !important;
         overflow: hidden !important;
+        justify-content: center !important;
+        text-align: center !important;
     }
 
     #view-lead-modal .lead-header-actions {
@@ -3315,6 +3536,11 @@ textarea, input, select {
         overflow: hidden !important;
         text-overflow: ellipsis !important;
         white-space: nowrap !important;
+        text-align: center !important;
+    }
+
+    #view-lead-modal .modal-content {
+        background: var(--color-background, #f3f2f6) !important;
     }
 
     /* Hide chat FAB behind lead modal on mobile */

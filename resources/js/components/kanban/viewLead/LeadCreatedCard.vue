@@ -462,4 +462,37 @@ const showCreatorCard = ref(false)
 .radius-12 {
     border-radius: 12px;
 }
+
+@media (max-width: 768px) {
+    .lead-created-card {
+        border-radius: 14px !important;
+        border: 1px solid rgba(var(--color-primary-rgb), 0.12) !important;
+        background: linear-gradient(145deg, #ffffff 0%, #f7f4fa 100%) !important;
+        box-shadow:
+            0 1px 0 rgba(255, 255, 255, 0.95) inset,
+            0 8px 18px rgba(15, 23, 42, 0.07) !important;
+        padding: 10px 12px !important;
+    }
+
+    .lead-created-title {
+        font-weight: 800 !important;
+        color: var(--color-text-primary, #171717) !important;
+    }
+
+    .timeline-marker {
+        box-shadow:
+            0 0 0 3px rgba(var(--color-primary-rgb), 0.16),
+            0 4px 10px rgba(var(--color-primary-rgb), 0.28) !important;
+        background: var(--gradient-primary) !important;
+    }
+
+    .timeline-line {
+        width: 3px !important;
+        background: linear-gradient(
+            180deg,
+            rgba(var(--color-primary-rgb), 0.45) 0%,
+            rgba(var(--color-primary-rgb), 0.1) 100%
+        ) !important;
+    }
+}
 </style>
