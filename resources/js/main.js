@@ -479,8 +479,28 @@ window.$hideNotification = closeGlassToast
 
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return
-  if (typeof navigator.clearAppBadge !== 'function') return
-  navigator.clearAppBadge().catch(() => {})
+  if (typeof navigator.clearAppBadge === 'function') {
+    navigator.clearAppBadge().catch(() => {})
+  }
+  // iOS/Android PWAs suspend Pusher; refresh JWT on the connector when visible again.
+  try {
+    const token = resolveAuthToken()
+    if (token && window.Echo) {
+      if (window.Echo.options?.auth?.headers) {
+        window.Echo.options.auth.headers.Authorization = `Bearer ${token}`
+      }
+      const pusher = window.Echo.connector?.pusher
+      if (pusher?.config?.auth?.headers) {
+        pusher.config.auth.headers.Authorization = `Bearer ${token}`
+      }
+      const state = pusher?.connection?.state
+      if (state === 'disconnected' || state === 'failed' || state === 'unavailable') {
+        pusher.connect()
+      }
+    }
+  } catch (_) {
+    /* best-effort reconnect */
+  }
 })
 
 function scheduleEchoInit() {
@@ -504,11 +524,33 @@ function scheduleEchoInit() {
         authEndpoint: `${getAppOrigin()}/broadcasting/auth`,
         auth: {
           headers: {
-            Authorization: `Bearer ${initialToken}`,
+            // Prefer live token — iOS PWAs can outlive the boot-time JWT.
+            Authorization: `Bearer ${resolveAuthToken() || initialToken}`,
             Accept: 'application/json',
           },
         },
       })
+      // Keep private-channel auth fresh when the token rotates after login/refresh.
+      try {
+        const pusher = window.Echo.connector?.pusher
+        if (pusher?.config?.auth) {
+          const originalHeaders = pusher.config.auth.headers || {}
+          Object.defineProperty(pusher.config.auth, 'headers', {
+            configurable: true,
+            enumerable: true,
+            get() {
+              const token = resolveAuthToken() || initialToken
+              return {
+                ...originalHeaders,
+                Authorization: `Bearer ${token}`,
+                Accept: 'application/json',
+              }
+            },
+          })
+        }
+      } catch (_) {
+        /* optional */
+      }
 
       try {
         window.Echo.private('crm-campaigns')
@@ -540,15 +582,22 @@ function scheduleEchoInit() {
             }
             raiseHomeIconAlert(notification)
 
+            // Deal Converted: drive the shared premium-card store (works even if the
+            // Vue listener mounts a tick later — critical on iPhone PWA).
+            if (isDealConvertedAlert(notification)) {
+              import('./composables/useDealConvertedCard.js')
+                .then((mod) => mod.showDealConvertedPremiumCard(notification))
+                .catch(() => {})
+              return
+            }
+
             const type = String(notification.type || '').includes('status')
               ? (notification.status === 'approved' ? 'success' : 'error')
               : 'info'
             // Super admins / admins see every lead, so lead pop-ups would never stop for them.
             // They still land in the bell via the 'app-notification' event below.
             // Match alerts get their own toast (MatchAlertToast.vue) from the 'app-notification' event below.
-            // Deal Converted uses DealConvertedPremiumCard — skip the generic toast.
             const skipGenericToast = notification.type === 'lead_matches'
-              || isDealConvertedAlert(notification)
               || (isLeadNotification(notification) && isStoredAdminOrSuperAdmin())
             if (!skipGenericToast) {
               // Lead / deal notifications: clicking the pop-up opens that lead / deal.

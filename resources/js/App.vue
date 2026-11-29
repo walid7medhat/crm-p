@@ -64,7 +64,8 @@
       @lead-updated="notifyLeadViewUpdated"
     />
     <MatchAlertToast v-if="showLayout && !isAppLoading" />
-    <DealConvertedPremiumCard v-if="showLayout && !isAppLoading" />
+    <!-- Mount even while the app loader is visible so mobile PWA does not miss Echo/push cards. -->
+    <DealConvertedPremiumCard v-if="showLayout" />
     <LiveWatchOnlineAlert v-if="showLayout && !isAppLoading" />
     <ForeignAccessAlert v-if="showLayout && !isAppLoading" />
     <OfferPdfHost v-if="offerPdfJobs.length" />
@@ -122,9 +123,11 @@ import { canUseNextActions } from './composables/useSalesActionCenter.js'
 import { chatPanelOpen, claimShortcutPanel } from './composables/useShortcutPanels.js'
 import { useLeadViewModal, initLeadViewModal, checkUrlForLead, preloadLeadViewModal } from './composables/useLeadViewModal.js'
 import {
+  catchUpDealConvertedCard,
   consumePendingDealConvertedCard,
   hydrateDealConvertedFromUrl,
   showDealConvertedPremiumCard,
+  startDealConvertedResumeWatch,
 } from './composables/useDealConvertedCard.js'
 import { useImpersonation } from './composables/useImpersonation.js'
 import MaintenanceScreen from './components/maintenance/MaintenanceScreen.vue'
@@ -286,6 +289,7 @@ export default {
       // Done once here (page-agnostic) instead of per-page, so tabs like
       // Lead Pool that never duplicated this check get it too.
       checkUrlForLead()
+      startDealConvertedResumeWatch()
       // Cold-start / tap from a Deal Converted push: always show the premium in-app card.
       hydrateDealConvertedFromUrl().then((leadId) => {
         if (leadId > 0) openLeadView(leadId)
@@ -297,12 +301,14 @@ export default {
           if (pendingLeadId > 0) openLeadView(pendingLeadId)
         })
       })
+      // iOS/Android may resume with a stashed push while Echo was suspended.
+      catchUpDealConvertedCard()
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.addEventListener('message', (event) => {
           const leadId = Number(event.data?.lead_id)
           const type = event.data?.type
           if (type === 'deal_converted_card') {
-            showDealConvertedPremiumCard(event.data)
+            showDealConvertedPremiumCard(event.data, { force: true })
             if (leadId > 0) openLeadView(leadId)
             return
           }

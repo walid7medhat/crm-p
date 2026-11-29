@@ -105,10 +105,14 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { nationalityOptions } from '@/utils/nationalities'
 import { flagEmojiFromIso } from '@/utils/phoneCountryFlag'
 import { openLeadFromNotification } from '@/composables/useLeadViewModal.js'
+import {
+  clearDealConvertedPremiumCard,
+  dealConvertedCardPayload,
+} from '@/composables/useDealConvertedCard.js'
 
 const PURPLE = '#733E87'
 const GOLD = '#d4af37'
@@ -190,6 +194,27 @@ const footerParts = computed(() => {
   return parts
 })
 
+function applyCard(payload) {
+  if (!payload) return
+  card.value = {
+    headline: payload.headline || 'New Lead Converted!',
+    client_name: payload.client_name || null,
+    flag: payload.flag || '',
+    nationality: payload.nationality || null,
+    location: payload.location || null,
+    bedrooms: payload.bedrooms || null,
+    amount: payload.amount || null,
+    campaign: payload.campaign || null,
+    agent_name: payload.agent_name || null,
+    branch: payload.branch || null,
+    lead_id: payload.lead_id || payload.lead?.id || null,
+    deal_id: payload.deal_id || null,
+    url: payload.url || null,
+  }
+  window.clearTimeout(hideTimer)
+  hideTimer = window.setTimeout(dismiss, 25000)
+}
+
 function isDealConvertedNotification(n) {
   if (!n) return false
   const type = String(n.type || '')
@@ -201,28 +226,15 @@ function isDealConvertedNotification(n) {
 function onNotification(event) {
   const n = event?.detail
   if (!isDealConvertedNotification(n)) return
-  card.value = {
-    headline: n.headline || 'New Lead Converted!',
-    client_name: n.client_name || null,
-    flag: n.flag || '',
-    nationality: n.nationality || null,
-    location: n.location || null,
-    bedrooms: n.bedrooms || null,
-    amount: n.amount || null,
-    campaign: n.campaign || null,
-    agent_name: n.agent_name || null,
-    branch: n.branch || null,
-    lead_id: n.lead_id || n.lead?.id || null,
-    deal_id: n.deal_id || null,
-    url: n.url || null,
-  }
-  window.clearTimeout(hideTimer)
-  hideTimer = window.setTimeout(dismiss, 25000)
+  applyCard(n)
 }
 
 function dismiss() {
   window.clearTimeout(hideTimer)
   card.value = null
+  if (dealConvertedCardPayload.value) {
+    clearDealConvertedPremiumCard()
+  }
 }
 
 function viewLead() {
@@ -235,6 +247,10 @@ function viewLead() {
     data: { lead_id: n.lead_id },
   })
 }
+
+watch(dealConvertedCardPayload, (payload) => {
+  if (payload) applyCard(payload)
+}, { immediate: true })
 
 onMounted(() => window.addEventListener('app-notification', onNotification))
 onBeforeUnmount(() => {
@@ -265,8 +281,9 @@ onBeforeUnmount(() => {
   inset: 0;
   border: 0;
   padding: 0;
-  background: rgba(6, 4, 14, 0.45);
+  background: rgba(6, 4, 14, 0.42);
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .dcc {
@@ -277,7 +294,9 @@ onBeforeUnmount(() => {
   pointer-events: auto;
   position: relative;
   width: min(420px, calc(100vw - 28px));
-  overflow: hidden;
+  max-height: calc(100dvh - 96px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
   border-radius: 22px;
   border: 1px solid rgba(115, 62, 135, 0.55);
   background:
@@ -393,6 +412,7 @@ onBeforeUnmount(() => {
   font-weight: 800;
   line-height: 1.2;
   letter-spacing: -0.02em;
+  word-break: break-word;
 }
 
 .dcc__flag {
@@ -436,18 +456,18 @@ onBeforeUnmount(() => {
   font-size: 13px;
   font-weight: 700;
   line-height: 1.25;
-  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .dcc__meta-sub {
   margin-top: 2px;
   font-size: 11px;
   color: rgba(255, 255, 255, 0.5);
-  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .dcc__campaign {
@@ -472,8 +492,9 @@ onBeforeUnmount(() => {
 
 .dcc__footer {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0;
+  gap: 8px 0;
   margin-top: 12px;
   color: rgba(255, 255, 255, 0.82);
   font-size: 12.5px;
@@ -485,6 +506,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   min-width: 0;
+  max-width: 100%;
   padding: 0 10px;
 }
 
@@ -515,12 +537,15 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   gap: 8px;
+  min-height: 44px;
   height: 44px;
   border-radius: 14px;
   border: 1px solid transparent;
   font-size: 13.5px;
   font-weight: 700;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
   transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
 }
 
@@ -570,23 +595,23 @@ onBeforeUnmount(() => {
 
 @media (max-width: 640px) {
   .dcc-root {
-    align-items: flex-end;
     justify-content: center;
+    align-items: flex-start;
     padding:
-      16px
+      calc(16px + env(safe-area-inset-top, 0px))
       max(12px, env(safe-area-inset-right, 0px))
-      calc(18px + env(safe-area-inset-bottom, 0px))
+      calc(16px + env(safe-area-inset-bottom, 0px))
       max(12px, env(safe-area-inset-left, 0px));
   }
 
   .dcc-backdrop {
-    background: rgba(6, 4, 14, 0.58);
+    background: rgba(6, 4, 14, 0.55);
   }
 
   .dcc {
     width: 100%;
     max-width: 440px;
-    border-radius: 24px;
+    border-radius: 22px;
   }
 
   .dcc__client {
@@ -599,11 +624,32 @@ onBeforeUnmount(() => {
 
   .dcc__meta-item {
     flex: 1 1 0;
+    padding: 0 6px;
   }
 
-  .dcc-enter-from .dcc,
-  .dcc-leave-to .dcc {
-    transform: translateY(28px) scale(0.98);
+  .dcc__meta-value {
+    font-size: 12.5px;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+
+  .dcc__actions {
+    position: sticky;
+    bottom: 0;
+    background: linear-gradient(180deg, transparent 0%, rgba(11, 10, 20, 0.92) 28%);
+    padding-top: 10px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 480px) {
+  .dcc-root {
+    align-items: center;
+  }
+
+  .dcc {
+    max-height: calc(100dvh - 24px);
   }
 }
 
