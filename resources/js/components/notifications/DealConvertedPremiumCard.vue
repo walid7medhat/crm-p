@@ -113,6 +113,7 @@ import {
   clearDealConvertedPremiumCard,
   dealConvertedCardPayload,
 } from '@/composables/useDealConvertedCard.js'
+import { dccLog } from '@/composables/dealConvertedDiagnostics.js'
 
 const PURPLE = '#733E87'
 const GOLD = '#d4af37'
@@ -211,6 +212,10 @@ function applyCard(payload) {
     deal_id: payload.deal_id || null,
     url: payload.url || null,
   }
+  dccLog('vue.card_mounted_visible', {
+    lead_id: card.value.lead_id,
+    deal_id: card.value.deal_id,
+  })
   window.clearTimeout(hideTimer)
   hideTimer = window.setTimeout(dismiss, 25000)
 }
@@ -252,8 +257,14 @@ watch(dealConvertedCardPayload, (payload) => {
   if (payload) applyCard(payload)
 }, { immediate: true })
 
-onMounted(() => window.addEventListener('app-notification', onNotification))
+onMounted(() => {
+  dccLog('vue.component_mounted', {
+    has_pending_payload: !!dealConvertedCardPayload.value,
+  })
+  window.addEventListener('app-notification', onNotification)
+})
 onBeforeUnmount(() => {
+  dccLog('vue.component_unmounted')
   window.removeEventListener('app-notification', onNotification)
   window.clearTimeout(hideTimer)
 })

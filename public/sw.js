@@ -102,24 +102,12 @@ self.addEventListener('push', (event) => {
   }
 
   event.waitUntil((async () => {
+    // Always stash + notify open clients for deal_converted. Never skip
+    // showNotification on iOS — a "visible" client can still have frozen JS, and
+    // skipping the OS banner left users with neither banner nor in-app card.
     if (type === 'deal_converted' && card) {
       await stashDealConvertedCard(card, leadId)
       await broadcastDealConvertedCard(card, leadId, leadPath)
-
-      // If ALT CRM is already open, prefer the in-app premium card.
-      const openClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-      const crmOpen = openClients.some((client) => {
-        if (!client.url.startsWith(self.location.origin)) return false
-        if (client.focused) return true
-        return client.visibilityState === 'visible'
-      })
-      if (crmOpen) {
-        if (typeof navigator.setAppBadge === 'function') {
-          const existing = await self.registration.getNotifications()
-          await navigator.setAppBadge(existing.length + 1)
-        }
-        return
-      }
     }
 
     const existing = await self.registration.getNotifications()

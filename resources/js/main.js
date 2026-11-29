@@ -570,6 +570,10 @@ function scheduleEchoInit() {
 
       const currentUserId = getStoredUserId()
       if (currentUserId) {
+        import('./composables/dealConvertedDiagnostics.js').then(({ dccLog, dccEchoSnapshot }) => {
+          dccLog('echo.init_user_channel', { userId: currentUserId, ...dccEchoSnapshot() })
+        }).catch(() => {})
+
         window.Echo.private(`user.${currentUserId}`)
           .listen('.account.deactivated', (e) => {
             forceInactiveLogout(e?.message)
@@ -580,13 +584,23 @@ function scheduleEchoInit() {
             if (import.meta.env.DEV) {
               console.log('[Notification]', notification)
             }
+            if (isDealConvertedAlert(notification)) {
+              import('./composables/dealConvertedDiagnostics.js').then(({ dccLog, dccEchoSnapshot }) => {
+                dccLog('echo.deal_converted_received', {
+                  lead_id: notification?.lead_id || notification?.lead?.id || null,
+                  type: String(notification?.type || '').slice(-48),
+                  action_type: notification?.action_type || null,
+                  ...dccEchoSnapshot(),
+                })
+              }).catch(() => {})
+            }
             raiseHomeIconAlert(notification)
 
             // Deal Converted: drive the shared premium-card store (works even if the
             // Vue listener mounts a tick later — critical on iPhone PWA).
             if (isDealConvertedAlert(notification)) {
               import('./composables/useDealConvertedCard.js')
-                .then((mod) => mod.showDealConvertedPremiumCard(notification))
+                .then((mod) => mod.showDealConvertedPremiumCard(notification, { force: true }))
                 .catch(() => {})
               return
             }
