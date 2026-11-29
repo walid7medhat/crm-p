@@ -94,6 +94,23 @@ self.addEventListener('push', (event) => {
     if (type === 'deal_converted' && card) {
       await stashDealConvertedCard(card, leadId)
       await broadcastDealConvertedCard(card, leadId, leadPath)
+
+      // If ALT CRM is already open on this device, skip the OS banner and let the
+      // in-app premium card render (same design as laptop). iOS still requires a
+      // user-visible notification when no client is focused.
+      const openClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      const crmOpen = openClients.some((client) => {
+        if (!client.url.startsWith(self.location.origin)) return false
+        if (client.focused) return true
+        return client.visibilityState === 'visible'
+      })
+      if (crmOpen) {
+        if (typeof navigator.setAppBadge === 'function') {
+          const existing = await self.registration.getNotifications()
+          await navigator.setAppBadge(existing.length + 1)
+        }
+        return
+      }
     }
 
     const existing = await self.registration.getNotifications()

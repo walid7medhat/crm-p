@@ -154,6 +154,23 @@ function isDealConvertedAlert(notification) {
 
 async function raiseHomeIconAlert(notification) {
   if (!isAssignmentAlert(notification) && !isDealConvertedAlert(notification)) return
+
+  const isDealConverted = isDealConvertedAlert(notification)
+
+  // Deal Converted: while the CRM is visible (laptop or mobile PWA), only the
+  // premium in-app card should show — never a duplicate system banner.
+  // OS banners cannot render the custom card; they are a background-only fallback.
+  if (isDealConverted && !document.hidden) {
+    try {
+      if (typeof navigator.setAppBadge === 'function') {
+        await navigator.setAppBadge(1)
+      }
+    } catch (_) {
+      /* Badge is unsupported on this browser. */
+    }
+    return
+  }
+
   try {
     if (typeof navigator.setAppBadge === 'function') {
       await navigator.setAppBadge(1)
@@ -168,9 +185,8 @@ async function raiseHomeIconAlert(notification) {
     const registration = await navigator.serviceWorker?.getRegistration?.()
     if (!registration) return
     const isDubaiNewLead = String(notification?.type || '').includes('DubaiNewLeadAlertNotification')
-    const isDealConverted = isDealConvertedAlert(notification)
     const title = notification?.title
-      || (isDealConverted ? 'ALT CRM · Deal Converted' : (isDubaiNewLead ? 'You have a new lead' : 'New Lead Assigned'))
+      || (isDealConverted ? 'New Lead Converted!' : (isDubaiNewLead ? 'You have a new lead' : 'New Lead Assigned'))
     const body = notification?.body || notification?.message || (isDealConverted
       ? 'New Lead Converted!'
       : (isDubaiNewLead
@@ -191,11 +207,30 @@ async function raiseHomeIconAlert(notification) {
         type: isDealConverted ? 'deal_converted' : (isDubaiNewLead ? 'dubai_new_lead' : 'lead_assignment'),
       },
     }
-    if (isDealConverted && Number(Notification.maxActions || 0) >= 2) {
-      options.actions = [
-        { action: 'view_lead', title: 'View Lead' },
-        { action: 'dismiss', title: 'Dismiss' },
-      ]
+    if (isDealConverted) {
+      options.data.card = {
+        lead_id: leadId || null,
+        deal_id: notification?.deal_id || null,
+        headline: notification?.headline || 'New Lead Converted!',
+        client_name: notification?.client_name || null,
+        flag: notification?.flag || '',
+        nationality: notification?.nationality || null,
+        location: notification?.location || null,
+        bedrooms: notification?.bedrooms || null,
+        amount: notification?.amount || null,
+        campaign: notification?.campaign || null,
+        agent_name: notification?.agent_name || null,
+        branch: notification?.branch || null,
+        url: leadId ? `/?lead=${leadId}` : '/',
+        action_type: 'deal_converted',
+        type: 'DealConvertedAlertNotification',
+      }
+      if (Number(Notification.maxActions || 0) >= 2) {
+        options.actions = [
+          { action: 'view_lead', title: 'View Lead' },
+          { action: 'dismiss', title: 'Dismiss' },
+        ]
+      }
     }
     await registration.showNotification(title, options)
   } catch (_) {

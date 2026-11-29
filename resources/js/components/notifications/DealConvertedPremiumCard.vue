@@ -3,87 +3,101 @@
     <transition name="dcc">
       <div
         v-if="card"
-        class="dcc"
-        role="status"
-        aria-live="polite"
+        class="dcc-root"
+        role="presentation"
       >
-        <div class="dcc__glow" aria-hidden="true" />
+        <button
+          type="button"
+          class="dcc-backdrop"
+          aria-label="Dismiss notification"
+          @click="dismiss"
+        />
 
-        <header class="dcc__header">
-          <div class="dcc__brand">
-            <img
-              class="dcc__logo"
-              :src="logoUrl"
-              width="36"
-              height="36"
-              alt="ALT CRM"
-            >
-            <div class="min-w-0">
-              <div class="dcc__brand-name">ALT CRM</div>
-              <div class="dcc__kicker">Deal Converted</div>
-            </div>
-          </div>
-          <div class="dcc__now">
-            <span class="dcc__dot" aria-hidden="true" />
-            Just now
-          </div>
-        </header>
+        <div
+          class="dcc"
+          role="dialog"
+          aria-modal="true"
+          aria-live="polite"
+          aria-label="Deal converted"
+        >
+          <div class="dcc__glow" aria-hidden="true" />
 
-        <div class="dcc__body">
-          <div class="dcc__headline">
-            <span class="dcc__check" aria-hidden="true">
-              <iconify-icon icon="lucide:check" width="14" height="14" />
-            </span>
-            {{ card.headline || 'New Lead Converted!' }}
-          </div>
-
-          <div v-if="clientLine" class="dcc__client">
-            <span>{{ card.client_name || 'Converted lead' }}</span>
-            <span v-if="displayFlag" class="dcc__flag" :title="card.nationality || ''">{{ displayFlag }}</span>
-          </div>
-
-          <div v-if="metaParts.length" class="dcc__meta">
-            <div
-              v-for="(part, index) in metaParts"
-              :key="part.key"
-              class="dcc__meta-item"
-              :class="{ 'dcc__meta-item--divider': index > 0 }"
-            >
-              <iconify-icon :icon="part.icon" width="14" height="14" class="dcc__meta-icon" :style="{ color: part.color }" />
+          <header class="dcc__header">
+            <div class="dcc__brand">
+              <img
+                class="dcc__logo"
+                :src="logoUrl"
+                width="36"
+                height="36"
+                alt="ALT CRM"
+              >
               <div class="min-w-0">
-                <div class="dcc__meta-value">{{ part.value }}</div>
-                <div v-if="part.sub" class="dcc__meta-sub">{{ part.sub }}</div>
+                <div class="dcc__brand-name">ALT CRM</div>
+                <div class="dcc__kicker">Deal Converted</div>
+              </div>
+            </div>
+            <div class="dcc__now">
+              <span class="dcc__dot" aria-hidden="true" />
+              Just now
+            </div>
+          </header>
+
+          <div class="dcc__body">
+            <div class="dcc__headline">
+              <span class="dcc__check" aria-hidden="true">
+                <iconify-icon icon="lucide:check" width="14" height="14" />
+              </span>
+              {{ card.headline || 'New Lead Converted!' }}
+            </div>
+
+            <div v-if="clientLine" class="dcc__client">
+              <span>{{ card.client_name || 'Converted lead' }}</span>
+              <span v-if="displayFlag" class="dcc__flag" :title="card.nationality || ''">{{ displayFlag }}</span>
+            </div>
+
+            <div v-if="metaParts.length" class="dcc__meta">
+              <div
+                v-for="(part, index) in metaParts"
+                :key="part.key"
+                class="dcc__meta-item"
+                :class="{ 'dcc__meta-item--divider': index > 0 }"
+              >
+                <iconify-icon :icon="part.icon" width="14" height="14" class="dcc__meta-icon" :style="{ color: part.color }" />
+                <div class="min-w-0">
+                  <div class="dcc__meta-value">{{ part.value }}</div>
+                  <div v-if="part.sub" class="dcc__meta-sub">{{ part.sub }}</div>
+                </div>
+              </div>
+            </div>
+
+            <div v-if="card.campaign" class="dcc__campaign">
+              <iconify-icon icon="lucide:megaphone" width="13" height="13" />
+              <span>{{ card.campaign }}</span>
+            </div>
+
+            <div v-if="footerParts.length" class="dcc__footer">
+              <div
+                v-for="(part, index) in footerParts"
+                :key="part.key"
+                class="dcc__footer-item"
+                :class="{ 'dcc__footer-item--divider': index > 0 }"
+              >
+                <iconify-icon :icon="part.icon" width="13" height="13" :style="{ color: part.color }" />
+                <span>{{ part.value }}</span>
               </div>
             </div>
           </div>
 
-          <div v-if="card.campaign" class="dcc__campaign">
-            <iconify-icon icon="lucide:megaphone" width="13" height="13" />
-            <span>{{ card.campaign }}</span>
+          <div class="dcc__actions">
+            <button type="button" class="dcc__btn dcc__btn--view" @click="viewLead">
+              <iconify-icon icon="lucide:eye" width="16" height="16" />
+              View Lead
+            </button>
+            <button type="button" class="dcc__btn dcc__btn--dismiss" @click="dismiss">
+              <iconify-icon icon="lucide:x" width="16" height="16" />
+              Dismiss
+            </button>
           </div>
-
-          <div v-if="footerParts.length" class="dcc__footer">
-            <div
-              v-for="(part, index) in footerParts"
-              :key="part.key"
-              class="dcc__footer-item"
-              :class="{ 'dcc__footer-item--divider': index > 0 }"
-            >
-              <iconify-icon :icon="part.icon" width="13" height="13" :style="{ color: part.color }" />
-              <span>{{ part.value }}</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="dcc__actions">
-          <button type="button" class="dcc__btn dcc__btn--view" @click="viewLead">
-            <iconify-icon icon="lucide:eye" width="16" height="16" />
-            View Lead
-          </button>
-          <button type="button" class="dcc__btn dcc__btn--dismiss" @click="dismiss">
-            <iconify-icon icon="lucide:x" width="16" height="16" />
-            Dismiss
-          </button>
         </div>
       </div>
     </transition>
@@ -203,7 +217,7 @@ function onNotification(event) {
     url: n.url || null,
   }
   window.clearTimeout(hideTimer)
-  hideTimer = window.setTimeout(dismiss, 20000)
+  hideTimer = window.setTimeout(dismiss, 25000)
 }
 
 function dismiss() {
@@ -230,15 +244,38 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.dcc-root {
+  position: fixed;
+  inset: 0;
+  z-index: 12600;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding:
+    calc(72px + env(safe-area-inset-top, 0px))
+    max(16px, env(safe-area-inset-right, 0px))
+    16px
+    max(16px, env(safe-area-inset-left, 0px));
+  pointer-events: none;
+}
+
+.dcc-backdrop {
+  pointer-events: auto;
+  position: absolute;
+  inset: 0;
+  border: 0;
+  padding: 0;
+  background: rgba(6, 4, 14, 0.45);
+  cursor: pointer;
+}
+
 .dcc {
   --dcc-purple: #733e87;
   --dcc-gold: #d4af37;
   --dcc-navy: #0b0a14;
   --dcc-navy-2: #16122a;
-  position: fixed;
-  z-index: 12600;
-  top: calc(72px + env(safe-area-inset-top, 0px));
-  right: max(16px, env(safe-area-inset-right, 0px));
+  pointer-events: auto;
+  position: relative;
   width: min(420px, calc(100vw - 28px));
   overflow: hidden;
   border-radius: 22px;
@@ -512,22 +549,44 @@ onBeforeUnmount(() => {
 }
 
 .dcc-enter-active {
+  transition: opacity 0.28s ease;
+}
+.dcc-enter-active .dcc {
   transition: transform 0.45s cubic-bezier(0.2, 0.9, 0.25, 1.15), opacity 0.28s ease;
 }
-.dcc-leave-active {
+.dcc-leave-active,
+.dcc-leave-active .dcc {
   transition: transform 0.2s ease, opacity 0.2s ease;
 }
 .dcc-enter-from,
 .dcc-leave-to {
   opacity: 0;
+}
+.dcc-enter-from .dcc,
+.dcc-leave-to .dcc {
+  opacity: 0;
   transform: translateY(-18px) scale(0.96);
 }
 
 @media (max-width: 640px) {
+  .dcc-root {
+    align-items: flex-end;
+    justify-content: center;
+    padding:
+      16px
+      max(12px, env(safe-area-inset-right, 0px))
+      calc(18px + env(safe-area-inset-bottom, 0px))
+      max(12px, env(safe-area-inset-left, 0px));
+  }
+
+  .dcc-backdrop {
+    background: rgba(6, 4, 14, 0.58);
+  }
+
   .dcc {
-    left: max(14px, env(safe-area-inset-left, 0px));
-    right: max(14px, env(safe-area-inset-right, 0px));
-    width: auto;
+    width: 100%;
+    max-width: 440px;
+    border-radius: 24px;
   }
 
   .dcc__client {
@@ -535,22 +594,24 @@ onBeforeUnmount(() => {
   }
 
   .dcc__meta {
-    flex-wrap: wrap;
-    gap: 10px 0;
+    flex-wrap: nowrap;
   }
 
   .dcc__meta-item {
-    flex: 1 1 40%;
+    flex: 1 1 0;
   }
 
-  .dcc__meta-item--divider {
-    border-left: 0;
+  .dcc-enter-from .dcc,
+  .dcc-leave-to .dcc {
+    transform: translateY(28px) scale(0.98);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .dcc-enter-active,
+  .dcc-enter-active .dcc,
   .dcc-leave-active,
+  .dcc-leave-active .dcc,
   .dcc__btn {
     transition: none;
   }
