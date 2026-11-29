@@ -27,8 +27,8 @@
               <img
                 class="dcc__logo"
                 :src="logoUrl"
-                width="36"
-                height="36"
+                width="28"
+                height="28"
                 alt="ALT CRM"
               >
               <div class="min-w-0">
@@ -45,7 +45,7 @@
           <div class="dcc__body">
             <div class="dcc__headline">
               <span class="dcc__check" aria-hidden="true">
-                <iconify-icon icon="lucide:check" width="14" height="14" />
+                <iconify-icon icon="lucide:check" width="11" height="11" />
               </span>
               {{ card.headline || 'New Lead Converted!' }}
             </div>
@@ -62,7 +62,7 @@
                 class="dcc__meta-item"
                 :class="{ 'dcc__meta-item--divider': index > 0 }"
               >
-                <iconify-icon :icon="part.icon" width="14" height="14" class="dcc__meta-icon" :style="{ color: part.color }" />
+                <iconify-icon :icon="part.icon" width="12" height="12" class="dcc__meta-icon" :style="{ color: part.color }" />
                 <div class="min-w-0">
                   <div class="dcc__meta-value">{{ part.value }}</div>
                   <div v-if="part.sub" class="dcc__meta-sub">{{ part.sub }}</div>
@@ -71,7 +71,7 @@
             </div>
 
             <div v-if="card.campaign" class="dcc__campaign">
-              <iconify-icon icon="lucide:megaphone" width="13" height="13" />
+              <iconify-icon icon="lucide:megaphone" width="11" height="11" />
               <span>{{ card.campaign }}</span>
             </div>
 
@@ -82,7 +82,7 @@
                 class="dcc__footer-item"
                 :class="{ 'dcc__footer-item--divider': index > 0 }"
               >
-                <iconify-icon :icon="part.icon" width="13" height="13" :style="{ color: part.color }" />
+                <iconify-icon :icon="part.icon" width="11" height="11" :style="{ color: part.color }" />
                 <span>{{ part.value }}</span>
               </div>
             </div>
@@ -90,11 +90,11 @@
 
           <div class="dcc__actions">
             <button type="button" class="dcc__btn dcc__btn--view" @click="viewLead">
-              <iconify-icon icon="lucide:eye" width="16" height="16" />
+              <iconify-icon icon="lucide:eye" width="13" height="13" />
               View Lead
             </button>
             <button type="button" class="dcc__btn dcc__btn--dismiss" @click="dismiss">
-              <iconify-icon icon="lucide:x" width="16" height="16" />
+              <iconify-icon icon="lucide:x" width="13" height="13" />
               Dismiss
             </button>
           </div>
@@ -268,10 +268,10 @@ onBeforeUnmount(() => {
   align-items: flex-start;
   justify-content: flex-end;
   padding:
-    calc(72px + env(safe-area-inset-top, 0px))
-    max(16px, env(safe-area-inset-right, 0px))
-    16px
-    max(16px, env(safe-area-inset-left, 0px));
+    calc(64px + env(safe-area-inset-top, 0px))
+    max(12px, env(safe-area-inset-right, 0px))
+    12px
+    max(12px, env(safe-area-inset-left, 0px));
   pointer-events: none;
 }
 
@@ -281,7 +281,7 @@ onBeforeUnmount(() => {
   inset: 0;
   border: 0;
   padding: 0;
-  background: rgba(6, 4, 14, 0.42);
+  background: rgba(6, 4, 14, 0.38);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
@@ -293,11 +293,11 @@ onBeforeUnmount(() => {
   --dcc-navy-2: #16122a;
   pointer-events: auto;
   position: relative;
-  width: min(420px, calc(100vw - 28px));
-  max-height: calc(100dvh - 96px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  width: min(320px, calc(100vw - 24px));
+  max-height: calc(100dvh - 80px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
   overflow: auto;
   -webkit-overflow-scrolling: touch;
-  border-radius: 22px;
+  border-radius: 16px;
   border: 1px solid rgba(115, 62, 135, 0.55);
   background:
     radial-gradient(120% 80% at 10% 0%, rgba(115, 62, 135, 0.35) 0%, transparent 55%),
@@ -305,7 +305,7 @@ onBeforeUnmount(() => {
     linear-gradient(160deg, var(--dcc-navy-2) 0%, var(--dcc-navy) 55%, #08070f 100%);
   box-shadow:
     0 0 0 1px rgba(212, 175, 55, 0.08),
-    0 22px 50px rgba(8, 5, 18, 0.55);
+    0 14px 32px rgba(8, 5, 18, 0.5);
   color: #fff;
 }
 
@@ -313,9 +313,9 @@ onBeforeUnmount(() => {
   pointer-events: none;
   position: absolute;
   inset: -40% -20% auto auto;
-  width: 220px;
-  height: 220px;
-  background: radial-gradient(circle, rgba(115, 62, 135, 0.35) 0%, transparent 70%);
+  width: 140px;
+  height: 140px;
+  background: radial-gradient(circle, rgba(115, 62, 135, 0.32) 0%, transparent 70%);
   filter: blur(8px);
 }
 
@@ -324,38 +324,38 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
-  padding: 14px 16px 0;
+  gap: 8px;
+  padding: 10px 12px 0;
 }
 
 .dcc__brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 7px;
   min-width: 0;
 }
 
 .dcc__logo {
   flex: none;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
   object-fit: cover;
   box-shadow: 0 0 0 1px rgba(115, 62, 135, 0.65);
 }
 
 .dcc__brand-name {
-  font-size: 14px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.02em;
   line-height: 1.15;
 }
 
 .dcc__kicker {
-  margin-top: 2px;
-  font-size: 11px;
+  margin-top: 1px;
+  font-size: 9px;
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.07em;
   text-transform: uppercase;
   color: rgba(255, 255, 255, 0.55);
 }
@@ -363,31 +363,31 @@ onBeforeUnmount(() => {
 .dcc__now {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex: none;
-  margin-top: 4px;
-  font-size: 11px;
+  margin-top: 2px;
+  font-size: 9px;
   color: rgba(255, 255, 255, 0.5);
 }
 
 .dcc__dot {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
   border-radius: 50%;
   background: var(--dcc-gold);
-  box-shadow: 0 0 8px rgba(212, 175, 55, 0.7);
+  box-shadow: 0 0 6px rgba(212, 175, 55, 0.7);
 }
 
 .dcc__body {
   position: relative;
-  padding: 14px 16px 4px;
+  padding: 8px 12px 2px;
 }
 
 .dcc__headline {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 15px;
+  gap: 6px;
+  font-size: 12px;
   font-weight: 800;
   color: #fff;
 }
@@ -395,8 +395,8 @@ onBeforeUnmount(() => {
 .dcc__check {
   display: inline-grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
   background: rgba(212, 175, 55, 0.18);
   color: var(--dcc-gold);
@@ -406,9 +406,9 @@ onBeforeUnmount(() => {
 .dcc__client {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-  font-size: 22px;
+  gap: 6px;
+  margin-top: 5px;
+  font-size: 15px;
   font-weight: 800;
   line-height: 1.2;
   letter-spacing: -0.02em;
@@ -416,7 +416,7 @@ onBeforeUnmount(() => {
 }
 
 .dcc__flag {
-  font-size: 20px;
+  font-size: 14px;
   line-height: 1;
 }
 
@@ -424,8 +424,8 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: stretch;
   gap: 0;
-  margin-top: 14px;
-  padding: 10px 0;
+  margin-top: 8px;
+  padding: 7px 0;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
@@ -434,9 +434,9 @@ onBeforeUnmount(() => {
   flex: 1;
   display: flex;
   align-items: flex-start;
-  gap: 7px;
+  gap: 5px;
   min-width: 0;
-  padding: 0 8px;
+  padding: 0 6px;
 }
 
 .dcc__meta-item:first-child {
@@ -449,11 +449,11 @@ onBeforeUnmount(() => {
 
 .dcc__meta-icon {
   flex: none;
-  margin-top: 2px;
+  margin-top: 1px;
 }
 
 .dcc__meta-value {
-  font-size: 13px;
+  font-size: 11px;
   font-weight: 700;
   line-height: 1.25;
   overflow: hidden;
@@ -462,8 +462,8 @@ onBeforeUnmount(() => {
 }
 
 .dcc__meta-sub {
-  margin-top: 2px;
-  font-size: 11px;
+  margin-top: 1px;
+  font-size: 9px;
   color: rgba(255, 255, 255, 0.5);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -473,14 +473,14 @@ onBeforeUnmount(() => {
 .dcc__campaign {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  margin-top: 12px;
+  gap: 5px;
+  margin-top: 8px;
   max-width: 100%;
-  padding: 6px 10px;
+  padding: 4px 8px;
   border-radius: 999px;
   background: rgba(115, 62, 135, 0.22);
   color: rgba(255, 255, 255, 0.88);
-  font-size: 12px;
+  font-size: 10px;
   font-weight: 600;
 }
 
@@ -494,20 +494,20 @@ onBeforeUnmount(() => {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 0;
-  margin-top: 12px;
+  gap: 6px 0;
+  margin-top: 8px;
   color: rgba(255, 255, 255, 0.82);
-  font-size: 12.5px;
+  font-size: 10.5px;
   font-weight: 600;
 }
 
 .dcc__footer-item {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   min-width: 0;
   max-width: 100%;
-  padding: 0 10px;
+  padding: 0 8px;
 }
 
 .dcc__footer-item:first-child {
@@ -528,20 +528,20 @@ onBeforeUnmount(() => {
   position: relative;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  padding: 14px 16px 16px;
+  gap: 7px;
+  padding: 10px 12px 12px;
 }
 
 .dcc__btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  min-height: 44px;
-  height: 44px;
-  border-radius: 14px;
+  gap: 6px;
+  min-height: 34px;
+  height: 34px;
+  border-radius: 10px;
   border: 1px solid transparent;
-  font-size: 13.5px;
+  font-size: 11.5px;
   font-weight: 700;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -566,7 +566,7 @@ onBeforeUnmount(() => {
 .dcc__btn--dismiss {
   background: linear-gradient(135deg, #8f5aa3 0%, var(--dcc-purple) 100%);
   color: #fff;
-  box-shadow: 0 10px 22px rgba(115, 62, 135, 0.35);
+  box-shadow: 0 6px 14px rgba(115, 62, 135, 0.3);
 }
 
 .dcc__btn--dismiss:hover {
@@ -590,7 +590,7 @@ onBeforeUnmount(() => {
 .dcc-enter-from .dcc,
 .dcc-leave-to .dcc {
   opacity: 0;
-  transform: translateY(-18px) scale(0.96);
+  transform: translateY(-14px) scale(0.97);
 }
 
 @media (max-width: 640px) {
@@ -598,24 +598,24 @@ onBeforeUnmount(() => {
     justify-content: center;
     align-items: flex-start;
     padding:
-      calc(16px + env(safe-area-inset-top, 0px))
-      max(12px, env(safe-area-inset-right, 0px))
-      calc(16px + env(safe-area-inset-bottom, 0px))
-      max(12px, env(safe-area-inset-left, 0px));
+      calc(12px + env(safe-area-inset-top, 0px))
+      max(10px, env(safe-area-inset-right, 0px))
+      calc(12px + env(safe-area-inset-bottom, 0px))
+      max(10px, env(safe-area-inset-left, 0px));
   }
 
   .dcc-backdrop {
-    background: rgba(6, 4, 14, 0.55);
+    background: rgba(6, 4, 14, 0.5);
   }
 
   .dcc {
     width: 100%;
-    max-width: 440px;
-    border-radius: 22px;
+    max-width: 340px;
+    border-radius: 16px;
   }
 
   .dcc__client {
-    font-size: 20px;
+    font-size: 14px;
   }
 
   .dcc__meta {
@@ -624,22 +624,27 @@ onBeforeUnmount(() => {
 
   .dcc__meta-item {
     flex: 1 1 0;
-    padding: 0 6px;
+    padding: 0 4px;
   }
 
   .dcc__meta-value {
-    font-size: 12.5px;
+    font-size: 10.5px;
     white-space: normal;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
   }
 
+  .dcc__btn {
+    min-height: 36px;
+    height: 36px;
+  }
+
   .dcc__actions {
     position: sticky;
     bottom: 0;
     background: linear-gradient(180deg, transparent 0%, rgba(11, 10, 20, 0.92) 28%);
-    padding-top: 10px;
+    padding-top: 8px;
   }
 }
 
@@ -649,7 +654,7 @@ onBeforeUnmount(() => {
   }
 
   .dcc {
-    max-height: calc(100dvh - 24px);
+    max-height: calc(100dvh - 20px);
   }
 }
 
