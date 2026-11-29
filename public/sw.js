@@ -1,16 +1,27 @@
 /* Push-only service worker. No fetch handler, so it does not cache or change CRM assets. */
-const LEAD_VIEW_URL = /^\/\?lead=(\d+)$/
 const ALT_CRM_ICON = '/assets/images/pwa/icon-192.png'
 const DEAL_CONVERTED_CACHE = 'altcrm-deal-converted'
 const DEAL_CONVERTED_PENDING = '/__deal_converted_pending__'
 
 function leadViewPath(data) {
-  const url = data && typeof data.url === 'string' ? data.url : ''
-  const match = url.match(LEAD_VIEW_URL)
+  const rawUrl = data && typeof data.url === 'string' ? data.url : ''
   const leadId = Number(data && data.lead_id)
-  if (!match) return ''
-  if (!Number.isInteger(leadId) || leadId < 1 || Number(match[1]) !== leadId) return ''
-  return url
+  if (!Number.isInteger(leadId) || leadId < 1) return ''
+
+  try {
+    const parsed = new URL(rawUrl || ('/?lead=' + leadId), self.location.origin)
+    if (parsed.origin !== self.location.origin) return ''
+    if (parsed.pathname !== '/' && parsed.pathname !== '') return ''
+    const urlLead = Number(parsed.searchParams.get('lead'))
+    if (urlLead !== leadId) return ''
+    const dealConverted = parsed.searchParams.get('deal_converted') === '1'
+      || data.type === 'deal_converted'
+    return dealConverted
+      ? ('/?lead=' + leadId + '&deal_converted=1')
+      : ('/?lead=' + leadId)
+  } catch (_) {
+    return '/?lead=' + leadId
+  }
 }
 
 function notificationType(parsed) {
@@ -77,9 +88,9 @@ self.addEventListener('push', (event) => {
   try {
     if (event.data) {
       const parsed = event.data.json()
-      leadPath = leadViewPath(parsed)
-      leadId = leadPath ? Number(parsed.lead_id) : null
       type = notificationType(parsed)
+      leadId = Number(parsed.lead_id) || null
+      leadPath = leadViewPath({ ...parsed, type })
       card = readCard(parsed)
       payload = {
         title: typeof parsed.title === 'string' && parsed.title ? parsed.title : fallback.title,
@@ -95,9 +106,7 @@ self.addEventListener('push', (event) => {
       await stashDealConvertedCard(card, leadId)
       await broadcastDealConvertedCard(card, leadId, leadPath)
 
-      // If ALT CRM is already open on this device, skip the OS banner and let the
-      // in-app premium card render (same design as laptop). iOS still requires a
-      // user-visible notification when no client is focused.
+      // If ALT CRM is already open, prefer the in-app premium card.
       const openClients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
       const crmOpen = openClients.some((client) => {
         if (!client.url.startsWith(self.location.origin)) return false
@@ -127,7 +136,6 @@ self.addEventListener('push', (event) => {
       data: { url: leadPath, lead_id: leadId, type, count, card },
     }
 
-    // Android Chrome supports up to 2 actions. iOS Safari ignores them quietly.
     const maxActions = Number(self.Notification?.maxActions || 0)
     if (type === 'deal_converted' && maxActions >= 2) {
       options.actions = [
@@ -205,7 +213,6 @@ self.addEventListener('notificationclick', (event) => {
     if (self.clients.openWindow) {
       const newClient = await self.clients.openWindow(target)
       if (newClient && data.type === 'deal_converted' && card) {
-        // Cold start: App.vue also drains the stashed card from Cache on boot.
         try {
           newClient.postMessage({
             type: 'deal_converted_card',

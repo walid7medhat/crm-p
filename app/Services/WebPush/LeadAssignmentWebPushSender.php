@@ -120,8 +120,8 @@ class LeadAssignmentWebPushSender
         }
         $clean['lead_id'] = $leadId > 0 ? $leadId : (int) ($clean['lead_id'] ?? 0);
         $clean['action_type'] = 'deal_converted';
-        if ($clean['lead_id'] > 0 && empty($clean['url'])) {
-            $clean['url'] = $this->leadViewUrl($clean['lead_id']);
+        if ($clean['lead_id'] > 0) {
+            $clean['url'] = '/?lead='.$clean['lead_id'].'&deal_converted=1';
         }
 
         return $clean;
