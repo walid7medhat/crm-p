@@ -2,12 +2,13 @@
 
 namespace App\Notifications;
 
-use Illuminate\Notifications\Messages\BroadcastMessage;
 use Illuminate\Notifications\Notification;
 
 /**
- * Premium Deal Converted alert for the configured Super Admin only.
- * Class name must not match Lead*Notification: admins suppress those toasts.
+ * Deal Converted alert for the configured Super Admin only.
+ *
+ * Database history only — the user-visible alert is Web Push (OS banner).
+ * Broadcast is intentionally disabled so Echo cannot show a second in-app card.
  */
 class DealConvertedAlertNotification extends Notification
 {
@@ -20,17 +21,12 @@ class DealConvertedAlertNotification extends Notification
 
     public function via(object $notifiable): array
     {
-        return ['database', 'broadcast'];
+        return ['database'];
     }
 
     public function toDatabase(object $notifiable): array
     {
         return $this->cardData();
-    }
-
-    public function toBroadcast(object $notifiable): BroadcastMessage
-    {
-        return (new BroadcastMessage($this->cardData()))->onConnection('sync');
     }
 
     /**

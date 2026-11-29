@@ -146,30 +146,9 @@ function isAssignmentAlert(notification) {
   return type.includes('AssignmentPocNotification') || type.includes('DubaiNewLeadAlertNotification')
 }
 
-function isDealConvertedAlert(notification) {
-  const type = String(notification?.type || '')
-  return type.includes('DealConvertedAlertNotification')
-    || notification?.action_type === 'deal_converted'
-}
-
 async function raiseHomeIconAlert(notification) {
-  if (!isAssignmentAlert(notification) && !isDealConvertedAlert(notification)) return
-
-  const isDealConverted = isDealConvertedAlert(notification)
-
-  // Deal Converted: while the CRM is visible (laptop or mobile PWA), only the
-  // premium in-app card should show — never a duplicate system banner.
-  // OS banners cannot render the custom card; they are a background-only fallback.
-  if (isDealConverted && !document.hidden) {
-    try {
-      if (typeof navigator.setAppBadge === 'function') {
-        await navigator.setAppBadge(1)
-      }
-    } catch (_) {
-      /* Badge is unsupported on this browser. */
-    }
-    return
-  }
+  // Deal Converted is OS Web Push only (service worker). Do not mirror it here.
+  if (!isAssignmentAlert(notification)) return
 
   try {
     if (typeof navigator.setAppBadge === 'function') {
@@ -186,53 +165,23 @@ async function raiseHomeIconAlert(notification) {
     if (!registration) return
     const isDubaiNewLead = String(notification?.type || '').includes('DubaiNewLeadAlertNotification')
     const title = notification?.title
-      || (isDealConverted ? 'New Lead Converted!' : (isDubaiNewLead ? 'You have a new lead' : 'New Lead Assigned'))
-    const body = notification?.body || notification?.message || (isDealConverted
-      ? 'New Lead Converted!'
-      : (isDubaiNewLead
-        ? 'You have a new lead'
-        : 'You have a new lead assigned to you.'))
+      || (isDubaiNewLead ? 'You have a new lead' : 'New Lead Assigned')
+    const body = notification?.body || notification?.message || (isDubaiNewLead
+      ? 'You have a new lead'
+      : 'You have a new lead assigned to you.')
     const leadId = notification?.lead_id || notification?.lead?.id
-    const options = {
+    await registration.showNotification(title, {
       body,
       icon: '/assets/images/pwa/icon-192.png',
       badge: '/assets/images/pwa/icon-192.png',
-      tag: isDealConverted
-        ? (leadId ? `deal-converted-${leadId}` : 'deal-converted')
-        : (isDubaiNewLead ? 'dubai-new-lead' : 'lead-assignment'),
+      tag: isDubaiNewLead ? 'dubai-new-lead' : 'lead-assignment',
       renotify: true,
       data: {
         url: leadId ? `/?lead=${leadId}` : '/',
         lead_id: leadId || null,
-        type: isDealConverted ? 'deal_converted' : (isDubaiNewLead ? 'dubai_new_lead' : 'lead_assignment'),
+        type: isDubaiNewLead ? 'dubai_new_lead' : 'lead_assignment',
       },
-    }
-    if (isDealConverted) {
-      options.data.card = {
-        lead_id: leadId || null,
-        deal_id: notification?.deal_id || null,
-        headline: notification?.headline || 'New Lead Converted!',
-        client_name: notification?.client_name || null,
-        flag: notification?.flag || '',
-        nationality: notification?.nationality || null,
-        location: notification?.location || null,
-        bedrooms: notification?.bedrooms || null,
-        amount: notification?.amount || null,
-        campaign: notification?.campaign || null,
-        agent_name: notification?.agent_name || null,
-        branch: notification?.branch || null,
-        url: leadId ? `/?lead=${leadId}` : '/',
-        action_type: 'deal_converted',
-        type: 'DealConvertedAlertNotification',
-      }
-      if (Number(Notification.maxActions || 0) >= 2) {
-        options.actions = [
-          { action: 'view_lead', title: 'View Lead' },
-          { action: 'dismiss', title: 'Dismiss' },
-        ]
-      }
-    }
-    await registration.showNotification(title, options)
+    })
   } catch (_) {
     /* The in-app toast still shows when the system banner cannot. */
   }
@@ -570,10 +519,6 @@ function scheduleEchoInit() {
 
       const currentUserId = getStoredUserId()
       if (currentUserId) {
-        import('./composables/dealConvertedDiagnostics.js').then(({ dccLog, dccEchoSnapshot }) => {
-          dccLog('echo.init_user_channel', { userId: currentUserId, ...dccEchoSnapshot() })
-        }).catch(() => {})
-
         window.Echo.private(`user.${currentUserId}`)
           .listen('.account.deactivated', (e) => {
             forceInactiveLogout(e?.message)
@@ -584,26 +529,15 @@ function scheduleEchoInit() {
             if (import.meta.env.DEV) {
               console.log('[Notification]', notification)
             }
-            if (isDealConvertedAlert(notification)) {
-              import('./composables/dealConvertedDiagnostics.js').then(({ dccLog, dccEchoSnapshot }) => {
-                dccLog('echo.deal_converted_received', {
-                  lead_id: notification?.lead_id || notification?.lead?.id || null,
-                  type: String(notification?.type || '').slice(-48),
-                  action_type: notification?.action_type || null,
-                  ...dccEchoSnapshot(),
-                })
-              }).catch(() => {})
-            }
-            raiseHomeIconAlert(notification)
-
-            // Deal Converted: drive the shared premium-card store (works even if the
-            // Vue listener mounts a tick later — critical on iPhone PWA).
-            if (isDealConvertedAlert(notification)) {
-              import('./composables/useDealConvertedCard.js')
-                .then((mod) => mod.showDealConvertedPremiumCard(notification, { force: true }))
-                .catch(() => {})
+            // Deal Converted is Web Push / OS only — ignore any legacy broadcast.
+            const notifType = String(notification?.type || '')
+            if (
+              notifType.includes('DealConvertedAlertNotification')
+              || notification?.action_type === 'deal_converted'
+            ) {
               return
             }
+            raiseHomeIconAlert(notification)
 
             const type = String(notification.type || '').includes('status')
               ? (notification.status === 'approved' ? 'success' : 'error')

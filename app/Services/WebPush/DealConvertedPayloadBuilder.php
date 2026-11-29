@@ -68,7 +68,7 @@ class DealConvertedPayloadBuilder
         $card = [
             'lead_id' => $leadId,
             'deal_id' => $dealId,
-            'url' => '/?lead='.$leadId.'&deal_converted=1',
+            'url' => '/?lead='.$leadId,
             'headline' => 'New Lead Converted!',
             'client_name' => $clientName,
             'flag' => $flag,
@@ -91,7 +91,7 @@ class DealConvertedPayloadBuilder
             'message' => $osBody,
             'lead_id' => $leadId,
             'deal_id' => $dealId,
-            'url' => '/?lead='.$leadId.'&deal_converted=1',
+            'url' => '/?lead='.$leadId,
             'client_name' => $clientName,
             'flag' => $flag,
             'nationality' => $this->nonEmptyString($lead->nationality),

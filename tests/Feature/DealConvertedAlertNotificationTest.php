@@ -54,7 +54,7 @@ class DealConvertedAlertNotificationTest extends TestCase
         $this->assertSame('New Lead Converted!', $payload['title']);
         $this->assertSame('New Lead Converted!', $payload['headline']);
         $this->assertSame(55001, $payload['lead_id']);
-        $this->assertSame('/?lead=55001&deal_converted=1', $payload['url']);
+        $this->assertSame('/?lead=55001', $payload['url']);
         $this->assertSame('Mohamed Ahmed', $payload['client_name']);
         $this->assertSame('🇪🇬', $payload['flag']);
         $this->assertSame('4 BR', $payload['bedrooms']);
@@ -96,7 +96,7 @@ class DealConvertedAlertNotificationTest extends TestCase
         $payload = app(DealConvertedPayloadBuilder::class)->build($lead);
 
         $this->assertSame(55002, $payload['lead_id']);
-        $this->assertSame('/?lead=55002&deal_converted=1', $payload['url']);
+        $this->assertSame('/?lead=55002', $payload['url']);
         $this->assertSame('New Lead Converted!', $payload['headline']);
         $this->assertNull($payload['client_name']);
         $this->assertSame('', $payload['flag']);
@@ -120,8 +120,8 @@ class DealConvertedAlertNotificationTest extends TestCase
             'url' => '/?lead=99',
         ]);
 
-        $this->assertSame(['database', 'broadcast'], $notification->via(new User()));
-        $this->assertSame(99, $notification->toBroadcast(new User())->data['lead_id']);
+        $this->assertSame(['database'], $notification->via(new User()));
+        $this->assertSame(99, $notification->toDatabase(new User())['lead_id']);
         $this->assertDoesNotMatchRegularExpression(
             '/\\\\Lead\\w*Notification$/',
             DealConvertedAlertNotification::class

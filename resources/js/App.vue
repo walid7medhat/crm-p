@@ -64,8 +64,6 @@
       @lead-updated="notifyLeadViewUpdated"
     />
     <MatchAlertToast v-if="showLayout && !isAppLoading" />
-    <!-- Mount even while the app loader is visible so mobile PWA does not miss Echo/push cards. -->
-    <DealConvertedPremiumCard v-if="showLayout" />
     <LiveWatchOnlineAlert v-if="showLayout && !isAppLoading" />
     <ForeignAccessAlert v-if="showLayout && !isAppLoading" />
     <OfferPdfHost v-if="offerPdfJobs.length" />
@@ -107,7 +105,6 @@ const SalesActionCenter = defineAsyncComponent(() => import('./components/sales-
 const UserAnimationPlayer = defineAsyncComponent(() => import('./components/animation/UserAnimationPlayer.vue'))
 const SmartSearchDialog = defineAsyncComponent(() => import('./components/search/SmartSearchDialog.vue'))
 const MatchAlertToast = defineAsyncComponent(() => import('./components/matches/MatchAlertToast.vue'))
-const DealConvertedPremiumCard = defineAsyncComponent(() => import('./components/notifications/DealConvertedPremiumCard.vue'))
 const LiveWatchOnlineAlert = defineAsyncComponent(() => import('./components/live-watch/LiveWatchOnlineAlert.vue'))
 const ForeignAccessAlert = defineAsyncComponent(() => import('./components/foreign-access/ForeignAccessAlert.vue'))
 const MatchQuickPanel = defineAsyncComponent(() => import('./components/matches/MatchQuickPanel.vue'))
@@ -122,13 +119,6 @@ import ShortcutDock from './components/layout/ShortcutDock.vue'
 import { canUseNextActions } from './composables/useSalesActionCenter.js'
 import { chatPanelOpen, claimShortcutPanel } from './composables/useShortcutPanels.js'
 import { useLeadViewModal, initLeadViewModal, checkUrlForLead, preloadLeadViewModal } from './composables/useLeadViewModal.js'
-import {
-  catchUpDealConvertedCard,
-  consumePendingDealConvertedCard,
-  hydrateDealConvertedFromUrl,
-  showDealConvertedPremiumCard,
-  startDealConvertedResumeWatch,
-} from './composables/useDealConvertedCard.js'
 import { useImpersonation } from './composables/useImpersonation.js'
 import MaintenanceScreen from './components/maintenance/MaintenanceScreen.vue'
 import { useMaintenanceMode } from './composables/useMaintenanceMode.js'
@@ -156,7 +146,6 @@ export default {
     ProjectDetailsModal,
     SmartSearchDialog,
     MatchAlertToast,
-    DealConvertedPremiumCard,
     LiveWatchOnlineAlert,
     ForeignAccessAlert,
     MatchQuickPanel,
@@ -289,29 +278,11 @@ export default {
       // Done once here (page-agnostic) instead of per-page, so tabs like
       // Lead Pool that never duplicated this check get it too.
       checkUrlForLead()
-      startDealConvertedResumeWatch()
-      // Cold-start / tap from a Deal Converted push: always show the premium in-app card.
-      hydrateDealConvertedFromUrl().then((leadId) => {
-        if (leadId > 0) openLeadView(leadId)
-      }).catch(() => {
-        consumePendingDealConvertedCard().then((pending) => {
-          if (!pending) return
-          showDealConvertedPremiumCard(pending)
-          const pendingLeadId = Number(pending.lead_id)
-          if (pendingLeadId > 0) openLeadView(pendingLeadId)
-        })
-      })
-      // iOS/Android may resume with a stashed push while Echo was suspended.
-      catchUpDealConvertedCard()
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.addEventListener('message', (event) => {
           const leadId = Number(event.data?.lead_id)
           const type = event.data?.type
-          if (type === 'deal_converted_card') {
-            showDealConvertedPremiumCard(event.data, { force: true })
-            if (leadId > 0) openLeadView(leadId)
-            return
-          }
+          // Deal Converted is OS Web Push only — tap opens the lead, no in-app card.
           if ((type === 'lead_assignment' || type === 'deal_converted') && leadId > 0) {
             openLeadView(leadId)
           }
