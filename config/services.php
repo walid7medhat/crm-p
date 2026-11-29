@@ -98,6 +98,15 @@ return [
     ],
 
     /*
+    | Premium Deal Converted alert. Fired once after a lead's first conversion.
+    | Notifies only the configured Super Admin (never all super_admins).
+    */
+    'deal_converted_alert' => [
+        'enabled' => filter_var(env('DEAL_CONVERTED_ALERT_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+        'user_id' => (int) env('DEAL_CONVERTED_ALERT_USER_ID', 1),
+    ],
+
+    /*
     | Zapier lead webhook. OIA leads entering one of these lead stages are POSTed
     | (id, phone, email, stage) to the URL. Empty URL = disabled.
     */

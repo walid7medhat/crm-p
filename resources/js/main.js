@@ -146,8 +146,14 @@ function isAssignmentAlert(notification) {
   return type.includes('AssignmentPocNotification') || type.includes('DubaiNewLeadAlertNotification')
 }
 
+function isDealConvertedAlert(notification) {
+  const type = String(notification?.type || '')
+  return type.includes('DealConvertedAlertNotification')
+    || notification?.action_type === 'deal_converted'
+}
+
 async function raiseHomeIconAlert(notification) {
-  if (!isAssignmentAlert(notification)) return
+  if (!isAssignmentAlert(notification) && !isDealConvertedAlert(notification)) return
   try {
     if (typeof navigator.setAppBadge === 'function') {
       await navigator.setAppBadge(1)
@@ -162,19 +168,36 @@ async function raiseHomeIconAlert(notification) {
     const registration = await navigator.serviceWorker?.getRegistration?.()
     if (!registration) return
     const isDubaiNewLead = String(notification?.type || '').includes('DubaiNewLeadAlertNotification')
-    const title = notification?.title || (isDubaiNewLead ? 'You have a new lead' : 'New Lead Assigned')
-    const body = notification?.message || (isDubaiNewLead
-      ? 'You have a new lead'
-      : 'You have a new lead assigned to you.')
+    const isDealConverted = isDealConvertedAlert(notification)
+    const title = notification?.title
+      || (isDealConverted ? 'ALT CRM · Deal Converted' : (isDubaiNewLead ? 'You have a new lead' : 'New Lead Assigned'))
+    const body = notification?.body || notification?.message || (isDealConverted
+      ? 'New Lead Converted!'
+      : (isDubaiNewLead
+        ? 'You have a new lead'
+        : 'You have a new lead assigned to you.'))
     const leadId = notification?.lead_id || notification?.lead?.id
-    await registration.showNotification(title, {
+    const options = {
       body,
       icon: '/assets/images/pwa/icon-192.png',
       badge: '/assets/images/pwa/icon-192.png',
-      tag: isDubaiNewLead ? 'dubai-new-lead' : 'lead-assignment',
+      tag: isDealConverted
+        ? (leadId ? `deal-converted-${leadId}` : 'deal-converted')
+        : (isDubaiNewLead ? 'dubai-new-lead' : 'lead-assignment'),
       renotify: true,
-      data: { url: leadId ? `/?lead=${leadId}` : '/' },
-    })
+      data: {
+        url: leadId ? `/?lead=${leadId}` : '/',
+        lead_id: leadId || null,
+        type: isDealConverted ? 'deal_converted' : (isDubaiNewLead ? 'dubai_new_lead' : 'lead_assignment'),
+      },
+    }
+    if (isDealConverted && Number(Notification.maxActions || 0) >= 2) {
+      options.actions = [
+        { action: 'view_lead', title: 'View Lead' },
+        { action: 'dismiss', title: 'Dismiss' },
+      ]
+    }
+    await registration.showNotification(title, options)
   } catch (_) {
     /* The in-app toast still shows when the system banner cannot. */
   }
@@ -488,7 +511,11 @@ function scheduleEchoInit() {
             // Super admins / admins see every lead, so lead pop-ups would never stop for them.
             // They still land in the bell via the 'app-notification' event below.
             // Match alerts get their own toast (MatchAlertToast.vue) from the 'app-notification' event below.
-            if (notification.type !== 'lead_matches' && !(isLeadNotification(notification) && isStoredAdminOrSuperAdmin())) {
+            // Deal Converted uses DealConvertedPremiumCard — skip the generic toast.
+            const skipGenericToast = notification.type === 'lead_matches'
+              || isDealConvertedAlert(notification)
+              || (isLeadNotification(notification) && isStoredAdminOrSuperAdmin())
+            if (!skipGenericToast) {
               // Lead / deal notifications: clicking the pop-up opens that lead / deal.
               let onClick = null
               if (leadIdFromNotification(notification)) {

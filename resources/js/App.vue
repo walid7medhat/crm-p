@@ -64,6 +64,7 @@
       @lead-updated="notifyLeadViewUpdated"
     />
     <MatchAlertToast v-if="showLayout && !isAppLoading" />
+    <DealConvertedPremiumCard v-if="showLayout && !isAppLoading" />
     <LiveWatchOnlineAlert v-if="showLayout && !isAppLoading" />
     <ForeignAccessAlert v-if="showLayout && !isAppLoading" />
     <OfferPdfHost v-if="offerPdfJobs.length" />
@@ -105,6 +106,7 @@ const SalesActionCenter = defineAsyncComponent(() => import('./components/sales-
 const UserAnimationPlayer = defineAsyncComponent(() => import('./components/animation/UserAnimationPlayer.vue'))
 const SmartSearchDialog = defineAsyncComponent(() => import('./components/search/SmartSearchDialog.vue'))
 const MatchAlertToast = defineAsyncComponent(() => import('./components/matches/MatchAlertToast.vue'))
+const DealConvertedPremiumCard = defineAsyncComponent(() => import('./components/notifications/DealConvertedPremiumCard.vue'))
 const LiveWatchOnlineAlert = defineAsyncComponent(() => import('./components/live-watch/LiveWatchOnlineAlert.vue'))
 const ForeignAccessAlert = defineAsyncComponent(() => import('./components/foreign-access/ForeignAccessAlert.vue'))
 const MatchQuickPanel = defineAsyncComponent(() => import('./components/matches/MatchQuickPanel.vue'))
@@ -146,6 +148,7 @@ export default {
     ProjectDetailsModal,
     SmartSearchDialog,
     MatchAlertToast,
+    DealConvertedPremiumCard,
     LiveWatchOnlineAlert,
     ForeignAccessAlert,
     MatchQuickPanel,
@@ -281,7 +284,8 @@ export default {
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.addEventListener('message', (event) => {
           const leadId = Number(event.data?.lead_id)
-          if (event.data?.type === 'lead_assignment' && leadId > 0) {
+          const type = event.data?.type
+          if ((type === 'lead_assignment' || type === 'deal_converted') && leadId > 0) {
             openLeadView(leadId)
           }
         })

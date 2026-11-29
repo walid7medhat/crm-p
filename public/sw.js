@@ -11,6 +11,10 @@ function leadViewPath(data) {
   return url
 }
 
+function notificationType(parsed) {
+  return typeof parsed?.type === 'string' && parsed.type ? parsed.type : 'lead_assignment'
+}
+
 self.addEventListener('push', (event) => {
   const fallback = {
     title: 'New Lead Assigned',
@@ -20,11 +24,13 @@ self.addEventListener('push', (event) => {
   let payload = fallback
   let leadPath = ''
   let leadId = null
+  let type = 'lead_assignment'
   try {
     if (event.data) {
       const parsed = event.data.json()
       leadPath = leadViewPath(parsed)
       leadId = leadPath ? Number(parsed.lead_id) : null
+      type = notificationType(parsed)
       payload = {
         title: typeof parsed.title === 'string' && parsed.title ? parsed.title : fallback.title,
         body: typeof parsed.body === 'string' && parsed.body ? parsed.body : fallback.body,
@@ -37,13 +43,28 @@ self.addEventListener('push', (event) => {
   event.waitUntil((async () => {
     const existing = await self.registration.getNotifications()
     const count = existing.length + 1
-    await self.registration.showNotification(payload.title, {
+    const tag = leadId
+      ? (type === 'deal_converted' ? `deal-converted-${leadId}` : `lead-assignment-${leadId}`)
+      : `${type}-${Date.now()}`
+
+    const options = {
       body: payload.body,
       icon: ALT_CRM_ICON,
       badge: ALT_CRM_ICON,
-      tag: leadId ? `lead-assignment-${leadId}` : `lead-assignment-${Date.now()}`,
-      data: { url: leadPath, lead_id: leadId, type: 'lead_assignment', count },
-    })
+      tag,
+      data: { url: leadPath, lead_id: leadId, type, count },
+    }
+
+    // Android Chrome supports up to 2 actions. iOS Safari ignores them quietly.
+    const maxActions = Number(self.Notification?.maxActions || 0)
+    if (type === 'deal_converted' && maxActions >= 2) {
+      options.actions = [
+        { action: 'view_lead', title: 'View Lead' },
+        { action: 'dismiss', title: 'Dismiss' },
+      ]
+    }
+
+    await self.registration.showNotification(payload.title, options)
     if (typeof navigator.setAppBadge === 'function') {
       await navigator.setAppBadge(count)
     }
@@ -51,11 +72,24 @@ self.addEventListener('push', (event) => {
 })
 
 self.addEventListener('notificationclick', (event) => {
-  event.notification.close()
   const data = event.notification.data || {}
+  const action = event.action || ''
+
+  event.notification.close()
+
+  if (action === 'dismiss') {
+    event.waitUntil((async () => {
+      if (typeof navigator.clearAppBadge === 'function') {
+        await navigator.clearAppBadge()
+      }
+    })())
+    return
+  }
+
   const path = leadViewPath(data)
   if (!path) return
   const target = new URL(path, self.location.origin).href
+  const messageType = data.type === 'deal_converted' ? 'deal_converted' : 'lead_assignment'
 
   event.waitUntil((async () => {
     if (typeof navigator.clearAppBadge === 'function') {
@@ -73,7 +107,7 @@ self.addEventListener('notificationclick', (event) => {
           /* Fall through to a message the open CRM can handle. */
         }
       }
-      client.postMessage({ type: 'lead_assignment', lead_id: Number(data.lead_id), url: path })
+      client.postMessage({ type: messageType, lead_id: Number(data.lead_id), url: path })
       return
     }
     if (self.clients.openWindow) {

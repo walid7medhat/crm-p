@@ -18,6 +18,7 @@ use App\Helpers\LeadHistoryHelper;
 use App\Events\DealUpdated;
 use App\Events\LeadUpdated;
 use App\Models\DealProperty;
+use App\Services\WebPush\DealConvertedNotifier;
 use App\Support\DealCommissionDistribution;
 use App\Support\Listing\ListingSellerParty;
 use Carbon\Carbon;
@@ -241,6 +242,22 @@ class LeadConversionController extends Controller
             }
 
             DB::commit();
+
+            // Premium Deal Converted alert — only the first successful conversion, after commit.
+            if ($isFirstDeal) {
+                try {
+                    app(DealConvertedNotifier::class)->notifyAfterFirstConversion(
+                        $lead->fresh() ?? $lead,
+                        $deal
+                    );
+                } catch (\Throwable $e) {
+                    Log::warning('Deal converted alert failed after conversion', [
+                        'lead_id' => $lead->id,
+                        'deal_id' => $deal->id,
+                        'error' => $e->getMessage(),
+                    ]);
+                }
+            }
 
             // Lightweight payloads — full DealResource/LeadResource add history queries
             // and make "Add Deal" feel stuck for seconds.
