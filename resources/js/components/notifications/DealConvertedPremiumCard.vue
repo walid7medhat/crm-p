@@ -13,7 +13,7 @@
           <div class="dcc__brand">
             <img
               class="dcc__logo"
-              src="/assets/images/pwa/icon-192.png"
+              :src="logoUrl"
               width="36"
               height="36"
               alt="ALT CRM"
@@ -98,6 +98,8 @@ import { openLeadFromNotification } from '@/composables/useLeadViewModal.js'
 
 const PURPLE = '#733E87'
 const GOLD = '#d4af37'
+/** Public PWA icon — runtime URL so Vite does not try to bundle it. */
+const logoUrl = '/assets/images/pwa/icon-192.png'
 
 const card = ref(null)
 let hideTimer = null
