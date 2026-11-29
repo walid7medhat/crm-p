@@ -1,6 +1,8 @@
 /* Push-only service worker. No fetch handler, so it does not cache or change CRM assets. */
 const LEAD_VIEW_URL = /^\/\?lead=(\d+)$/
 const ALT_CRM_ICON = '/assets/images/pwa/icon-192.png'
+const DEAL_CONVERTED_CACHE = 'altcrm-deal-converted'
+const DEAL_CONVERTED_PENDING = '/__deal_converted_pending__'
 
 function leadViewPath(data) {
   const url = data && typeof data.url === 'string' ? data.url : ''
@@ -15,6 +17,52 @@ function notificationType(parsed) {
   return typeof parsed?.type === 'string' && parsed.type ? parsed.type : 'lead_assignment'
 }
 
+function readCard(parsed) {
+  if (!parsed || typeof parsed.card !== 'object' || parsed.card === null) return null
+  return parsed.card
+}
+
+async function stashDealConvertedCard(card, leadId) {
+  if (!card || typeof card !== 'object') return
+  try {
+    const payload = {
+      ...card,
+      lead_id: Number(card.lead_id || leadId) || null,
+      action_type: 'deal_converted',
+      type: 'DealConvertedAlertNotification',
+    }
+    const cache = await caches.open(DEAL_CONVERTED_CACHE)
+    await cache.put(
+      DEAL_CONVERTED_PENDING,
+      new Response(JSON.stringify(payload), {
+        headers: { 'Content-Type': 'application/json' },
+      })
+    )
+  } catch (_) {
+    /* Cache is best-effort for cold-start opens. */
+  }
+}
+
+async function broadcastDealConvertedCard(card, leadId, url) {
+  if (!card) return
+  const message = {
+    type: 'deal_converted_card',
+    lead_id: Number(leadId) || Number(card.lead_id) || null,
+    url: url || card.url || '',
+    card: {
+      ...card,
+      lead_id: Number(card.lead_id || leadId) || null,
+      action_type: 'deal_converted',
+      type: 'DealConvertedAlertNotification',
+    },
+  }
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+  for (const client of windows) {
+    if (!client.url.startsWith(self.location.origin)) continue
+    client.postMessage(message)
+  }
+}
+
 self.addEventListener('push', (event) => {
   const fallback = {
     title: 'New Lead Assigned',
@@ -25,12 +73,14 @@ self.addEventListener('push', (event) => {
   let leadPath = ''
   let leadId = null
   let type = 'lead_assignment'
+  let card = null
   try {
     if (event.data) {
       const parsed = event.data.json()
       leadPath = leadViewPath(parsed)
       leadId = leadPath ? Number(parsed.lead_id) : null
       type = notificationType(parsed)
+      card = readCard(parsed)
       payload = {
         title: typeof parsed.title === 'string' && parsed.title ? parsed.title : fallback.title,
         body: typeof parsed.body === 'string' && parsed.body ? parsed.body : fallback.body,
@@ -41,6 +91,11 @@ self.addEventListener('push', (event) => {
   }
 
   event.waitUntil((async () => {
+    if (type === 'deal_converted' && card) {
+      await stashDealConvertedCard(card, leadId)
+      await broadcastDealConvertedCard(card, leadId, leadPath)
+    }
+
     const existing = await self.registration.getNotifications()
     const count = existing.length + 1
     const tag = leadId
@@ -52,7 +107,7 @@ self.addEventListener('push', (event) => {
       icon: ALT_CRM_ICON,
       badge: ALT_CRM_ICON,
       tag,
-      data: { url: leadPath, lead_id: leadId, type, count },
+      data: { url: leadPath, lead_id: leadId, type, count, card },
     }
 
     // Android Chrome supports up to 2 actions. iOS Safari ignores them quietly.
@@ -90,15 +145,34 @@ self.addEventListener('notificationclick', (event) => {
   if (!path) return
   const target = new URL(path, self.location.origin).href
   const messageType = data.type === 'deal_converted' ? 'deal_converted' : 'lead_assignment'
+  const card = data.card && typeof data.card === 'object' ? data.card : null
 
   event.waitUntil((async () => {
     if (typeof navigator.clearAppBadge === 'function') {
       await navigator.clearAppBadge()
     }
+
+    if (data.type === 'deal_converted' && card) {
+      await stashDealConvertedCard(card, data.lead_id)
+    }
+
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
     for (const client of windows) {
       if (!client.url.startsWith(self.location.origin)) continue
       if ('focus' in client) await client.focus()
+      if (data.type === 'deal_converted' && card) {
+        client.postMessage({
+          type: 'deal_converted_card',
+          lead_id: Number(data.lead_id),
+          url: path,
+          card: {
+            ...card,
+            lead_id: Number(data.lead_id) || Number(card.lead_id) || null,
+            action_type: 'deal_converted',
+            type: 'DealConvertedAlertNotification',
+          },
+        })
+      }
       if ('navigate' in client) {
         try {
           await client.navigate(target)
@@ -110,8 +184,27 @@ self.addEventListener('notificationclick', (event) => {
       client.postMessage({ type: messageType, lead_id: Number(data.lead_id), url: path })
       return
     }
+
     if (self.clients.openWindow) {
-      await self.clients.openWindow(target)
+      const newClient = await self.clients.openWindow(target)
+      if (newClient && data.type === 'deal_converted' && card) {
+        // Cold start: App.vue also drains the stashed card from Cache on boot.
+        try {
+          newClient.postMessage({
+            type: 'deal_converted_card',
+            lead_id: Number(data.lead_id),
+            url: path,
+            card: {
+              ...card,
+              lead_id: Number(data.lead_id) || Number(card.lead_id) || null,
+              action_type: 'deal_converted',
+              type: 'DealConvertedAlertNotification',
+            },
+          })
+        } catch (_) {
+          /* Stash covers clients that are not ready for postMessage yet. */
+        }
+      }
     }
   })())
 })

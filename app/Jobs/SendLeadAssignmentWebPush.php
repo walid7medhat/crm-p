@@ -18,12 +18,16 @@ class SendLeadAssignmentWebPush implements ShouldQueue
     use SerializesModels;
     use \App\Support\Brand\Concerns\BrandAwareJob;
 
+    /**
+     * @param  array<string, mixed>|null  $card
+     */
     public function __construct(
         public int $userId,
         public int $leadId,
         public ?string $title = null,
         public ?string $body = null,
         public ?string $type = null,
+        public ?array $card = null,
     ) {
         $this->initializeBrandContextForLead($leadId);
     }
@@ -32,11 +36,15 @@ class SendLeadAssignmentWebPush implements ShouldQueue
     {
         $this->runWithBrandContext(function () use ($sender) {
             try {
-                $sender->sendToUser($this->userId, $this->leadId, array_filter([
+                $overrides = array_filter([
                     'title' => $this->title,
                     'body' => $this->body,
                     'type' => $this->type,
-                ], static fn ($value) => $value !== null && $value !== ''));
+                ], static fn ($value) => $value !== null && $value !== '');
+                if (is_array($this->card) && $this->card !== []) {
+                    $overrides['card'] = $this->card;
+                }
+                $sender->sendToUser($this->userId, $this->leadId, $overrides);
             } catch (\Throwable $e) {
                 Log::warning('lead_assignment.test_web_push_failed', [
                     'user_id' => $this->userId,

@@ -53,22 +53,42 @@ class DealConvertedPayloadBuilder
         $leadId = (int) $lead->id;
         $dealId = $deal?->id ? (int) $deal->id : ($lead->converted_to_deal_id ? (int) $lead->converted_to_deal_id : null);
 
-        $bodyLines = array_values(array_filter([
-            'New Lead Converted!',
+        // OS banners (especially iOS) truncate aggressively — put the highest-value
+        // lines first. Campaign stays on the in-app card; it was eating the agent line.
+        $osBodyLines = array_values(array_filter([
             $this->clientLine($clientName, $flag),
             $this->joinParts([$location, $bedrooms, $amount], ' · '),
-            $campaign ? 'Campaign: '.$campaign : null,
             $this->agentBranchLine($agentName, $branch),
         ]));
+        $osBody = implode("\n", $osBodyLines);
+        if ($osBody === '') {
+            $osBody = 'New Lead Converted!';
+        }
 
-        $body = implode("\n", $bodyLines);
+        $card = [
+            'lead_id' => $leadId,
+            'deal_id' => $dealId,
+            'url' => '/?lead='.$leadId,
+            'headline' => 'New Lead Converted!',
+            'client_name' => $clientName,
+            'flag' => $flag,
+            'nationality' => $this->nonEmptyString($lead->nationality),
+            'location' => $location,
+            'bedrooms' => $bedrooms,
+            'amount' => $amount,
+            'campaign' => $campaign,
+            'agent_name' => $agentName,
+            'branch' => $branch,
+            'action_type' => 'deal_converted',
+        ];
 
         return [
             'type' => 'deal_converted',
-            'title' => 'ALT CRM · Deal Converted',
+            // Avoid "ALT CRM · …" here — iOS already prefixes the PWA name.
+            'title' => 'New Lead Converted!',
             'headline' => 'New Lead Converted!',
-            'body' => $body,
-            'message' => $body,
+            'body' => $osBody,
+            'message' => $osBody,
             'lead_id' => $leadId,
             'deal_id' => $dealId,
             'url' => '/?lead='.$leadId,
@@ -82,6 +102,7 @@ class DealConvertedPayloadBuilder
             'agent_name' => $agentName,
             'branch' => $branch,
             'action_type' => 'deal_converted',
+            'card' => $card,
         ];
     }
 

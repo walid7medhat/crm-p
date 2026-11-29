@@ -63,7 +63,8 @@ class DealConvertedNotifier
                     $leadId,
                     (string) $payload['title'],
                     (string) $payload['body'],
-                    'deal_converted'
+                    'deal_converted',
+                    is_array($payload['card'] ?? null) ? $payload['card'] : null
                 );
             } catch (\Throwable $e) {
                 Log::warning('deal_converted.web_push_dispatch_failed', [

@@ -64,10 +64,11 @@ class LeadAssignmentWebPushSender
     }
 
     /**
-     * Routing only. No customer name, phone, or email.
+     * Assignment pushes stay routing-only. Deal-converted may attach a compact card
+     * payload so the in-app premium UI can open from the OS notification tap.
      *
-     * @param  array{type?: string, title?: string, body?: string, url?: string}  $overrides
-     * @return array{type: string, title: string, body: string, lead_id?: int, url?: string}
+     * @param  array{type?: string, title?: string, body?: string, url?: string, card?: array<string, mixed>}  $overrides
+     * @return array{type: string, title: string, body: string, lead_id?: int, url?: string, card?: array<string, mixed>}
      */
     public function payload(int $leadId, array $overrides = []): array
     {
@@ -88,7 +89,42 @@ class LeadAssignmentWebPushSender
             }
         }
 
+        if (($payload['type'] ?? '') === 'deal_converted' && isset($overrides['card']) && is_array($overrides['card'])) {
+            $card = $this->sanitizeDealConvertedCard($overrides['card'], $leadId);
+            if ($card !== []) {
+                $payload['card'] = $card;
+            }
+        }
+
         return $payload;
+    }
+
+    /**
+     * @param  array<string, mixed>  $card
+     * @return array<string, mixed>
+     */
+    private function sanitizeDealConvertedCard(array $card, int $leadId): array
+    {
+        $allowed = [
+            'lead_id', 'deal_id', 'url', 'headline', 'client_name', 'flag', 'nationality',
+            'location', 'bedrooms', 'amount', 'campaign', 'agent_name', 'branch', 'action_type',
+        ];
+        $clean = [];
+        foreach ($allowed as $key) {
+            if (! array_key_exists($key, $card) || $card[$key] === null || $card[$key] === '') {
+                continue;
+            }
+            if (is_scalar($card[$key])) {
+                $clean[$key] = is_string($card[$key]) ? trim((string) $card[$key]) : $card[$key];
+            }
+        }
+        $clean['lead_id'] = $leadId > 0 ? $leadId : (int) ($clean['lead_id'] ?? 0);
+        $clean['action_type'] = 'deal_converted';
+        if ($clean['lead_id'] > 0 && empty($clean['url'])) {
+            $clean['url'] = $this->leadViewUrl($clean['lead_id']);
+        }
+
+        return $clean;
     }
 
     public function leadViewUrl(int $leadId): string

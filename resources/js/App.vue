@@ -121,6 +121,7 @@ import ShortcutDock from './components/layout/ShortcutDock.vue'
 import { canUseNextActions } from './composables/useSalesActionCenter.js'
 import { chatPanelOpen, claimShortcutPanel } from './composables/useShortcutPanels.js'
 import { useLeadViewModal, initLeadViewModal, checkUrlForLead, preloadLeadViewModal } from './composables/useLeadViewModal.js'
+import { consumePendingDealConvertedCard, showDealConvertedPremiumCard } from './composables/useDealConvertedCard.js'
 import { useImpersonation } from './composables/useImpersonation.js'
 import MaintenanceScreen from './components/maintenance/MaintenanceScreen.vue'
 import { useMaintenanceMode } from './composables/useMaintenanceMode.js'
@@ -281,10 +282,22 @@ export default {
       // Done once here (page-agnostic) instead of per-page, so tabs like
       // Lead Pool that never duplicated this check get it too.
       checkUrlForLead()
+      // Cold-start from a Deal Converted push: show the premium in-app card.
+      consumePendingDealConvertedCard().then((pending) => {
+        if (!pending) return
+        showDealConvertedPremiumCard(pending)
+        const pendingLeadId = Number(pending.lead_id)
+        if (pendingLeadId > 0) openLeadView(pendingLeadId)
+      })
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.addEventListener('message', (event) => {
           const leadId = Number(event.data?.lead_id)
           const type = event.data?.type
+          if (type === 'deal_converted_card') {
+            showDealConvertedPremiumCard(event.data)
+            if (leadId > 0) openLeadView(leadId)
+            return
+          }
           if ((type === 'lead_assignment' || type === 'deal_converted') && leadId > 0) {
             openLeadView(leadId)
           }

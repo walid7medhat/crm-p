@@ -51,7 +51,7 @@ class DealConvertedAlertNotificationTest extends TestCase
         $payload = app(DealConvertedPayloadBuilder::class)->build($lead);
 
         $this->assertSame('deal_converted', $payload['type']);
-        $this->assertSame('ALT CRM · Deal Converted', $payload['title']);
+        $this->assertSame('New Lead Converted!', $payload['title']);
         $this->assertSame('New Lead Converted!', $payload['headline']);
         $this->assertSame(55001, $payload['lead_id']);
         $this->assertSame('/?lead=55001', $payload['url']);
@@ -64,7 +64,11 @@ class DealConvertedAlertNotificationTest extends TestCase
         $this->assertSame('OIA Branch', $payload['branch']);
         $this->assertNull($payload['location']);
         $this->assertStringContainsString('Mohamed Ahmed', $payload['body']);
+        $this->assertStringContainsString('Agent: Ahmed Mohamed', $payload['body']);
+        $this->assertStringNotContainsString('Campaign:', $payload['body']);
         $this->assertStringNotContainsString('null', strtolower($payload['body']));
+        $this->assertSame('Mohamed Ahmed', $payload['card']['client_name']);
+        $this->assertSame('Meta Ads', $payload['card']['campaign']);
     }
 
     public function test_payload_survives_when_all_optional_fields_are_missing(): void
@@ -161,7 +165,9 @@ class DealConvertedAlertNotificationTest extends TestCase
             return $job->userId === (int) $recipient->id
                 && $job->leadId === 55010
                 && $job->type === 'deal_converted'
-                && $job->title === 'ALT CRM · Deal Converted';
+                && $job->title === 'New Lead Converted!'
+                && is_array($job->card)
+                && ($job->card['action_type'] ?? null) === 'deal_converted';
         });
     }
 
