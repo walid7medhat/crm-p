@@ -973,7 +973,7 @@ Route::prefix('leads')->group(function(){
             Route::get('/leads-by-source', [ReportController::class, 'leadsBySourceReport']);
             Route::get('/leads-by-source/export', [ReportController::class, 'leadsBySourceReportExport']);
             Route::get('/lead-pool-assignments', [ReportController::class, 'leadPoolAssignmentsReport']);
-            // "Export Leads" page (super_admin): search text → preview / Excel.
+            // "Export Leads" page (super_admin + users #30, #33): lead search → preview / Excel.
             Route::get('/lead-search', [ReportController::class, 'leadSearchPreview']);
             Route::get('/lead-search/export', [ReportController::class, 'leadSearchExport']);
             // Daily Leads Report (super_admin / branch_admin): preview for a date range, then Excel of the edited preview.

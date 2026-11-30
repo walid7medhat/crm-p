@@ -419,8 +419,8 @@ class ReportController extends Controller
      */
     public function leadSearchPreview(Request $request)
     {
-        if (!auth()->user()->hasRole('super_admin')) {
-            return ApiResponse::error('Unauthorized - Only super admins can export leads', 403);
+        if (! $this->canExportLeads()) {
+            return ApiResponse::error('Unauthorized - You cannot export leads', 403);
         }
 
         if (! $this->hasLeadSearchCriteria($request)) {
@@ -445,8 +445,8 @@ class ReportController extends Controller
     /** Same search as leadSearchPreview(), downloaded as Excel (Lead Name, Name, Email). */
     public function leadSearchExport(Request $request)
     {
-        if (!auth()->user()->hasRole('super_admin')) {
-            return ApiResponse::error('Unauthorized - Only super admins can export leads', 403);
+        if (! $this->canExportLeads()) {
+            return ApiResponse::error('Unauthorized - You cannot export leads', 403);
         }
 
         if (! $this->hasLeadSearchCriteria($request)) {
@@ -459,6 +459,14 @@ class ReportController extends Controller
             new \App\Exports\LeadSearchExport(\App\Exports\LeadSearchExport::searchQuery($request, auth()->user())),
             "leads-{$slug}-" . now()->format('Y-m-d') . '.xlsx'
         );
+    }
+
+    /** Export Leads page: super admins + users #30 and #33. */
+    private function canExportLeads(): bool
+    {
+        $user = auth()->user();
+
+        return $user && ($user->hasRole('super_admin') || in_array((int) $user->id, [30, 33], true));
     }
 
     /** The Export Leads page never exports every lead: at least one search param must be set. */
