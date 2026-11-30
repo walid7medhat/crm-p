@@ -1402,7 +1402,11 @@ const mainMenuItems = computed(() => {
     items.push({ path: '/sales-intelligence', label: 'AI Sales Intelligence', iconSrc: insightsIcon.value });
     items.push({ path: '/investment-analysis', label: 'Investment Analysis', iconSrc: insightsIcon.value });
     items.push({ path: '/settings/city-investments', label: 'City Investments', iconSrc: projectsIcon.value });
-    // Search leads by text and download the result as Excel (Lead Name, Name, Email).
+  }
+
+  // Export Leads (lead search → Excel): super admins + users #30 and #33
+  // (route meta allowUser30/allowUser33, ReportController::canExportLeads).
+  if (isSuperAdmin.value || [30, 33].includes(Number(user.value?.id))) {
     items.push({ path: '/lead-export', label: 'Export Leads', iconSrc: leadsIcon.value });
   }
 
