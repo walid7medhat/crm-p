@@ -228,6 +228,53 @@ class User extends Authenticatable implements JWTSubject, CanResetPasswordContra
         return $this->children()->with('descendants');
     }
 
+    /**
+     * Lead Search "Team" filter: responsible person ids that count as this leader's team.
+     *  - admin with direct sales under them → the admin + those direct sales only
+     *  - anyone else                         → the leader + everyone under them (any depth)
+     *
+     * @return list<int>
+     */
+    public function teamFilterMemberIds(): array
+    {
+        if ($this->hasRole('admin')) {
+            $directSalesIds = static::query()
+                ->where('parent_id', $this->id)
+                ->role('sales')
+                ->pluck('id')
+                ->map(static fn ($id) => (int) $id)
+                ->all();
+
+            if ($directSalesIds !== []) {
+                return array_values(array_unique([(int) $this->id, ...$directSalesIds]));
+            }
+        }
+
+        return array_values(array_unique(array_map(
+            'intval',
+            array_merge($this->getAllSubordinatesIds(), [$this->id])
+        )));
+    }
+
+    /**
+     * Team filter members for several team ids (unknown ids are skipped).
+     *
+     * @param  iterable<int|string>  $teamIds
+     * @return list<int>
+     */
+    public static function teamFilterMemberIdsFor(iterable $teamIds): array
+    {
+        $memberIds = [];
+        foreach ($teamIds as $teamId) {
+            $leader = static::find($teamId);
+            if ($leader) {
+                $memberIds = array_merge($memberIds, $leader->teamFilterMemberIds());
+            }
+        }
+
+        return array_values(array_unique($memberIds));
+    }
+
     public function getAllSubordinatesIds()
     {
         // Level-by-level batch query instead of one query per user in the tree —

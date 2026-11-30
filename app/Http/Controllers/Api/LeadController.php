@@ -231,15 +231,8 @@ class LeadController extends Controller
                 }
                 $teamIds = $this->requestedIdList($request->input('team_id'));
                 if ($teamIds) {
-                    $teamMemberIds = [];
-                    foreach ($teamIds as $teamId) {
-                        $teamLead = User::find($teamId);
-                        if (! $teamLead) {
-                            continue;
-                        }
-                        $teamMemberIds = array_merge($teamMemberIds, $teamLead->getAllSubordinatesIds(), [$teamLead->id]);
-                    }
-                    $teamMemberIds = array_values(array_unique($teamMemberIds));
+                    // Admin with direct sales → admin + direct sales; else the whole subtree.
+                    $teamMemberIds = User::teamFilterMemberIdsFor($teamIds);
                     if ($teamMemberIds) {
                         $leadsQuery->whereIn('responsible_person_id', $teamMemberIds);
                     }

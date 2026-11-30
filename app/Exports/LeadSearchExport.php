@@ -115,18 +115,22 @@ class LeadSearchExport implements FromQuery, WithHeadings, WithMapping, ShouldAu
             $q->where('lead_branch_source', $request->lead_branch_source);
         }
 
-        // Office / team: leads of that user and everyone under them.
-        foreach (['office_branch', 'team_id'] as $key) {
-            $memberIds = [];
-            foreach (self::idList($request->input($key)) as $headId) {
-                $head = User::find($headId);
-                if ($head) {
-                    $memberIds = array_merge($memberIds, $head->getAllSubordinatesIds(), [$head->id]);
-                }
+        // Office: leads of that user and everyone under them.
+        $memberIds = [];
+        foreach (self::idList($request->input('office_branch')) as $headId) {
+            $head = User::find($headId);
+            if ($head) {
+                $memberIds = array_merge($memberIds, $head->getAllSubordinatesIds(), [$head->id]);
             }
-            if ($memberIds) {
-                $q->whereIn('responsible_person_id', array_values(array_unique($memberIds)));
-            }
+        }
+        if ($memberIds) {
+            $q->whereIn('responsible_person_id', array_values(array_unique($memberIds)));
+        }
+
+        // Team: same rule as the Lead Search (admin with direct sales → admin + direct sales).
+        $teamMemberIds = User::teamFilterMemberIdsFor(self::idList($request->input('team_id')));
+        if ($teamMemberIds) {
+            $q->whereIn('responsible_person_id', $teamMemberIds);
         }
 
         if ($request->filled('status_lead')) {
