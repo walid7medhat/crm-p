@@ -101,16 +101,6 @@
                     </div>
                     <div class="lead-header-tools">
                         <button
-                            v-if="canEditLeadFromHeader"
-                            type="button"
-                            class="close-btn view-lead-edit-btn view-lead-edit-btn--desktop-only"
-                            aria-label="Edit lead"
-                            title="Edit lead"
-                            @click="openLeadEditFromHeader"
-                        >
-                            <iconify-icon icon="lucide:pencil"></iconify-icon>
-                        </button>
-                        <button
                             v-if="canDeleteThisLead"
                             type="button"
                             class="close-btn view-lead-delete-btn"
@@ -2257,10 +2247,8 @@ defineExpose({
     align-items: stretch;
     position: relative;
     padding: 0;
-    border-bottom: none;
-    background:
-        radial-gradient(120% 140% at 0% 0%, rgba(var(--color-primary-rgb), 0.16) 0%, rgba(255, 255, 255, 0) 46%),
-        linear-gradient(180deg, #f3fbf8 0%, #ffffff 100%);
+    border-bottom: 1px solid var(--color-border);
+    background: var(--color-surface);
     overflow: hidden;
 }
 
@@ -2273,10 +2261,10 @@ defineExpose({
 .lead-header-main {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
     width: 100%;
     min-width: 0;
-    padding: 6px 14px 6px 10px;
+    padding: 12px 16px 12px 12px;
 }
 
 .lead-header-identity {
@@ -2347,6 +2335,7 @@ defineExpose({
 .view-lead-modal-content :deep(.stage-selector-wrapper) {
     padding-top: 0;
     padding-bottom: 0;
+    background: var(--color-surface);
 }
 
 .modal-header-custom.is-above-requirement {
@@ -2481,14 +2470,40 @@ defineExpose({
 .modal-title {
     flex: 1 1 auto;
     min-width: 0;
-    font-size: 13px;
+    font-size: 18px;
     font-weight: 700;
-    letter-spacing: -0.01em;
-    line-height: 1.15;
-    color: #1c1424;
+    letter-spacing: -0.015em;
+    line-height: 1.2;
+    color: var(--color-text-primary);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+    .modal-header-custom {
+        border-bottom: none;
+        background:
+            radial-gradient(120% 140% at 0% 0%, rgba(var(--color-primary-rgb), 0.16) 0%, rgba(255, 255, 255, 0) 46%),
+            linear-gradient(180deg, #faf7fc 0%, #ffffff 100%);
+    }
+
+    .lead-header-main {
+        gap: 8px;
+        padding: 6px 14px 6px 10px;
+    }
+
+    .modal-title {
+        font-size: 13px;
+        letter-spacing: -0.01em;
+        line-height: 1.15;
+        color: #1c1424;
+    }
+
+    .modal-body-custom {
+        background: #f7f3f8;
+        padding: 8px 8px 10px;
+    }
 }
 
 /* Inline lead-name edit — mirrors the deal title styles in ViewDealModal */
@@ -2684,41 +2699,80 @@ defineExpose({
 }
 
 .tabs-container {
-    padding: 0 12px 6px;
-    background: linear-gradient(180deg, #ffffff 0%, #f7f3f8 100%);
-    border-bottom: 1px solid #f0e8f4;
+    padding: 0 18px;
+    background: var(--color-surface);
+    border-bottom: 1px solid var(--color-border);
 }
 
 .view-lead-tabs {
     display: flex;
-    gap: 6px;
+    gap: 0;
     width: 100%;
 }
 
 .tab-item {
     flex: 1 1 0;
-    background: #fff;
-    border: 1px solid #eadff0;
-    border-radius: 999px;
-    min-height: 26px;
-    padding: 0 8px;
-    font-size: 11px;
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    min-height: 42px;
+    padding: 10px 8px 12px;
+    font-size: 13px;
     font-weight: 600;
-    color: #5c5366;
+    color: var(--color-text-secondary);
     position: relative;
     cursor: pointer;
     white-space: nowrap;
     text-align: center;
+    transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.tab-item:hover {
+    color: var(--color-primary);
 }
 
 .tab-item.active {
-    background: var(--gradient-primary) !important;
-    border-color: var(--color-primary);
-    color: #ffffff !important;
+    background: transparent !important;
+    border-bottom-color: var(--color-primary);
+    color: var(--color-primary) !important;
+    font-weight: 700;
 }
 
 .tab-item.active::after {
     display: none;
+}
+
+/* Phone: keep the previous pill tabs */
+@media (max-width: 768px) {
+    .tabs-container {
+        padding: 0 12px 6px;
+        background: linear-gradient(180deg, #ffffff 0%, #f7f3f8 100%);
+        border-bottom: 1px solid #f0e8f4;
+    }
+
+    .view-lead-tabs {
+        gap: 6px;
+    }
+
+    .tab-item {
+        background: #fff;
+        border: 1px solid #eadff0;
+        border-bottom: 1px solid #eadff0;
+        border-radius: 999px;
+        min-height: 26px;
+        padding: 0 8px;
+        font-size: 11px;
+        font-weight: 600;
+        color: #5c5366;
+    }
+
+    .tab-item.active {
+        background: var(--gradient-primary) !important;
+        border-color: var(--color-primary);
+        color: #ffffff !important;
+        font-weight: 600;
+    }
 }
 
 .bg-light-gray {
@@ -3223,8 +3277,8 @@ textarea, input, select {
 
 :deep(.view-lead-modal) {
     padding: 0 !important;
-    height: 88vh;
-    max-height: 88vh;
+    height: 90vh;
+    max-height: 90vh;
     overflow: hidden;
     display: flex;
     flex-direction: column;
@@ -3232,8 +3286,8 @@ textarea, input, select {
 
 /* تعديل الـ modal-content */
 :deep(.modal-content) {
-    height: 88vh;
-    max-height: 88vh;
+    height: 90vh;
+    max-height: 90vh;
     border-radius: 20px;
     border: 2px solid transparent;
     background:
@@ -3277,8 +3331,8 @@ textarea, input, select {
     flex: 1;
     overflow-y: auto;
     overflow-x: hidden;
-    background: #f7f3f8;
-    padding: 8px 8px 10px;
+    background: var(--color-background);
+    padding: 8px 16px 16px;
 }
 
 .modal-body-custom.is-split-scroll {
@@ -3345,10 +3399,10 @@ textarea, input, select {
 .modal#view-lead-modal .modal-dialog {
     position: relative;
     z-index: 2 !important;
-    max-width: min(1180px, 96vw) !important;
-    width: min(1180px, 96vw) !important;
-    max-height: 88vh !important;
-    margin: 4vh auto !important;
+    max-width: min(1240px, 96vw) !important;
+    width: min(1240px, 96vw) !important;
+    max-height: 90vh !important;
+    margin: 3vh auto !important;
 }
 
 .modal#view-lead-modal .modal-content {
@@ -3365,8 +3419,8 @@ textarea, input, select {
 
 .view-lead-modal {
     padding: 0 !important;
-    height: 88vh;
-    max-height: 88vh;
+    height: 90vh;
+    max-height: 90vh;
     display: flex;
     flex-direction: column;
 }

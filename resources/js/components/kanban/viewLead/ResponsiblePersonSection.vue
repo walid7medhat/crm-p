@@ -595,6 +595,14 @@ const updateResponsiblePerson = async () => {
   min-width: 0;
 }
 
+.responsible-card:not(.responsible-card--compact) {
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  background: var(--color-surface);
+  padding: 12px 14px;
+  margin-bottom: 10px;
+}
+
 .rp-kicker {
   color: #8b8498;
   font-size: 10px;

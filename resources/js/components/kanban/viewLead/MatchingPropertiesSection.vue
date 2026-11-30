@@ -5,7 +5,7 @@
         class="matching-properties-section info-section"
         :class="{ 'matching-properties-section--compact': compact }"
     >
-        <div v-if="!compact" class="info-section-title">Matching property</div>
+        <div v-if="!compact" class="info-section-title">Matching Property</div>
 
         <div v-if="loading" class="matching-empty-hint">Loading matches…</div>
         <div v-else-if="resolvingIntegration" class="matching-empty-hint">Loading project from integration…</div>
@@ -71,67 +71,28 @@
                     class="matching-scroll"
                     @scroll="onMatchingScroll"
                 >
-                    <a
+                    <div
                         v-for="item in listings"
                         :key="item.id"
-                        :href="`/property-details/${item.id}`"
-                        class="matching-card matching-card-link"
+                        class="matching-card-slide"
                         :class="{
-                            'matching-card--highlight': isHighlighted(item),
-                            'matching-card--new': item.showNew,
+                            'matching-card-slide--highlight': isHighlighted(item),
+                            'matching-card-slide--new': item.showNew,
                         }"
                         :data-listing-id="item.id"
-                        @click.stop="onMatchingCardClick($event, item)"
                     >
-                        <div class="matching-card-media">
-                            <img
-                                v-if="item.main_image"
-                                :src="item.main_image"
-                                alt=""
-                                class="matching-card-img"
-                                loading="lazy"
-                                @error="onImgError"
-                            />
-                            <div v-else class="matching-card-img matching-card-img--placeholder">
-                                <iconify-icon icon="lucide:image-off" width="18" height="18"></iconify-icon>
-                            </div>
-                            <div class="matching-card-badges">
-                                <span v-if="item.showNew" class="matching-badge matching-badge--new">New</span>
-                                <span v-if="item.match_score != null" class="matching-badge matching-badge--score">{{ item.match_score }}% match</span>
-                                <span v-if="statusBadge(item)" class="matching-badge">{{ statusBadge(item) }}</span>
-                                <span v-if="completionBadge(item)" class="matching-badge matching-badge--muted">{{ completionBadge(item) }}</span>
-                            </div>
-                        </div>
-                        <div class="matching-card-body">
-                            <div class="matching-price">{{ formatPrice(item.price) }} <span class="matching-currency">AED</span></div>
-                            <div v-if="item.project?.title" class="matching-project-title">
-                                {{ item.project.title }}
-                            </div>
-                            <div class="matching-title">{{ displayTitle(item) }}</div>
-                            <div class="matching-loc">
-                                <iconify-icon icon="lucide:map-pin" class="matching-loc-icon"></iconify-icon>
-                                <span>{{ item.area || '—' }}</span>
-                            </div>
-                            <div class="matching-meta">
-                                <span v-if="item.property_type" class="matching-meta-item">
-                                    <iconify-icon icon="lucide:building-2" width="13" height="13"></iconify-icon>
-                                    {{ item.property_type }}
-                                </span>
-                                <span class="matching-meta-item">
-                                    <iconify-icon icon="lucide:bed-double" width="13" height="13"></iconify-icon>
-                                    {{ formatBeds(item.number_of_bedrooms ?? item.bedrooms) }}
-                                </span>
-                                <span v-if="item.number_of_bathrooms != null" class="matching-meta-item">
-                                    <iconify-icon icon="lucide:bath" width="13" height="13"></iconify-icon>
-                                    {{ item.number_of_bathrooms }}
-                                </span>
-                                <span v-if="item.size_sqft" class="matching-meta-item">
-                                    <iconify-icon icon="lucide:maximize-2" width="13" height="13"></iconify-icon>
-                                    {{ item.size_sqft }} Sqft
-                                </span>
-                            </div>
-                        </div>
-                    </a>
+                        <span
+                            v-if="item.match_score != null || item.showNew"
+                            class="matching-card-slide-chips"
+                        >
+                            <span v-if="item.showNew" class="matching-slide-chip matching-slide-chip--new">New</span>
+                            <span v-if="item.match_score != null" class="matching-slide-chip matching-slide-chip--score">{{ item.match_score }}% match</span>
+                        </span>
+                        <PropertyListingCard
+                            :property="normalizeForCard(item)"
+                            @open="onMatchingCardOpen"
+                        />
+                    </div>
                 </div>
                 <button
                     type="button"
@@ -170,12 +131,58 @@ import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import api from '@/plugins/axios'
 import { openPropertyDetailsFromClick } from '@/composables/usePropertyDetailsModal'
 import { leadViewHighlightListingId } from '@/composables/useLeadViewModal.js'
+import PropertyListingCard from '@/components/listings/PropertyListingCard.vue'
 
 function onMatchingCardClick(event, item) {
     const id = Number(item?.id)
     if (!id) return
     // Opens the global property popup above the lead modal (z-index 15050).
     openPropertyDetailsFromClick(event, id)
+}
+
+function onMatchingCardOpen(event, property) {
+    onMatchingCardClick(event, property)
+}
+
+/** Shape matching rows for PropertyListingCard (same as All Listing cards). */
+function normalizeForCard(item) {
+    if (!item) return {}
+    const statusRaw = item.listing_status
+    let listingStatus = statusRaw
+    if (statusRaw != null && statusRaw !== '') {
+        const s = String(statusRaw).toLowerCase()
+        if (s.includes('rent') || s.includes('lease')) listingStatus = 'rent'
+        else if (s.includes('sale') || s.includes('sell') || s.includes('buy')) listingStatus = 'sale'
+    }
+    const area = typeof item.area === 'object' && item.area
+        ? (item.area.name || item.area.title || '')
+        : (item.area || '')
+    const completion = item.completion_status
+    let completionStatus = completion
+    if (completion != null && completion !== '') {
+        const c = String(completion).toLowerCase()
+        if (c.includes('under') || c.includes('off') || c.includes('construction')) {
+            completionStatus = 'Under Construction'
+        } else if (c.includes('ready') || c.includes('completed')) {
+            completionStatus = 'Completed'
+        }
+    }
+    return {
+        ...item,
+        title: item.title || item.reference_number || `Property #${item.id}`,
+        area,
+        listing_status: listingStatus,
+        completion_status: completionStatus,
+        number_of_bedrooms: item.number_of_bedrooms ?? item.bedrooms,
+        number_of_bathrooms: item.number_of_bathrooms ?? item.bathrooms,
+        property_type: item.property_type
+            || item.propertyType?.name
+            || item.type
+            || null,
+        is_active: item.is_active !== false,
+        agent: item.agent || null,
+        updated_at: item.updated_at || item.created_at || null,
+    }
 }
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000
@@ -266,9 +273,9 @@ const getPriorityRequirement = (task) => {
 function getCardScrollStep() {
     const el = matchingScrollEl.value
     if (!el) return 280
-    const card = el.querySelector('.matching-card')
+    const card = el.querySelector('.matching-card-slide')
     if (!card) return Math.max(160, el.clientWidth * 0.92)
-    const gap = 10
+    const gap = 12
     return card.offsetWidth + gap
 }
 
@@ -559,12 +566,19 @@ function mapScoredMatch(row) {
         area: listing.area,
         price: listing.price,
         property_type: listing.property_type,
-        number_of_bedrooms: listing.bedrooms,
-        bedrooms: listing.bedrooms,
+        number_of_bedrooms: listing.bedrooms ?? listing.number_of_bedrooms,
+        bedrooms: listing.bedrooms ?? listing.number_of_bedrooms,
+        number_of_bathrooms: listing.number_of_bathrooms ?? listing.bathrooms,
         size_sqft: listing.size_sqft,
         listing_status: listing.listing_status,
         completion_status: listing.completion_status,
         created_at: listing.created_at,
+        updated_at: listing.updated_at || listing.created_at,
+        agent: listing.agent || null,
+        is_active: listing.is_active !== false,
+        is_hot_deal: listing.is_hot_deal,
+        occupancy_status: listing.occupancy_status,
+        status: listing.status,
         project: listing.title ? { title: listing.title } : null,
         fits: row.fits || [],
         gaps: row.gaps || [],
@@ -632,11 +646,25 @@ function mergeMatchingRows(scored, searched) {
         if (!id) continue
         if (byId.has(id)) {
             const existing = byId.get(id)
-            byId.set(id, {
+            const merged = {
+                ...row,
                 ...existing,
+                // Search grid payload is richer for the shared listing card.
+                agent: existing.agent || row.agent,
+                number_of_bathrooms: existing.number_of_bathrooms ?? row.number_of_bathrooms,
+                size_sqft: existing.size_sqft ?? row.size_sqft,
+                main_image: existing.main_image || row.main_image,
+                area: existing.area || row.area,
+                property_type: existing.property_type || row.property_type,
+                updated_at: existing.updated_at || row.updated_at || row.created_at,
                 created_at: existing.created_at || row.created_at,
-                showNew: isListingCreatedThisWeek({ ...existing, created_at: existing.created_at || row.created_at }),
-            })
+                is_active: existing.is_active ?? row.is_active,
+                is_hot_deal: existing.is_hot_deal ?? row.is_hot_deal,
+                occupancy_status: existing.occupancy_status || row.occupancy_status,
+                status: existing.status || row.status,
+            }
+            merged.showNew = isListingCreatedThisWeek(merged)
+            byId.set(id, merged)
             continue
         }
         byId.set(id, { ...row, showNew: isListingCreatedThisWeek(row) })
@@ -802,12 +830,12 @@ function onImgError(e) {
 <style scoped>
 /* Same card shell + title as LeadInfoView .info-section (scoped there; duplicated here for this child). */
 .matching-properties-section.info-section {
-    border: 1px solid #e2e8f0;
-    border-radius: 14px;
-    padding: 14px;
-    margin-bottom: 18px;
-    margin-top: 0;
-    background: #ffffff;
+    border: none;
+    border-radius: 0;
+    padding: 4px 0 8px;
+    margin-bottom: 12px;
+    margin-top: 4px;
+    background: transparent;
     overflow: visible;
     box-sizing: border-box;
     width: 100%;
@@ -815,12 +843,46 @@ function onImgError(e) {
 }
 
 .matching-properties-section .info-section-title {
-    font-size: 12px;
-    font-weight: 700;
-    color: var(--color-primary);
-    margin-bottom: 12px;
-    padding-bottom: 0;
+    display: flex;
+    align-items: center;
+    margin: 0;
+    padding: 12px 14px 2px;
     border-bottom: none;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    line-height: 1.2;
+    color: var(--color-text-secondary);
+}
+
+@media (max-width: 768px) {
+    .matching-properties-section.info-section:not(.matching-properties-section--compact) {
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 14px;
+        margin-bottom: 18px;
+        background: #ffffff;
+    }
+
+    .matching-properties-section .info-section-title {
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--color-primary);
+        padding: 0 0 10px;
+        border-bottom: none;
+        margin-bottom: 0;
+    }
+
+    .matching-empty-hint,
+    .matching-loading,
+    .matching-error,
+    .matching-carousel-wrap {
+        padding-left: 0;
+        padding-right: 0;
+    }
 }
 
 .matching-empty-hint,
@@ -829,6 +891,7 @@ function onImgError(e) {
     font-size: 12px;
     line-height: 1.4;
     color: #64748b;
+    padding: 4px 14px;
 }
 
 .matching-carousel-wrap {
@@ -836,7 +899,7 @@ function onImgError(e) {
     width: 100%;
     min-width: 0;
     box-sizing: border-box;
-    padding: 0 0 8px;
+    padding: 4px 14px 8px;
     margin: 0;
 }
 
@@ -865,23 +928,85 @@ function onImgError(e) {
 }
 
 /*
- * One large “normal” card (~91% row) + a peek of the next listing on the right.
- * (Same width for every slide so scroll/snap stays even.)
+ * Shared PropertyListingCard slides — same design as All Listing.
+ * One card + peek of next on small screens; ~1.5–2 cards on wider strips.
  */
-.matching-scroll .matching-card {
-    /* Small screens: one readable card + peek of next */
-    flex: 0 0 calc(100% - 20px);
-    max-width: calc(100% - 20px);
+.matching-scroll .matching-card-slide {
+    position: relative;
+    flex: 0 0 calc(100% - 28px);
+    max-width: calc(100% - 28px);
     scroll-snap-align: start;
     min-width: 0;
 }
 
 @media (min-width: 520px) {
-    .matching-scroll .matching-card {
-        /* Larger screens: a slightly smaller card, with the next listing showing beside it */
-        flex: 0 0 calc((100% - 12px) / 1.9);
-        max-width: calc((100% - 12px) / 1.9);
+    .matching-scroll .matching-card-slide {
+        flex: 0 0 min(340px, calc((100% - 12px) / 1.45));
+        max-width: min(340px, calc((100% - 12px) / 1.45));
     }
+}
+
+.matching-card-slide :deep(.property-listing-card),
+.matching-card-slide :deep(.property-card-link),
+.matching-card-slide :deep(.property-card) {
+    height: 100%;
+}
+
+.matching-card-slide :deep(.property-image img) {
+    height: 168px;
+}
+
+.matching-card-slide-chips {
+    position: absolute;
+    top: auto;
+    right: 10px;
+    bottom: 10px;
+    left: auto;
+    z-index: 4;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 4px;
+    max-width: calc(100% - 88px);
+    pointer-events: none;
+}
+
+.matching-slide-chip {
+    display: inline-flex;
+    align-items: center;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1.2;
+    padding: 3px 7px;
+    border-radius: 999px;
+    color: #fff;
+    white-space: nowrap;
+}
+
+.matching-slide-chip--new {
+    background: linear-gradient(135deg, var(--color-primary-bright, #8f5aa3) 0%, var(--color-primary, #733e87) 100%);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.matching-slide-chip--score {
+    background: rgba(33, 150, 83, 0.94);
+}
+
+.matching-card-slide--highlight :deep(.property-card) {
+    border-color: var(--color-primary-bright, #8f5aa3) !important;
+    box-shadow:
+        0 0 0 2px color-mix(in srgb, var(--color-primary-bright, #8f5aa3) 45%, transparent),
+        0 14px 28px -16px rgba(80, 30, 110, 0.4);
+}
+
+.matching-card-slide--new :deep(.property-image)::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--color-primary-bright, #8f5aa3) 55%, transparent);
+    border-radius: 18px 18px 0 0;
 }
 
 .matching-nav {
@@ -1056,184 +1181,6 @@ function onImgError(e) {
         width: 18px;
         height: 18px;
     }
-}
-
-.matching-card {
-    background: #fff;
-    border: 1px solid #e8ecf1;
-    border-radius: 12px;
-    overflow: hidden;
-    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-    text-decoration: none;
-    color: inherit;
-    cursor: pointer;
-    transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
-}
-
-.matching-card:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08);
-    border-color: rgba(245, 158, 11, 0.35);
-}
-
-.matching-card:focus-visible {
-    outline: none;
-    box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.55), 0 6px 18px rgba(15, 23, 42, 0.08);
-}
-
-.matching-card-media {
-    position: relative;
-    aspect-ratio: 16 / 10;
-    min-height: clamp(60px, 11vw, 78px);
-    background: #f1f5f9;
-}
-
-.matching-card-img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
-}
-
-.matching-card-img--placeholder {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: #94a3b8;
-}
-
-.matching-card-badges {
-    position: absolute;
-    top: 4px;
-    left: 4px;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 3px;
-    max-width: calc(100% - 10px);
-}
-
-.matching-badge {
-    font-size: 0.62rem;
-    font-weight: 700;
-    padding: 3px 7px;
-    border-radius: 5px;
-    background: #1e3a5f;
-    color: #fff;
-    line-height: 1;
-}
-
-.matching-badge--muted {
-    background: rgba(15, 23, 42, 0.55);
-}
-
-.matching-badge--new {
-    background: linear-gradient(135deg, var(--color-primary-bright, #8f5aa3) 0%, var(--color-primary, #733e87) 100%);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary-bright, #8f5aa3) 35%, transparent);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-}
-
-.matching-badge--score {
-    background: rgba(33, 150, 83, 0.92);
-}
-
-.matching-card--highlight {
-    border-color: var(--color-primary-bright, #8f5aa3) !important;
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary-bright, #8f5aa3) 45%, transparent), 0 10px 24px rgba(var(--color-primary-rgb, 115, 62, 135), 0.18);
-}
-
-.matching-card--new .matching-card-media::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--color-primary-bright, #8f5aa3) 55%, transparent);
-}
-
-.matching-card-body {
-    padding: 7px 8px 8px;
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    flex: 1;
-}
-
-.matching-price {
-    font-size: clamp(0.82rem, 1.6vw, 0.92rem);
-    font-weight: 700;
-    color: #0f172a;
-    line-height: 1.2;
-}
-
-.matching-currency {
-    font-size: clamp(0.58rem, 1.3vw, 0.65rem);
-    font-weight: 600;
-    color: #64748b;
-}
-
-.matching-project-title {
-    font-size: clamp(0.63rem, 1.5vw, 0.72rem);
-    font-weight: 600;
-    color: #64748b;
-    line-height: 1.2;
-    margin-top: 1px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.matching-title {
-    font-size: clamp(0.72rem, 1.7vw, 0.82rem);
-    font-weight: 600;
-    color: #0f172a;
-    line-height: 1.35;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-}
-
-.matching-loc {
-    display: flex;
-    align-items: flex-start;
-    gap: 4px;
-    font-size: clamp(0.64rem, 1.5vw, 0.72rem);
-    color: #64748b;
-    line-height: 1.3;
-}
-
-.matching-loc span {
-    display: -webkit-box;
-    -webkit-line-clamp: 1;
-    line-clamp: 1;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-}
-
-.matching-loc-icon {
-    flex-shrink: 0;
-    margin-top: 0;
-    width: 12px;
-    height: 12px;
-    opacity: 0.85;
-}
-
-.matching-meta {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 5px 9px;
-    font-size: clamp(0.6rem, 1.35vw, 0.66rem);
-    color: #64748b;
-}
-
-.matching-meta-item {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
 }
 
 .matching-more-wrap {

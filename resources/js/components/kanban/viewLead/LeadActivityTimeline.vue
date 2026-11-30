@@ -1,13 +1,13 @@
 <template v-if="entries.length > 0" >
     <div
         v-if="entries.length > 0"
-        class="lead-activity-timeline bg-white p-3 radius-12 shadow-sm mt-3"
+        class="lead-activity-timeline mt-3"
         :class="{ 'lead-activity-timeline--modern': modernMobile }"
     >
-        <div class="activity-timeline-header d-flex justify-content-between align-items-center pb-2 mb-3 border-bottom">
-            <span class="modal-title">
+        <div class="activity-timeline-header d-flex justify-content-between align-items-center pb-2 mb-2">
+            <span class="modal-title timeline-heading">
                 <span v-if="modernMobile" class="timeline-title-mark" aria-hidden="true"></span>
-                Lead Activity
+                Activity
             </span>
         </div>
 
@@ -375,13 +375,28 @@ onMounted(() => {
 
 <style scoped>
 .lead-activity-timeline {
-    border: 1px solid #F3F3F3;
+    border: none;
+    background: transparent;
+    padding: 0;
+    box-shadow: none;
+    border-radius: 0;
 }
 
-.modal-title {
-    font-size: 14px;
-    font-weight: 600;
-    color: #0B0736;
+.modal-title,
+.timeline-heading {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--color-text-primary);
+}
+
+@media (max-width: 768px) {
+    .lead-activity-timeline:not(.lead-activity-timeline--modern) {
+        border: 1px solid #F3F3F3;
+        background: #fff;
+        padding: 1rem;
+        border-radius: 12px;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
 }
 
 .loading-state .spinner-border {

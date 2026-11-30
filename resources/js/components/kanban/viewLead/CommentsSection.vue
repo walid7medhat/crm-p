@@ -1,6 +1,5 @@
 <template>
     <div class="comment-input-section" :class="{ 'comment-input-section--compact': compact }">
-        <label v-if="!compact" class="mb-2 d-block modal-title">Contact Customer</label>
         <div 
             ref="commentBoxRef"
             class="comment-box border radius-12 p-3 position-relative"
@@ -13,8 +12,8 @@
                 ref="textareaRef"
                 class="form-control border-0 p-0 text-sm shadow-none custom-textarea" 
                 :class="{ 'is-invalid': validationErrors.comment || validationErrors.lead_id }"
-                placeholder="Type @ to mention someone" 
-                :rows="compact ? 1 : 4"
+                placeholder="Type @ to mention someone..." 
+                :rows="compact ? 1 : 3"
                 :value="commentText"
                 @input="onCommentInput"
                 @keydown="onCommentKeydown"
@@ -68,17 +67,27 @@
             </div>
             <div
                 v-if="!compact"
-                class="d-flex justify-content-between align-items-center mt-3"
+                class="comment-box-footer d-flex justify-content-between align-items-center mt-3"
             >
                 <div class="d-flex align-items-center gap-3">
                     <button class="icon-btn d-flex align-items-center gap-2" @click="showFileModal = true">
                         <iconify-icon icon="lucide:paperclip" class="icon-btn-icon"></iconify-icon>
                         <span class="icon-btn-text">File</span>
                     </button>
-                    <!-- <button class="icon-btn d-flex align-items-center gap-2">
-                        <iconify-icon icon="lucide:file-text" class="icon-btn-icon"></iconify-icon>
-                        <span class="icon-btn-text">Create Document</span>
-                    </button> -->
+                </div>
+                <div class="comment-box-actions d-flex align-items-center gap-2">
+                    <button class="btn-cancel" type="button" @click="handleCancel">
+                        Cancel
+                    </button>
+                    <button
+                        class="btn-save"
+                        type="button"
+                        @click="handleSave"
+                        :disabled="isSubmitting"
+                    >
+                        <span v-if="isSubmitting">Saving...</span>
+                        <span v-else>Save</span>
+                    </button>
                 </div>
             </div>
             <div v-else class="comment-compact-actions">
@@ -188,20 +197,6 @@
             </div>
         </div>
 
-        <!-- Action Buttons (desktop / non-compact) -->
-        <div v-if="!compact" class="modal-footer-custom">
-            <button class="btn-cancel" @click="handleCancel">
-                Cancel
-            </button>
-            <button 
-                class="btn-save" 
-                @click="handleSave"
-                :disabled="isSubmitting"
-            >
-                <span v-if="isSubmitting">Saving...</span>
-                <span v-else>Save</span>
-            </button>
-        </div>
     </div>
 </template>
 
@@ -660,8 +655,9 @@ const handleCancelFileModal = () => {
 
 /* Activity/Comment Box Styles */
 .comment-box {
-    background: #fff;
-    border: 1px solid #E2E8F0 !important;
+    background: var(--color-surface);
+    border: 1px solid var(--color-border) !important;
+    border-radius: 16px !important;
 }
 
 .icon-btn {
@@ -674,62 +670,67 @@ const handleCancelFileModal = () => {
 }
 
 .icon-btn:hover {
-    background: #E9ECEF;
+    background: var(--color-surface-muted);
 }
 
 .icon-btn-icon {
     font-size: 16px;
-    color: #979797;
+    color: var(--color-text-secondary);
 }
 
 .icon-btn-text {
     font-size: 13px;
-    font-weight: 400;
-    color: #979797;
+    font-weight: 500;
+    color: var(--color-text-secondary);
     white-space: nowrap;
 }
 
-/* Button Styles */
-.modal-footer-custom {
-    padding-top: 15px;
-    margin-top: 15px;
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 16px;
-    border-top: 1px solid #F1F5F9;
+.comment-box-footer {
+    padding-top: 12px;
+    border-top: 1px solid var(--color-border);
+}
+
+.comment-box-actions .btn-cancel,
+.comment-box-actions .btn-save {
+    min-height: 34px;
 }
 
 .btn-cancel {
-    background: #F4F4F4;
+    background: var(--color-surface-muted);
     border: none;
-    padding: 5px 20px;
+    padding: 6px 16px;
     border-radius: 100px;
-    font-size: 14px;
-    color: #0B0736;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--color-text-primary);
     cursor: pointer;
 }
 
 .btn-cancel:hover {
-    background: #E2E8F0 !important;
+    background: var(--color-border) !important;
 }
 
 .btn-save {
     background: var(--gradient-primary) !important;
     border: none;
-    padding: 5px 20px;
+    padding: 6px 18px;
     border-radius: 100px;
-    font-size: 14px;
+    font-size: 13px;
     color: #ffffff !important;
-    font-weight: 400;
+    font-weight: 650;
     display: flex;
     align-items: center;
     cursor: pointer;
-    transition: background 0.2s;
+    transition: filter 0.2s;
 }
 
-.btn-save:hover {
-    background: #060a2b;
+.btn-save:hover:not(:disabled) {
+    filter: brightness(1.06);
+}
+
+.btn-save:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
 }
 
 /* Utility Classes */

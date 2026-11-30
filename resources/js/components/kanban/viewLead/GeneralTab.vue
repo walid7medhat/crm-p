@@ -19,9 +19,15 @@
                     @edit-request="toggleEditMode"
                     @lead-updated="handleLeadUpdated"
                 >
-                    <template v-if="isMobile" #lead-information-extra>
-                        <div class="lm-lead-info-top">
-                            <LeadMobileContactCard :lead="lead" />
+                    <template #lead-information-extra>
+                        <div
+                            class="lm-lead-info-top"
+                            :class="{ 'lm-lead-info-top--hero': !isMobile }"
+                        >
+                            <LeadMobileContactCard
+                                :lead="lead"
+                                :variant="isMobile ? 'compact' : 'hero'"
+                            />
                         </div>
                     </template>
                     <template v-if="isMobile" #after-client-requirement>
@@ -77,43 +83,25 @@
                 v-if="!isMobile && canViewLeadQualificationSection && (qualityStatusBadge || callResultBadge || leadTypeBadge)"
                 class="info-section compact-status-section mb-3"
               >
-                    <div class="d-flex align-items-center justify-content-between mb-3">
+                    <div class="compact-status-head">
                         <div class="info-section-title lead-section-title-match mb-0">Lead Qualification</div>
                     </div>
-                    <div class="compact-status-grid">
-                        <div class="compact-status-card" v-if="qualityStatusBadge">
-                            <div class="compact-status-label">Quality Status</div>
-                            <div class="compact-status-value">
-                                <span
-                                    class="status-badge"
-                                    :class="qualityStatusBadge ? `status-badge--${qualityStatusBadge.tone}` : 'status-badge--neutral'"
-                                >
-                                    {{ qualityStatusBadge?.label || 'Not Set' }}
-                                </span>
-                            </div>
-                        </div>
-                        <div class="compact-status-card" v-if="callResultBadge">
-                            <div class="compact-status-label">Call Result</div>
-                            <div class="compact-status-value">
-                                <span
-                                    class="status-badge"
-                                    :class="callResultBadge ? `status-badge--${callResultBadge.tone}` : 'status-badge--neutral'"
-                                >
-                                    {{ callResultBadge?.label || 'Not Set' }}
-                                </span>
-                            </div>
-                        </div>
-                        <div class="compact-status-card" v-if="leadTypeBadge">
-                            <div class="compact-status-label">Lead Type</div>
-                            <div class="compact-status-value">
-                                <span
-                                    class="status-badge"
-                                    :class="leadTypeBadge ? `status-badge--${leadTypeBadge.tone}` : 'status-badge--neutral'"
-                                >
-                                    {{ leadTypeBadge?.label || 'Not Set' }}
-                                </span>
-                            </div>
-                        </div>
+                    <div class="lq-badge-row">
+                        <span
+                            v-if="qualityStatusBadge"
+                            class="status-badge status-badge--lg"
+                            :class="`status-badge--${qualityStatusBadge.tone}`"
+                        >{{ qualityStatusBadge.label }}</span>
+                        <span
+                            v-if="callResultBadge"
+                            class="status-badge status-badge--lg"
+                            :class="`status-badge--${callResultBadge.tone}`"
+                        >{{ callResultBadge.label }}</span>
+                        <span
+                            v-if="leadTypeBadge"
+                            class="status-badge status-badge--lg"
+                            :class="`status-badge--${leadTypeBadge.tone}`"
+                        >{{ leadTypeBadge.label }}</span>
                     </div>
                 </div>
 
@@ -960,8 +948,8 @@ watch(
 /* GeneralTab Wrapper Styles */
 .lead-view-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.2fr) minmax(380px, 1fr);
-    gap: 6px;
+    grid-template-columns: minmax(0, 55fr) minmax(0, 45fr);
+    gap: 12px;
     align-items: stretch;
     height: 100%;
     min-height: 0;
@@ -1178,44 +1166,38 @@ watch(
 }
 
 .compact-status-section {
-    border: 1px solid #efe4f3;
-    border-radius: 10px;
-    background: #fff;
-    padding: 0 0 8px !important;
-    box-shadow: none !important;
+    border: 1px solid var(--color-border);
+    border-radius: 16px;
+    background: var(--color-surface);
+    padding: 0 0 12px !important;
+    box-shadow: 0 1px 0 rgba(var(--color-primary-rgb), 0.04);
     position: relative;
     top: 0;
-    margin-bottom: 8px !important;
+    margin-bottom: 10px !important;
     overflow: hidden;
 }
 
-.compact-status-section .d-flex {
+.compact-status-head {
     margin: 0 !important;
-    padding: 6px 10px;
-    background: linear-gradient(90deg, #f7eef9 0%, #fff 68%);
-    border-bottom: 1px solid #f3eaf6;
+    padding: 12px 14px 2px;
+    background: transparent;
+    border-bottom: none;
 }
 
-.compact-status-grid {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
-    padding: 8px 8px 0;
+.compact-status-head .info-section-title,
+.compact-status-head .lead-section-title-match {
+    margin: 0 !important;
+    padding: 0 !important;
+    border-bottom: none !important;
+    background: transparent !important;
 }
 
-.compact-status-card {
-    border: 1px solid #e2e8f0;
-    border-radius: 7px;
-    padding: 4px 6px;
-    background: #ffffff;
-    min-height: 46px;
-}
-
-.compact-status-label {
-    font-size: 9px;
-    color: #64748b;
-    margin-bottom: 3px;
-    line-height: 1.1;
+.lq-badge-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 14px 0;
 }
 
 .status-badge {
@@ -1230,11 +1212,18 @@ watch(
     line-height: 1.15;
 }
 
+.status-badge--lg {
+    font-size: 12px;
+    font-weight: 700;
+    padding: 6px 12px;
+    min-height: 28px;
+}
+
 .status-badge--hot { color: #b91c1c; background: #fef2f2; border-color: #fecaca; }
 .status-badge--warm { color: #b45309; background: #fffbeb; border-color: #fde68a; }
 .status-badge--cold { color: #0369a1; background: #f0f9ff; border-color: #bae6fd; }
 .status-badge--ok { color: #166534; background: #f0fdf4; border-color: #bbf7d0; }
-.status-badge--sale { color: #7c3aed; background: #f5f3ff; border-color: #ddd6fe; }
+.status-badge--sale { color: var(--color-primary); background: var(--color-primary-soft); border-color: var(--color-primary-border); }
 .status-badge--rent { color: #0f766e; background: #f0fdfa; border-color: #99f6e4; }
 .status-badge--muted { color: #475569; background: #f1f5f9; border-color: #cbd5e1; }
 .status-badge--neutral { color: #334155; background: #f8fafc; border-color: #e2e8f0; }
@@ -1245,20 +1234,29 @@ watch(
 }
 /* Match LeadInfoView section-title typography exactly */
 .lead-section-title-match {
-    font-size: 12px !important;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11px !important;
     font-weight: 700 !important;
-    color: #0f172a !important;
-    margin-bottom: 0 !important;
-    padding-bottom: 0 !important;
-    border-bottom: none !important;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
     line-height: 1.2;
+    color: var(--color-text-secondary) !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border-bottom: none !important;
+}
+
+.lead-section-title-match::before {
+    display: none;
 }
 
 .btn-toggle.active {
-    background: var(--gradient-primary) !important;
-    color: #ffffff !important;
-    font-weight: 400;
-    box-shadow: 0px 4px 8px rgba(1, 6, 44, 0.2);
+    background: var(--color-primary-soft) !important;
+    color: var(--color-primary) !important;
+    font-weight: 700;
+    box-shadow: none;
 }
 
 /* Spacer so content can scroll above the fixed bar */
@@ -1333,51 +1331,70 @@ watch(
     cursor: not-allowed;
 }
 
-.activity-card,
+.activity-card {
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    padding: 0;
+    box-shadow: none;
+}
+
 .lead-created-section {
-    border: 1px solid #efe4f3;
-    border-radius: 10px;
-    background: #fff;
-    padding: 8px 10px;
+    border: 1px solid var(--color-border);
+    border-radius: 16px;
+    background: var(--color-surface);
+    padding: 12px 14px;
     box-shadow: 0 1px 0 rgba(var(--color-primary-rgb), 0.04);
+}
+
+.lm-lead-info-top--hero {
+    margin-bottom: 4px;
 }
 
 .lead-created-section {
     margin-top: 8px;
 }
 
-.lead-section-title-match {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    font-size: 11px !important;
-    font-weight: 700 !important;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--color-primary) !important;
-}
-
-.lead-section-title-match::before {
-    content: '';
-    width: 6px;
-    height: 6px;
-    border-radius: 1px;
-    background: var(--gradient-primary) !important;
-    transform: rotate(45deg);
-    flex-shrink: 0;
-}
-
 .toggle-buttons-container {
-    border: 1px solid #eadff0 !important;
-    background: #fff;
+    border: 1px solid var(--color-border) !important;
+    background: var(--color-surface-muted);
     box-shadow: none !important;
+    border-radius: 999px !important;
+    padding: 3px !important;
 }
 
 .btn-toggle {
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
-    color: #5c5366;
-    min-height: 26px;
+    color: var(--color-text-secondary);
+    min-height: 30px;
+}
+
+@media (max-width: 768px) {
+    .toggle-buttons-container {
+        border: 1px solid #eadff0 !important;
+        background: #fff;
+        padding: 4px !important;
+    }
+
+    .btn-toggle {
+        font-size: 11px;
+        min-height: 26px;
+    }
+
+    .btn-toggle.active {
+        background: var(--gradient-primary) !important;
+        color: #ffffff !important;
+        font-weight: 600;
+        box-shadow: 0px 4px 8px rgba(1, 6, 44, 0.2);
+    }
+
+    .activity-card,
+    .lead-created-section {
+        border: 1px solid #efe4f3;
+        border-radius: 10px;
+        padding: 8px 10px;
+    }
 }
 
 /* Utility Classes */

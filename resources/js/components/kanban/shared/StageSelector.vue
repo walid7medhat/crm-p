@@ -980,12 +980,25 @@ onUnmounted(() => {
 }
 
 .stage-selector--panel .stage-container {
-    gap: 6px;
-    padding: 6px;
-    border: 1px solid #efe4f3;
-    border-radius: 14px;
-    background: #faf6fb;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+    gap: 8px;
+    padding: 10px 12px;
+    border: none;
+    border-radius: 0;
+    background: var(--color-surface);
+    box-shadow: none;
+    border-bottom: 1px solid var(--color-border);
+}
+
+@media (max-width: 768px) {
+    .stage-selector--panel .stage-container {
+        gap: 6px;
+        padding: 6px;
+        border: 1px solid #efe4f3;
+        border-radius: 14px;
+        background: #faf6fb;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+        border-bottom: 1px solid #efe4f3;
+    }
 }
 
 .stage-selector--panel .stage-pill {

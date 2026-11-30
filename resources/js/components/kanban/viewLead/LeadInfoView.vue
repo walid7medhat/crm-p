@@ -12,6 +12,7 @@
         <div
             v-if="!hideContactSection && !hideClientSection"
             class="info-section info-section--client lead-information-wrap"
+            :class="{ 'lead-information-wrap--with-hero': !!$slots['lead-information-extra'] }"
         >
             <div class="lead-information-header-row">
                 <div class="info-section-title mb-0">
@@ -30,12 +31,14 @@
                     </button>
                 </div>
             </div>
-            <div class="lead-information-panel">
-            <div v-if="$slots['lead-information-extra']" class="lead-information-extra">
+
+            <div v-if="$slots['lead-information-extra']" class="lead-information-extra lead-information-extra--top">
                 <slot name="lead-information-extra" />
             </div>
+
+            <!-- Fallback field grid only when contact hero is not mounted -->
+            <div v-if="!$slots['lead-information-extra']" class="lead-information-panel">
             <div class="lead-info-grid">
-            <!-- Lead Name / Source live in the top contact card (and modal title) — not repeated here -->
             <div class="info-group info-group--client-field" v-if="lead?.salutation">
                 <label class="form-label-custom">Salutation</label>
                 <div class="info-value">{{ lead?.salutation || '—' }}</div>
@@ -81,16 +84,6 @@
                     </template>
                 </div>
             </div>
-            <div class="info-group info-group--client-field" v-if="lead?.email">
-                <label class="form-label-custom">Primary Email</label>
-                <div class="info-value">
-                    <span v-if="canView">{{ lead?.email || '—' }}</span>
-                    <span v-else>
-                        {{ lead?.email?.slice(0,3) || '' }}
-                        <span class="blurred-stars">{{ maskValue(lead?.email?.slice(3))}}</span>
-                    </span>
-                </div>
-            </div>
             <div class="info-group info-group--client-field" v-if="lead?.work_phone_2">
                 <label class="form-label-custom">Secondary Phone</label>
                 <div class="phone-field-row">
@@ -124,10 +117,20 @@
                     </template>
                 </div>
             </div>
+            <div class="info-group info-group--client-field" v-if="lead?.email">
+                <label class="form-label-custom">Primary Email</label>
+                <div class="info-value">
+                    <a v-if="canView" :href="'mailto:' + lead.email">{{ lead?.email || '—' }}</a>
+                    <span v-else>
+                        {{ lead?.email?.slice(0,3) || '' }}
+                        <span class="blurred-stars">{{ maskValue(lead?.email?.slice(3))}}</span>
+                    </span>
+                </div>
+            </div>
             <div class="info-group info-group--client-field" v-if="lead?.secondary_email">
                 <label class="form-label-custom">Secondary Email</label>
                 <div class="info-value">
-                    <span v-if="canView">{{ lead?.secondary_email || '—' }}</span>
+                    <a v-if="canView" :href="'mailto:' + lead.secondary_email">{{ lead?.secondary_email || '—' }}</a>
                     <span v-else>
                         {{ lead?.secondary_email?.slice(0,3) || '' }}
                         <span class="blurred-stars">{{ maskValue(lead?.secondary_email?.slice(3))}}</span>
@@ -322,13 +325,22 @@
                                 <label class="form-label-custom">Property Type</label>
                                 <div class="info-value">{{ lead?.property_type || '—' }}</div>
                             </div>
-                            <div class="info-group client-req-lead-type" v-if="lead?.lead_type">
-                                <label class="form-label-custom">Lead Type</label>
-                                <div class="info-value">{{ displayLeadType(lead?.lead_type) }}</div>
-                            </div>
-                            <div class="info-group client-req-property-status" v-if="lead?.property_status && !isRentOnly">
-                                <label class="form-label-custom">Property Status</label>
-                                <div class="info-value">{{ displayPropertyStatus(lead?.property_status) }}</div>
+                            <div
+                                class="info-group client-req-lead-type"
+                                v-if="lead?.lead_type || (lead?.property_status && !isRentOnly)"
+                            >
+                                <label class="form-label-custom">Lead Type / Status</label>
+                                <div class="info-value">
+                                    <template v-if="lead?.lead_type && lead?.property_status && !isRentOnly">
+                                        {{ displayLeadType(lead?.lead_type) }} · {{ displayPropertyStatus(lead?.property_status) }}
+                                    </template>
+                                    <template v-else-if="lead?.lead_type">
+                                        {{ displayLeadType(lead?.lead_type) }}
+                                    </template>
+                                    <template v-else>
+                                        {{ displayPropertyStatus(lead?.property_status) }}
+                                    </template>
+                                </div>
                             </div>
                             <div class="info-group client-req-bedrooms" v-if="lead?.bedrooms !== null && lead?.bedrooms !== undefined && lead?.bedrooms !== '' && !isPlotsOrLand">
                                 <label class="form-label-custom">Bedrooms</label>
@@ -338,11 +350,11 @@
                                 class="info-group client-req-budget"
                                 v-if="formatLeadBudgetRange(lead)"
                             >
-                                <label class="form-label-custom">Budget (AED)</label>
+                                <label class="form-label-custom">Budget</label>
                                 <div class="info-value">{{ formatLeadBudgetRange(lead) }}</div>
                             </div>
                             <div class="info-group client-req-purpose" v-if="lead?.purpose_buying && !isRentOnly">
-                                <label class="form-label-custom">Purpose Of Purchase</label>
+                                <label class="form-label-custom">Purpose</label>
                                 <div class="info-value">{{ lead?.purpose_buying || '—' }}</div>
                             </div>
                         </div>
@@ -547,24 +559,30 @@
                                 <label class="form-label-custom">Property Type</label>
                                 <div class="info-value">{{ req.property_type_label }}</div>
                             </div>
-                            <div class="info-group" v-if="req.lead_type">
-                                <label class="form-label-custom">Lead Type</label>
-                                <div class="info-value">{{ displayLeadType(req.lead_type) }}</div>
-                            </div>
-                            <div class="info-group" v-if="req.property_status && !isReqRentOnly(req)">
-                                <label class="form-label-custom">Property Status</label>
-                                <div class="info-value">{{ displayPropertyStatus(req.property_status) }}</div>
+                            <div class="info-group" v-if="req.lead_type || (req.property_status && !isReqRentOnly(req))">
+                                <label class="form-label-custom">Lead Type / Status</label>
+                                <div class="info-value">
+                                    <template v-if="req.lead_type && req.property_status && !isReqRentOnly(req)">
+                                        {{ displayLeadType(req.lead_type) }} · {{ displayPropertyStatus(req.property_status) }}
+                                    </template>
+                                    <template v-else-if="req.lead_type">
+                                        {{ displayLeadType(req.lead_type) }}
+                                    </template>
+                                    <template v-else>
+                                        {{ displayPropertyStatus(req.property_status) }}
+                                    </template>
+                                </div>
                             </div>
                             <div class="info-group" v-if="req.bedrooms !== null && req.bedrooms !== undefined && req.bedrooms !== '' && !isReqPlotsOrLand(req)">
                                 <label class="form-label-custom">Bedrooms</label>
                                 <div class="info-value">{{ formatBedroomsDisplay(req.bedrooms) }}</div>
                             </div>
                             <div class="info-group" v-if="formatLeadBudgetRange(req)">
-                                <label class="form-label-custom">Budget (AED)</label>
+                                <label class="form-label-custom">Budget</label>
                                 <div class="info-value">{{ formatLeadBudgetRange(req) }}</div>
                             </div>
                             <div class="info-group" v-if="req.purpose_buying && !isReqRentOnly(req)">
-                                <label class="form-label-custom">Purpose Of Purchase</label>
+                                <label class="form-label-custom">Purpose</label>
                                 <div class="info-value">{{ req.purpose_buying }}</div>
                             </div>
                         </div>
@@ -2260,11 +2278,11 @@ const saveClientRequirement = async () => {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 10px;
     margin-bottom: 0;
-    padding: 0 6px 0 0;
-    background: linear-gradient(90deg, #f7eef9 0%, #fff 68%);
-    border-bottom: 1px solid #f3eaf6;
+    padding: 12px 14px 2px;
+    background: transparent;
+    border-bottom: none;
 }
 
 .lead-information-header-actions {
@@ -2275,16 +2293,23 @@ const saveClientRequirement = async () => {
 }
 
 .lead-information-panel {
-    padding: 8px 10px 10px;
+    padding: 0;
 }
 
 .lead-information-header-row .info-section-title {
     background: transparent;
-    border-bottom: none;
+    border-bottom: none !important;
     margin: 0;
+    padding: 0;
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    line-height: 1.2;
+    color: var(--color-text-secondary);
 }
 
 .lead-info-title-icon {
@@ -2294,12 +2319,12 @@ const saveClientRequirement = async () => {
 }
 
 .client-requirement-wrap {
-    margin-bottom: 8px;
-    border: 1px solid #efe4f3;
-    border-radius: 10px;
-    background: #fff;
-    overflow: hidden;
-    box-shadow: 0 1px 0 rgba(var(--color-primary-rgb), 0.04);
+    margin-bottom: 12px;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    overflow: visible;
+    box-shadow: none;
 }
 
 .client-requirement-header-row {
@@ -2307,9 +2332,9 @@ const saveClientRequirement = async () => {
     align-items: center;
     justify-content: space-between;
     margin-bottom: 0;
-    padding: 0 6px 0 0;
-    background: linear-gradient(90deg, #f7eef9 0%, #fff 68%);
-    border-bottom: 1px solid #f3eaf6;
+    padding: 12px 14px 2px;
+    background: transparent;
+    border-bottom: none;
 }
 
 .client-requirement-header-actions {
@@ -2320,8 +2345,8 @@ const saveClientRequirement = async () => {
 
 .client-requirement-panel {
     display: grid;
-    gap: 8px;
-    padding: 8px 10px 10px;
+    gap: 14px;
+    padding: 4px 14px 0;
     overflow: visible;
 }
 
@@ -2329,9 +2354,16 @@ const saveClientRequirement = async () => {
     background: transparent;
     border-bottom: none;
     margin: 0;
+    padding: 0;
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    line-height: 1.2;
+    color: var(--color-text-secondary);
 }
 
 .client-req-title-icon {
@@ -2340,12 +2372,20 @@ const saveClientRequirement = async () => {
     flex-shrink: 0;
 }
 
+/* Desktop: hide decorative title icons so all section titles share one left edge */
+@media (min-width: 769px) {
+    .lead-info-title-icon,
+    .client-req-title-icon {
+        display: none;
+    }
+}
+
 .client-req-block {
     position: relative;
-    padding: 8px 10px 10px;
+    padding: 0;
     border: none;
     border-radius: 0;
-    background: #ffffff;
+    background: transparent;
 }
 
 .client-req-block + .client-req-block {
@@ -2561,8 +2601,14 @@ const saveClientRequirement = async () => {
 
 .client-requirement-list {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 6px 14px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+}
+
+@media (max-width: 1100px) and (min-width: 769px) {
+    .client-requirement-list {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 }
 
 .client-req-location {
@@ -2571,7 +2617,39 @@ const saveClientRequirement = async () => {
 
 .client-requirement-list .info-group {
     margin-bottom: 0 !important;
+    border: 1px solid var(--color-border);
+    border-radius: 14px;
+    background: var(--color-surface);
+    padding: 12px 14px;
+    min-height: 72px;
+    box-shadow: 0 1px 0 rgba(var(--color-primary-rgb), 0.03);
 }
+
+.client-requirement-list .form-label-custom {
+    display: block !important;
+    font-size: 10px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-text-secondary) !important;
+    margin: 0 0 6px !important;
+    line-height: 1.2 !important;
+}
+
+.client-requirement-list .info-value {
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    color: var(--color-text-primary) !important;
+    line-height: 1.35;
+    /* Single card border only — no nested value box */
+    border: none !important;
+    background: transparent !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+}
+
 .lead-info-view .info-group {
     margin-bottom: 0;
 }
@@ -2579,13 +2657,162 @@ const saveClientRequirement = async () => {
 .lead-info-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px 10px;
-    padding: 8px 10px 4px;
+    gap: 10px;
+    padding: 0 12px 12px;
 }
 
 .lead-info-grid .info-group,
 .client-requirement-list .info-group {
     min-width: 0;
+}
+
+.lead-info-grid .info-group--client-field {
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
+    padding: 10px 12px;
+    background: var(--color-surface);
+    min-height: 64px;
+}
+
+.lead-info-grid .form-label-custom {
+    display: block !important;
+    font-size: 10px !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--color-text-secondary) !important;
+    margin: 0 0 6px !important;
+    line-height: 1.2 !important;
+}
+
+.lead-info-grid .info-value {
+    font-size: 13px !important;
+    font-weight: 650 !important;
+    color: var(--color-text-primary) !important;
+    line-height: 1.35;
+    word-break: break-word;
+    border: none !important;
+    background: transparent !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+    border-radius: 0 !important;
+}
+
+.lead-info-grid .info-value a {
+    color: inherit;
+    text-decoration: none;
+}
+
+.lead-info-grid .info-value a:hover {
+    color: var(--color-primary);
+}
+
+.lead-information-extra--top {
+    margin: 4px 12px 0;
+}
+
+.lead-edit-section-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 30px;
+    padding: 0 12px;
+    border: 1px solid var(--color-primary-border);
+    border-radius: 999px;
+    background: var(--color-primary-soft);
+    color: var(--color-primary);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: filter 0.15s ease, transform 0.15s ease;
+}
+
+.lead-edit-section-btn:hover {
+    filter: brightness(0.98);
+    transform: translateY(-1px);
+}
+
+.lead-edit-section-icon {
+    font-size: 14px;
+}
+
+.lead-edit-section-btn--mobile {
+    display: none;
+}
+
+@media (max-width: 768px) {
+    .lead-edit-section-btn--desktop {
+        display: none !important;
+    }
+
+    .lead-edit-section-btn--mobile {
+        display: inline-flex !important;
+    }
+
+    .lead-information-extra--top {
+        margin: 0;
+        padding: 0 12px;
+    }
+
+    .lead-info-grid {
+        padding: 0;
+        gap: 8px;
+    }
+
+    .lead-info-grid .info-group--client-field {
+        border: 0;
+        border-radius: 0;
+        padding: 0;
+        background: transparent;
+        min-height: 0;
+    }
+
+    .client-requirement-list {
+        grid-template-columns: 1fr;
+        gap: 6px 14px;
+    }
+
+    .client-requirement-list .info-group {
+        border: 0;
+        border-radius: 0;
+        padding: 0;
+        background: transparent;
+        min-height: 0;
+        box-shadow: none;
+    }
+
+    .client-requirement-list .form-label-custom,
+    .client-requirement-list .info-value {
+        font-size: inherit !important;
+        font-weight: inherit !important;
+        letter-spacing: normal;
+        text-transform: none;
+    }
+}
+
+@media (min-width: 769px) {
+    .lead-information-wrap--with-hero {
+        border: 1px solid var(--color-border);
+        border-radius: 16px;
+        background: var(--color-surface);
+        box-shadow: 0 1px 0 rgba(var(--color-primary-rgb), 0.04);
+        overflow: hidden;
+        padding: 0 0 4px;
+    }
+
+    .lead-information-wrap--with-hero .lead-information-panel {
+        padding: 0;
+    }
+
+    .lead-info-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (min-width: 1100px) {
+    .lead-info-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
 }
 
 .client-req-modal-body .info-group--full,
@@ -2598,11 +2825,11 @@ const saveClientRequirement = async () => {
 }
 
 .info-section {
-    border: 1px solid #efe4f3;
-    border-radius: 10px;
-    padding: 0 0 8px;
-    margin-bottom: 8px;
-    background: #ffffff;
+    border: 1px solid var(--color-border);
+    border-radius: 16px;
+    padding: 0 0 12px;
+    margin-bottom: 12px;
+    background: var(--color-surface);
     overflow: hidden;
     box-shadow: 0 1px 0 rgba(var(--color-primary-rgb), 0.04);
 }
@@ -2611,15 +2838,17 @@ const saveClientRequirement = async () => {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    background: linear-gradient(90deg, #f7eef9 0%, #fff 68%);
-    border-bottom: 1px solid #f3eaf6;
-    padding-right: 4px;
+    gap: 10px;
+    background: transparent;
+    border-bottom: none;
+    padding: 12px 14px 2px;
 }
 
 .info-section-head .info-section-title {
     background: transparent;
     border-bottom: none;
     margin: 0;
+    padding: 0;
     flex: 1;
 }
 
@@ -2627,25 +2856,20 @@ const saveClientRequirement = async () => {
     display: flex;
     align-items: center;
     gap: 7px;
-    margin: 0 0 8px;
-    padding: 6px 10px;
-    background: linear-gradient(90deg, #f7eef9 0%, #fff 68%);
-    border-bottom: 1px solid #f3eaf6;
+    margin: 0;
+    padding: 12px 14px 2px;
+    background: transparent;
+    border-bottom: none;
     font-size: 11px;
     font-weight: 700;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: var(--color-primary);
+    line-height: 1.2;
+    color: var(--color-text-secondary);
 }
 
 .info-section-title::before {
-    content: '';
-    width: 6px;
-    height: 6px;
-    border-radius: 1px;
-    background: var(--gradient-primary) !important;
-    transform: rotate(45deg);
-    flex-shrink: 0;
+    display: none;
 }
 
 .info-section > .info-group,
@@ -2743,7 +2967,7 @@ const saveClientRequirement = async () => {
     .lead-information-header-row {
         padding: 10px 12px;
         background: transparent;
-        border-bottom: 1px solid rgba(var(--color-primary-rgb), 0.08);
+        border-bottom: none;
     }
 
     .lead-information-header-row .info-section-title {
@@ -2803,7 +3027,8 @@ const saveClientRequirement = async () => {
     .client-requirement-header-row {
         padding: 10px 12px;
         background: transparent;
-        border-bottom: 1px solid rgba(var(--color-primary-rgb), 0.08);
+        border-bottom: none;
+        margin-bottom: 0;
     }
 
     .client-requirement-header-row .info-section-title {
@@ -2812,6 +3037,7 @@ const saveClientRequirement = async () => {
         letter-spacing: 0.06em;
         text-transform: uppercase;
         color: var(--color-primary) !important;
+        padding: 0;
     }
 
     .client-requirement-panel {
@@ -2983,7 +3209,7 @@ const saveClientRequirement = async () => {
     .info-section--more > .info-section-head {
         margin: 0 !important;
         padding: 14px 14px 10px !important;
-        border-bottom: 1px solid rgba(var(--color-primary-rgb), 0.08);
+        border-bottom: none !important;
         background: transparent !important;
     }
 
