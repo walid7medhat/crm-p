@@ -77,17 +77,9 @@
                         class="matching-card-slide"
                         :class="{
                             'matching-card-slide--highlight': isHighlighted(item),
-                            'matching-card-slide--new': item.showNew,
                         }"
                         :data-listing-id="item.id"
                     >
-                        <span
-                            v-if="item.match_score != null || item.showNew"
-                            class="matching-card-slide-chips"
-                        >
-                            <span v-if="item.showNew" class="matching-slide-chip matching-slide-chip--new">New</span>
-                            <span v-if="item.match_score != null" class="matching-slide-chip matching-slide-chip--score">{{ item.match_score }}% match</span>
-                        </span>
                         <PropertyListingCard
                             :property="normalizeForCard(item)"
                             @open="onMatchingCardOpen"
@@ -956,57 +948,11 @@ function onImgError(e) {
     height: 168px;
 }
 
-.matching-card-slide-chips {
-    position: absolute;
-    top: auto;
-    right: 10px;
-    bottom: 10px;
-    left: auto;
-    z-index: 4;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 4px;
-    max-width: calc(100% - 88px);
-    pointer-events: none;
-}
-
-.matching-slide-chip {
-    display: inline-flex;
-    align-items: center;
-    font-size: 10px;
-    font-weight: 700;
-    line-height: 1.2;
-    padding: 3px 7px;
-    border-radius: 999px;
-    color: #fff;
-    white-space: nowrap;
-}
-
-.matching-slide-chip--new {
-    background: linear-gradient(135deg, var(--color-primary-bright, #8f5aa3) 0%, var(--color-primary, #733e87) 100%);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-}
-
-.matching-slide-chip--score {
-    background: rgba(33, 150, 83, 0.94);
-}
-
 .matching-card-slide--highlight :deep(.property-card) {
     border-color: var(--color-primary-bright, #8f5aa3) !important;
     box-shadow:
         0 0 0 2px color-mix(in srgb, var(--color-primary-bright, #8f5aa3) 45%, transparent),
         0 14px 28px -16px rgba(80, 30, 110, 0.4);
-}
-
-.matching-card-slide--new :deep(.property-image)::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--color-primary-bright, #8f5aa3) 55%, transparent);
-    border-radius: 18px 18px 0 0;
 }
 
 .matching-nav {
