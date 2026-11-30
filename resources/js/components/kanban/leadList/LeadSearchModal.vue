@@ -4480,13 +4480,11 @@ const isAdminOrSuperAdmin = computed(() => {
 
     
 
-    const isAdminUser = user.value.roles?.includes('super_admin') || 
+    // Roles that get the "Team" search field. branch_admin searches teams across their
+    // whole branch (the API scopes /teams-with-leads and the leads to that branch).
+    const roles = user.value.roles || []
 
-                       user.value.roles?.includes('admin') || user.value.roles?.includes('manager')
-
-    
-
-    return isAdminUser
+    return ['super_admin', 'admin', 'manager', 'branch_admin'].some((role) => roles.includes(role))
 
 })
 

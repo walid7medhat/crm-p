@@ -171,7 +171,7 @@
 
         <div
             class="info-section info-section--more"
-            v-if="portalLinks.length || hasAdditionalQuestions || lead?.more_information"
+            v-if="portalLinks.length || hasAdditionalQuestions || lead?.more_information || formattedSourceInformation"
         >
             <div class="info-section-head">
                 <div class="info-section-title mb-0">More Information</div>
@@ -231,6 +231,23 @@
                 </div>
             </div>
 
+            <!-- "More Information" typed in the create / edit lead form (source_information). -->
+            <div
+                class="info-group more-info-block more-info-block--note"
+                v-if="formattedSourceInformation"
+            >
+                <label class="form-label-custom more-info-label">
+                    <iconify-icon icon="lucide:notebook-pen" class="more-info-label-icon" aria-hidden="true"></iconify-icon>
+                    Details
+                </label>
+                <div class="info-value info-value-block more-info-note">
+                    <span
+                        class="bitrix-rich-text"
+                        v-html="formattedSourceInformation"
+                    ></span>
+                </div>
+            </div>
+
             <div v-if="questionRows.length" class="more-info-qa-grid">
                 <div
                     class="info-group more-info-qa-card"
@@ -243,7 +260,7 @@
                     </div>
                 </div>
             </div>
-            <div v-else-if="!formattedMoreInformation && !portalLinks.length" class="info-empty">
+            <div v-else-if="!formattedMoreInformation && !formattedSourceInformation && !portalLinks.length" class="info-empty">
                 No additional information
             </div>
         </div>
@@ -1090,6 +1107,17 @@ const formattedMoreInformation = computed(() =>
     { omitUrls: portalLinkKeys.value }
   )
 )
+
+// "More Information" from the create / edit form is saved as source_information.
+// Same phone masking and link handling as more_information.
+const formattedSourceInformation = computed(() => {
+  const text = props.lead?.source_information
+  if (text == null || String(text).trim() === '') return ''
+  return formatBitrixRichText(
+    canView.value ? text : maskPhonesInText(text),
+    { omitUrls: portalLinkKeys.value }
+  )
+})
 
 // Any question answer that contains a URL (not just the known link/Page_URL/
 // inbox_url keys) renders as a clickable link — same rich-text handling as Comments.

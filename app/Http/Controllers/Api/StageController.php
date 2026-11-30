@@ -1433,7 +1433,10 @@ public function getTeamsWithLeads(Request $request): JsonResponse
         ->when(! $this->seesAllBranches(), function ($q) use ($hasBranchLeads, $user) {
             $q->whereIn('id', $hasBranchLeads ? $user->getBranchUserIds() : $user->getAllSubordinatesIds());
         })
-        ->where('id', '!=', auth()->user()->id)->whereHas('roles');
+        // A team leader (e.g. an office admin) must be able to pick their OWN team too.
+        // Only super_admin is left out: "their team" would be the whole company.
+        ->when($user->hasRole('super_admin'), fn ($q) => $q->where('id', '!=', $user->id))
+        ->whereHas('roles');
         
         // Filter by offices if provided (now supports multiple)
         if (!empty($officeAndDescendants)) {
