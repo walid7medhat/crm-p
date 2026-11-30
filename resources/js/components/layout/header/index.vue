@@ -581,79 +581,60 @@
       @click.self="closeMoreSheet"
     >
       <div class="mobile-more-sheet__panel" role="dialog" aria-modal="true" aria-label="More" @click.stop>
+        <header class="mobile-more-sheet__top">
+          <p class="mobile-more-sheet__title">More</p>
+          <button type="button" class="mobile-more-sheet__x" aria-label="Close" @click.stop="closeMoreSheet">
+            <iconify-icon icon="lucide:x" />
+          </button>
+        </header>
+
         <div ref="moreSheetScrollRef" class="mobile-more-sheet__scroll">
-          <div class="mobile-more-card">
-            <div class="mobile-more-grid">
-              <button type="button" class="mobile-more-tile" :class="{ 'is-active': isHomeTabActive }" @click.stop="onMoreHome">
-                <span class="mobile-more-tile__icon"><img :src="dashboardIcon" alt="" /></span>
-                <span class="mobile-more-tile__label">Dashboard</span>
-              </button>
-            </div>
-          </div>
+          <div class="mobile-more-grid">
+            <button type="button" class="mobile-more-tile" :class="{ 'is-active': isHomeTabActive }" @click.stop="onMoreHome">
+              <span class="mobile-more-tile__icon"><img :src="dashboardIcon" alt="" /></span>
+              <span class="mobile-more-tile__label">Dashboard</span>
+              <span class="mobile-more-tile__hint">Home overview</span>
+            </button>
 
-          <div v-if="showCrmDropdown || (!isHr && canSeeCalculators)" class="mobile-more-card">
-            <p class="mobile-more-sheet__section">CRM</p>
-            <div class="mobile-more-grid">
-              <button
-                v-if="canShowLeadsTab"
-                type="button"
-                class="mobile-more-tile"
-                :class="{ 'is-active': isSidebarCrmSectionActive(CRM_SECTIONS.LEAD) }"
-                @click.stop="onMoreLead"
-              >
-                <span class="mobile-more-tile__icon"><img :src="leadsIcon" alt="" /></span>
-                <span class="mobile-more-tile__label">Leads</span>
-              </button>
-              <button
-                v-if="canShowLeadsTab"
-                type="button"
-                class="mobile-more-tile"
-                :class="{ 'is-active': isSidebarCrmSectionActive(CRM_SECTIONS.DEAL) }"
-                @click.stop="onMoreDeal"
-              >
-                <span class="mobile-more-tile__icon"><img :src="dealsIcon" alt="" /></span>
-                <span class="mobile-more-tile__label">Deals</span>
-              </button>
-              <button
-                v-if="showCrmListingsDropdown"
-                type="button"
-                class="mobile-more-tile mobile-more-tile--branch"
-                :class="{ 'is-active': moreOpenGroup === 'listings' || isSidebarCrmSectionActive(CRM_SECTIONS.LISTINGS) }"
-                :aria-expanded="moreOpenGroup === 'listings' ? 'true' : 'false'"
-                @click.stop="toggleMoreGroup('listings')"
-              >
-                <span class="mobile-more-tile__icon"><img :src="listingsIcon" alt="" /></span>
-                <span class="mobile-more-tile__label">Listings</span>
-                <span class="mobile-more-tile__badge" aria-hidden="true">
-                  <iconify-icon :icon="moreOpenGroup === 'listings' ? 'lucide:chevron-down' : 'lucide:chevron-right'" />
-                </span>
-              </button>
-              <button
-                v-else-if="showCrmListingsFlat"
-                type="button"
-                class="mobile-more-tile"
-                :class="{ 'is-active': isSidebarCrmSectionActive(CRM_SECTIONS.LISTINGS) }"
-                @click.stop="onMoreListingsFlat"
-              >
-                <span class="mobile-more-tile__icon"><img :src="listingsIcon" alt="" /></span>
-                <span class="mobile-more-tile__label">Listings</span>
-              </button>
-              <button
-                v-if="canSeeCalculators"
-                type="button"
-                class="mobile-more-tile mobile-more-tile--branch"
-                :class="{ 'is-active': moreOpenGroup === 'calculators' || isSidebarModuleActive('calculator') }"
-                :aria-expanded="moreOpenGroup === 'calculators' ? 'true' : 'false'"
-                @click.stop="toggleMoreGroup('calculators')"
-              >
-                <span class="mobile-more-tile__icon"><img :src="calculatorIcon" alt="" /></span>
-                <span class="mobile-more-tile__label">Calculators</span>
-                <span class="mobile-more-tile__badge" aria-hidden="true">
-                  <iconify-icon :icon="moreOpenGroup === 'calculators' ? 'lucide:chevron-down' : 'lucide:chevron-right'" />
-                </span>
-              </button>
-            </div>
+            <button
+              v-if="canShowLeadsTab"
+              type="button"
+              class="mobile-more-tile"
+              :class="{ 'is-active': isSidebarCrmSectionActive(CRM_SECTIONS.LEAD) }"
+              @click.stop="onMoreLead"
+            >
+              <span class="mobile-more-tile__icon"><img :src="leadsIcon" alt="" /></span>
+              <span class="mobile-more-tile__label">Leads</span>
+              <span class="mobile-more-tile__hint">Pipeline & board</span>
+            </button>
 
+            <button
+              v-if="canShowLeadsTab"
+              type="button"
+              class="mobile-more-tile"
+              :class="{ 'is-active': isSidebarCrmSectionActive(CRM_SECTIONS.DEAL) }"
+              @click.stop="onMoreDeal"
+            >
+              <span class="mobile-more-tile__icon"><img :src="dealsIcon" alt="" /></span>
+              <span class="mobile-more-tile__label">Deals</span>
+              <span class="mobile-more-tile__hint">Conversions & deals</span>
+            </button>
+
+            <button
+              v-if="showCrmListingsDropdown"
+              type="button"
+              class="mobile-more-tile mobile-more-tile--branch"
+              :class="{ 'is-active': moreOpenGroup === 'listings' || isSidebarCrmSectionActive(CRM_SECTIONS.LISTINGS) }"
+              :aria-expanded="moreOpenGroup === 'listings' ? 'true' : 'false'"
+              @click.stop="toggleMoreGroup('listings')"
+            >
+              <span class="mobile-more-tile__icon"><img :src="listingsIcon" alt="" /></span>
+              <span class="mobile-more-tile__label">Listings</span>
+              <span class="mobile-more-tile__hint">Inventory & portals</span>
+              <span class="mobile-more-tile__badge" aria-hidden="true">
+                <iconify-icon :icon="moreOpenGroup === 'listings' ? 'lucide:chevron-down' : 'lucide:chevron-right'" />
+              </span>
+            </button>
             <div v-if="moreOpenGroup === 'listings' && showCrmListingsDropdown" class="mobile-more-subpanel">
               <p class="mobile-more-subpanel__title">Listings</p>
               <template v-for="section in listingsSidebarSections" :key="`more-${section.key}`">
@@ -672,7 +653,33 @@
                 </button>
               </template>
             </div>
+            <button
+              v-if="showCrmListingsFlat"
+              type="button"
+              class="mobile-more-tile"
+              :class="{ 'is-active': isSidebarCrmSectionActive(CRM_SECTIONS.LISTINGS) }"
+              @click.stop="onMoreListingsFlat"
+            >
+              <span class="mobile-more-tile__icon"><img :src="listingsIcon" alt="" /></span>
+              <span class="mobile-more-tile__label">Listings</span>
+              <span class="mobile-more-tile__hint">Inventory & portals</span>
+            </button>
 
+            <button
+              v-if="canSeeCalculators"
+              type="button"
+              class="mobile-more-tile mobile-more-tile--branch"
+              :class="{ 'is-active': moreOpenGroup === 'calculators' || isSidebarModuleActive('calculator') }"
+              :aria-expanded="moreOpenGroup === 'calculators' ? 'true' : 'false'"
+              @click.stop="toggleMoreGroup('calculators')"
+            >
+              <span class="mobile-more-tile__icon"><img :src="calculatorIcon" alt="" /></span>
+              <span class="mobile-more-tile__label">Calculators</span>
+              <span class="mobile-more-tile__hint">Payment & fees</span>
+              <span class="mobile-more-tile__badge" aria-hidden="true">
+                <iconify-icon :icon="moreOpenGroup === 'calculators' ? 'lucide:chevron-down' : 'lucide:chevron-right'" />
+              </span>
+            </button>
             <div v-if="moreOpenGroup === 'calculators'" class="mobile-more-subpanel">
               <p class="mobile-more-subpanel__title">Calculators</p>
               <button
@@ -688,124 +695,58 @@
                 <iconify-icon icon="lucide:chevron-right" class="mobile-more-subitem__go" />
               </button>
             </div>
-          </div>
 
-          <div
-            v-if="isSuperAdmin || user?.id === 186 || isHr || canSeeMarketing || canBookPhotoshoot || filteredUsersItems.length || canControlUserAnimation || canBrowseAnnouncements || !isShowOnlyListing || settingsSidebarSections.length"
-            class="mobile-more-card"
-          >
-            <p class="mobile-more-sheet__section">More</p>
-            <div class="mobile-more-grid">
-              <button
-                v-if="isSuperAdmin || user?.id === 186 || isHr"
-                type="button"
-                class="mobile-more-tile"
-                :class="{ 'is-active': isSidebarModuleActive('hr') }"
-                @click.stop="onMoreGo('/hr')"
-              >
-                <span class="mobile-more-tile__icon"><img :src="hrIcon" alt="" /></span>
-                <span class="mobile-more-tile__label">HR</span>
-              </button>
-              <button
-                v-if="canSeeMarketing"
-                type="button"
-                class="mobile-more-tile"
-                :class="{ 'is-active': isSidebarModuleActive('marketing') }"
-                @click.stop="onMoreGo('/marketing')"
-              >
-                <span class="mobile-more-tile__icon"><iconify-icon icon="lucide:clapperboard" /></span>
-                <span class="mobile-more-tile__label">Marketing</span>
-              </button>
-              <button
-                v-if="canBookPhotoshoot"
-                type="button"
-                class="mobile-more-tile"
-                :class="{ 'is-active': isSidebarSubItemActive('/photo-shoots') }"
-                @click.stop="onMoreGo('/photo-shoots')"
-              >
-                <span class="mobile-more-tile__icon"><iconify-icon icon="lucide:camera" /></span>
-                <span class="mobile-more-tile__label">Photo Shoots</span>
-              </button>
-              <button
-                v-if="filteredUsersItems.length"
-                type="button"
-                class="mobile-more-tile mobile-more-tile--branch"
-                :class="{ 'is-active': moreOpenGroup === 'agents' || isSidebarModuleActive('agents') }"
-                :aria-expanded="moreOpenGroup === 'agents' ? 'true' : 'false'"
-                @click.stop="toggleMoreGroup('agents')"
-              >
-                <span class="mobile-more-tile__icon"><img :src="agentsIcon" alt="" /></span>
-                <span class="mobile-more-tile__label">Agents</span>
-                <span class="mobile-more-tile__badge" aria-hidden="true">
-                  <iconify-icon :icon="moreOpenGroup === 'agents' ? 'lucide:chevron-down' : 'lucide:chevron-right'" />
-                </span>
-              </button>
-              <button
-                v-if="canControlUserAnimation"
-                type="button"
-                class="mobile-more-tile"
-                :class="{ 'is-active': isSidebarSubItemActive('/animation-control') }"
-                @click.stop="onMoreGo('/animation-control')"
-              >
-                <span class="mobile-more-tile__icon"><iconify-icon icon="lucide:sparkles" /></span>
-                <span class="mobile-more-tile__label">Animation</span>
-              </button>
-              <button
-                v-if="isSuperAdmin"
-                type="button"
-                class="mobile-more-tile"
-                :class="{ 'is-active': isSidebarSubItemActive('/daily-motivation') }"
-                @click.stop="onMoreGo('/daily-motivation')"
-              >
-                <span class="mobile-more-tile__icon"><iconify-icon icon="lucide:sunrise" /></span>
-                <span class="mobile-more-tile__label">Daily Message</span>
-              </button>
-              <button
-                v-if="isSuperAdmin"
-                type="button"
-                class="mobile-more-tile"
-                :class="{ 'is-active': isSidebarSubItemActive('/system-announcements') }"
-                @click.stop="onMoreGo('/system-announcements')"
-              >
-                <span class="mobile-more-tile__icon"><iconify-icon icon="lucide:megaphone" /></span>
-                <span class="mobile-more-tile__label">Announcements</span>
-              </button>
-              <button
-                v-if="canBrowseAnnouncements"
-                type="button"
-                class="mobile-more-tile"
-                :class="{ 'is-active': isSidebarSubItemActive('/announcements') }"
-                @click.stop="onMoreGo('/announcements')"
-              >
-                <span class="mobile-more-tile__icon"><iconify-icon icon="lucide:megaphone" /></span>
-                <span class="mobile-more-tile__label">Announcements</span>
-              </button>
-              <button
-                v-if="!isShowOnlyListing"
-                type="button"
-                class="mobile-more-tile"
-                :class="{ 'is-active': isSidebarSubItemActive('/suggestion') }"
-                @click.stop="onMoreGo('/suggestion')"
-              >
-                <span class="mobile-more-tile__icon"><img :src="suggestionIcon" alt="" /></span>
-                <span class="mobile-more-tile__label">Suggestions</span>
-              </button>
-              <button
-                v-if="settingsSidebarSections.length"
-                type="button"
-                class="mobile-more-tile mobile-more-tile--branch"
-                :class="{ 'is-active': moreOpenGroup === 'settings' || isSidebarModuleActive('settings') }"
-                :aria-expanded="moreOpenGroup === 'settings' ? 'true' : 'false'"
-                @click.stop="toggleMoreGroup('settings')"
-              >
-                <span class="mobile-more-tile__icon"><img :src="roleIcon" alt="" /></span>
-                <span class="mobile-more-tile__label">Settings</span>
-                <span class="mobile-more-tile__badge" aria-hidden="true">
-                  <iconify-icon :icon="moreOpenGroup === 'settings' ? 'lucide:chevron-down' : 'lucide:chevron-right'" />
-                </span>
-              </button>
-            </div>
+            <button
+              v-if="isSuperAdmin || user?.id === 186 || isHr"
+              type="button"
+              class="mobile-more-tile"
+              :class="{ 'is-active': isSidebarModuleActive('hr') }"
+              @click.stop="onMoreGo('/hr')"
+            >
+              <span class="mobile-more-tile__icon"><img :src="hrIcon" alt="" /></span>
+              <span class="mobile-more-tile__label">HR</span>
+              <span class="mobile-more-tile__hint">People & attendance</span>
+            </button>
 
+            <button
+              v-if="canSeeMarketing"
+              type="button"
+              class="mobile-more-tile"
+              :class="{ 'is-active': isSidebarModuleActive('marketing') }"
+              @click.stop="onMoreGo('/marketing')"
+            >
+              <span class="mobile-more-tile__icon"><iconify-icon icon="lucide:clapperboard" /></span>
+              <span class="mobile-more-tile__label">Marketing</span>
+              <span class="mobile-more-tile__hint">Campaigns & content</span>
+            </button>
+
+            <button
+              v-if="canBookPhotoshoot"
+              type="button"
+              class="mobile-more-tile"
+              :class="{ 'is-active': isSidebarSubItemActive('/photo-shoots') }"
+              @click.stop="onMoreGo('/photo-shoots')"
+            >
+              <span class="mobile-more-tile__icon"><iconify-icon icon="lucide:camera" /></span>
+              <span class="mobile-more-tile__label">Photo Shoots</span>
+              <span class="mobile-more-tile__hint">Bookings & media</span>
+            </button>
+
+            <button
+              v-if="filteredUsersItems.length"
+              type="button"
+              class="mobile-more-tile mobile-more-tile--branch"
+              :class="{ 'is-active': moreOpenGroup === 'agents' || isSidebarModuleActive('agents') }"
+              :aria-expanded="moreOpenGroup === 'agents' ? 'true' : 'false'"
+              @click.stop="toggleMoreGroup('agents')"
+            >
+              <span class="mobile-more-tile__icon"><img :src="agentsIcon" alt="" /></span>
+              <span class="mobile-more-tile__label">Agents</span>
+              <span class="mobile-more-tile__hint">Team & access</span>
+              <span class="mobile-more-tile__badge" aria-hidden="true">
+                <iconify-icon :icon="moreOpenGroup === 'agents' ? 'lucide:chevron-down' : 'lucide:chevron-right'" />
+              </span>
+            </button>
             <div v-if="moreOpenGroup === 'agents'" class="mobile-more-subpanel">
               <p class="mobile-more-subpanel__title">Agents</p>
               <button
@@ -821,6 +762,81 @@
               </button>
             </div>
 
+            <button
+              v-if="canControlUserAnimation"
+              type="button"
+              class="mobile-more-tile"
+              :class="{ 'is-active': isSidebarSubItemActive('/animation-control') }"
+              @click.stop="onMoreGo('/animation-control')"
+            >
+              <span class="mobile-more-tile__icon"><iconify-icon icon="lucide:sparkles" /></span>
+              <span class="mobile-more-tile__label">Animation</span>
+              <span class="mobile-more-tile__hint">Motion controls</span>
+            </button>
+
+            <button
+              v-if="isSuperAdmin"
+              type="button"
+              class="mobile-more-tile"
+              :class="{ 'is-active': isSidebarSubItemActive('/daily-motivation') }"
+              @click.stop="onMoreGo('/daily-motivation')"
+            >
+              <span class="mobile-more-tile__icon"><iconify-icon icon="lucide:sunrise" /></span>
+              <span class="mobile-more-tile__label">Daily Message</span>
+              <span class="mobile-more-tile__hint">Morning notes</span>
+            </button>
+
+            <button
+              v-if="isSuperAdmin"
+              type="button"
+              class="mobile-more-tile"
+              :class="{ 'is-active': isSidebarSubItemActive('/system-announcements') }"
+              @click.stop="onMoreGo('/system-announcements')"
+            >
+              <span class="mobile-more-tile__icon"><iconify-icon icon="lucide:megaphone" /></span>
+              <span class="mobile-more-tile__label">Announcements</span>
+              <span class="mobile-more-tile__hint">System broadcasts</span>
+            </button>
+
+            <button
+              v-if="canBrowseAnnouncements"
+              type="button"
+              class="mobile-more-tile"
+              :class="{ 'is-active': isSidebarSubItemActive('/announcements') }"
+              @click.stop="onMoreGo('/announcements')"
+            >
+              <span class="mobile-more-tile__icon"><iconify-icon icon="lucide:megaphone" /></span>
+              <span class="mobile-more-tile__label">Announcements</span>
+              <span class="mobile-more-tile__hint">Company updates</span>
+            </button>
+
+            <button
+              v-if="!isShowOnlyListing"
+              type="button"
+              class="mobile-more-tile"
+              :class="{ 'is-active': isSidebarSubItemActive('/suggestion') }"
+              @click.stop="onMoreGo('/suggestion')"
+            >
+              <span class="mobile-more-tile__icon"><img :src="suggestionIcon" alt="" /></span>
+              <span class="mobile-more-tile__label">Suggestions</span>
+              <span class="mobile-more-tile__hint">Ideas & feedback</span>
+            </button>
+
+            <button
+              v-if="settingsSidebarSections.length"
+              type="button"
+              class="mobile-more-tile mobile-more-tile--branch"
+              :class="{ 'is-active': moreOpenGroup === 'settings' || isSidebarModuleActive('settings') }"
+              :aria-expanded="moreOpenGroup === 'settings' ? 'true' : 'false'"
+              @click.stop="toggleMoreGroup('settings')"
+            >
+              <span class="mobile-more-tile__icon"><img :src="roleIcon" alt="" /></span>
+              <span class="mobile-more-tile__label">Settings</span>
+              <span class="mobile-more-tile__hint">Roles & config</span>
+              <span class="mobile-more-tile__badge" aria-hidden="true">
+                <iconify-icon :icon="moreOpenGroup === 'settings' ? 'lucide:chevron-down' : 'lucide:chevron-right'" />
+              </span>
+            </button>
             <div v-if="moreOpenGroup === 'settings'" ref="moreSettingsGroupRef" class="mobile-more-subpanel">
               <p class="mobile-more-subpanel__title">Settings</p>
               <template v-for="section in settingsSidebarSections" :key="`more-set-${section.key}`">
@@ -840,14 +856,11 @@
             </div>
           </div>
         </div>
+
         <div class="mobile-more-sheet__footer">
           <button type="button" class="mobile-more-logout" @click.stop="logoutFromMore">
             <iconify-icon icon="lucide:log-out" />
             <span>Log out</span>
-          </button>
-          <button type="button" class="mobile-more-sheet__close" aria-label="Close" @click.stop="closeMoreSheet">
-            <iconify-icon icon="lucide:x" />
-            <span>Close</span>
           </button>
         </div>
       </div>
