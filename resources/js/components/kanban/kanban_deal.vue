@@ -1170,6 +1170,24 @@ const handleLeadCreated = async (lead) => {
         // Fallback if the created lead payload is missing for any reason
         await leadsComponent.fetchLeads(true)
     }
+
+    // Created "into" Converted: the lead was saved in the first stage; pick the deal type
+    // now — the conversion moves it to Converted (cancel/failure leaves it where it is).
+    if (lead?.pending_conversion && lead?.id) {
+        if (typeof leadsComponent?.openConvertLeadModal === 'function') {
+            leadsComponent.openConvertLeadModal(lead, { dealName: lead.deal_name || '' })
+        } else {
+            Swal.fire({
+                icon: 'info',
+                title: 'Lead created',
+                text: 'Move it to Converted on the Leads board to create its deal.',
+                toast: true,
+                position: 'top-end',
+                showConfirmButton: false,
+                timer: 4000,
+            })
+        }
+    }
 }
 
 const handleStageCreated = async (stageData) => {

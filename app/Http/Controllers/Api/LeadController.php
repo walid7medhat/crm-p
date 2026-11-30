@@ -649,6 +649,17 @@ class LeadController extends Controller
           if(!$request->stage_id){
               $leadData['stage_id']=Stage::orderBy('order','asc')->first()->id;
           }
+          // Converted is reached only by creating a deal. A lead created "into" Converted
+          // starts in the first lead stage; the create form then opens the deal-type picker
+          // and the conversion moves it (so a failed/cancelled deal never leaves a Converted
+          // lead with no deal).
+          $pendingConversion = in_array((int) ($leadData['stage_id'] ?? 0), Lead::convertedStageIds(), true);
+          if ($pendingConversion) {
+              $leadData['stage_id'] = Stage::where('stage_type', 'lead')
+                  ->whereNotIn('id', Lead::convertedStageIds())
+                  ->orderBy('order')
+                  ->value('id') ?? $leadData['stage_id'];
+          }
            if ($request->input('lead_source') === 'referral') {
             $leadData['source_client_name'] = $request->input('source_client_name');
             $leadData['source_client_phone'] = $request->input('source_client_phone');
@@ -725,6 +736,8 @@ class LeadController extends Controller
             if (is_array($autoMergeMeta)) {
                 $card = array_merge($card, $autoMergeMeta);
             }
+            // The UI opens the deal-type picker for this lead (see $pendingConversion).
+            $card['pending_conversion'] = $pendingConversion;
 
             return ApiResponse::success(
                 $card,
@@ -1955,6 +1968,17 @@ public function changeStage(Request $request, Lead $lead): JsonResponse
         $oldStage = $lead->stage;
         $newStage = Stage::find($request->stage_id);
 
+        // Converted is reached only by creating a deal (LeadConversionController::convert
+        // moves the lead there in the same transaction). Here we save the fields the
+        // conversion asked for but keep the current stage, so a deal that then fails to
+        // be created never leaves the lead "Converted" with no deal.
+        if (in_array((int) $newStage->id, Lead::convertedStageIds(), true)
+            && ! $lead->isConverted()
+            && ! $lead->isInConvertedStage()) {
+            $newStage = $oldStage;
+        }
+        $stageChanged = (int) $newStage->id !== (int) $oldStage->id;
+
         // Only the lead's own responsible person may put it into the Lead Pool, plus
         // super_admin/admin/branch_admin for leads in their scope (canViewLead above).
         // Managers/team leads who can merely view the lead cannot release it.
@@ -2067,11 +2091,13 @@ public function changeStage(Request $request, Lead $lead): JsonResponse
             );
         }
         // تجهيز بيانات التحديث
-        $updateData = [
-            'stage_id' => $request->stage_id,
-            'last_stage_change_at' => now(),
-            'notified_revert'=>false
-        ];
+        $updateData = $stageChanged
+            ? [
+                'stage_id' => $newStage->id,
+                'last_stage_change_at' => now(),
+                'notified_revert' => false,
+            ]
+            : [];
 
         // إضافة جميع الحقول حسب المرحلة
         $additionalFields = [
@@ -2210,20 +2236,22 @@ public function changeStage(Request $request, Lead $lead): JsonResponse
         }
 
         // تسجيل تغيير المرحلة
-        LeadHistoryHelper::log(
-            $lead->id,
-            [
-                'action' => 'stage_changed',
-                'old_stage' => $oldStage->name,
-                'new_stage' => $newStage->name,
-                'old_stage_id' => $oldStage->id,
-                'new_stage_id' => $newStage->id,
-                'from_lead_pool' => $assigningFromLeadPool,
-            ] + ($this->isLeadPoolStage($newStage) && ! $this->isLeadPoolStage($oldStage)
-                // Who owned it when it entered the pool — they must not see it in the pool.
-                ? ['old_person_id' => $old['responsible_person_id'] ?? null]
-                : [])
-        );
+        if ($stageChanged) {
+            LeadHistoryHelper::log(
+                $lead->id,
+                [
+                    'action' => 'stage_changed',
+                    'old_stage' => $oldStage->name,
+                    'new_stage' => $newStage->name,
+                    'old_stage_id' => $oldStage->id,
+                    'new_stage_id' => $newStage->id,
+                    'from_lead_pool' => $assigningFromLeadPool,
+                ] + ($this->isLeadPoolStage($newStage) && ! $this->isLeadPoolStage($oldStage)
+                    // Who owned it when it entered the pool — they must not see it in the pool.
+                    ? ['old_person_id' => $old['responsible_person_id'] ?? null]
+                    : [])
+            );
+        }
 
         // تسجيل تغييرات الحقول الأخرى (history only — one broadcast below)
         if (!empty($fields)) {
@@ -2252,7 +2280,7 @@ public function changeStage(Request $request, Lead $lead): JsonResponse
         if (!empty($changes) && isset($changes['action']) && $changes['action'] === 'assigned') {
             $this->broadcastLeadUpdated($lead, 'assigned', array_merge($changes, $broadcastChanges));
         } else {
-            $this->broadcastLeadUpdated($lead, 'stage_changed', $broadcastChanges);
+            $this->broadcastLeadUpdated($lead, $stageChanged ? 'stage_changed' : 'updated', $broadcastChanges);
         }
         // Only Assign To Me counts toward the Lead Pool limits; an admin's assignment doesn't
         // use up the agent's own quota.
@@ -2265,7 +2293,7 @@ public function changeStage(Request $request, Lead $lead): JsonResponse
         }
 
         $autoMergeMeta = null;
-        if (! \App\Services\EligibleStagesAutoMergeService::isRunning()) {
+        if ($stageChanged && ! \App\Services\EligibleStagesAutoMergeService::isRunning()) {
             $summary = app(\App\Services\EligibleStagesAutoMergeService::class)
                 ->afterStageChanged($lead->fresh(), (int) $newStage->id);
             $autoMergeMeta = $this->autoMergeResponseMeta(

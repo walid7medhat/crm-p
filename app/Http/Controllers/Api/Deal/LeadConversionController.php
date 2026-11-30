@@ -203,6 +203,9 @@ class LeadConversionController extends Controller
             if ($movedToConverted) {
                 $leadUpdate['stage_id'] = 8;
                 $leadUpdate['last_stage_change_at'] = now();
+                // Same status the board's conversion popup sets (a lead created "into"
+                // Converted comes here without that popup).
+                $leadUpdate['status_lead'] = 'converted';
             }
             if ($isFirstDeal) {
                 $leadUpdate['converted_to_deal_id'] = $deal->id;
@@ -1135,11 +1138,26 @@ private function createDealProperties(Deal $deal, $request)
      */
    private function generateDealNumber($lead = null): string
         {
-            if ($lead && $lead->lead_number && ! Deal::where('deal_number', $lead->lead_number)->exists()) {
+            if ($lead && $lead->lead_number && ! $this->dealNumberTaken($lead->lead_number)) {
                 return $lead->lead_number;
             }
 
             return $this->generateSequentialDealNumber();
+        }
+
+        /**
+         * deals.deal_number is unique across every row, so the lookups must not go
+         * through Deal's global scopes: soft-deleted deals, the other brand's deals and
+         * other branches' deals are hidden by them but still hold their numbers.
+         */
+        private function allDealNumbers()
+        {
+            return Deal::withoutGlobalScopes();
+        }
+
+        private function dealNumberTaken(string $number): bool
+        {
+            return $this->allDealNumbers()->where('deal_number', $number)->exists();
         }
 
         private function generateSequentialDealNumber(): string
@@ -1150,7 +1168,7 @@ private function createDealProperties(Deal $deal, $request)
 
             // Lock the matching rows so concurrent conversions serialize on this counter
             // instead of both reading the same "last" number before either commits.
-            $lastDeal = Deal::where('deal_number', 'like', "{$prefix}-{$year}{$month}-%")
+            $lastDeal = $this->allDealNumbers()->where('deal_number', 'like', "{$prefix}-{$year}{$month}-%")
                 ->orderByRaw("CAST(SUBSTRING_INDEX(deal_number, '-', -1) AS UNSIGNED) DESC")
                 ->lockForUpdate()
                 ->first();
@@ -1164,7 +1182,7 @@ private function createDealProperties(Deal $deal, $request)
 
             // Belt-and-braces: keep incrementing past any stragglers (e.g. a lead_number
             // that already claimed this exact slot) until we find a free one.
-            while (Deal::where('deal_number', $candidate)->exists()) {
+            while ($this->dealNumberTaken($candidate)) {
                 $sequence++;
                 $candidate = sprintf('%s-%s%s-%04d', $prefix, $year, $month, $sequence);
             }

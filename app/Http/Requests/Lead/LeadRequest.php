@@ -33,7 +33,7 @@ class LeadRequest extends FormRequest
             'lead_name' => 'required|string|max:255',
             'lead_number' => 'string|unique:leads,lead_number',
             'stage_id' => 'required|exists:stages,id',
-            
+
             // Contact Information
             'salutation' => 'nullable|string|max:10',
             'first_name' => 'required|string|max:255',
@@ -151,6 +151,13 @@ class LeadRequest extends FormRequest
             $rules['work_phone'] = ['nullable', 'max:20'];
         }
 
+        // Creating into Converted: the name of the deal made right after (also kept on
+        // the lead, as the board's conversion popup does). Create only, so an edit can't
+        // blank it.
+        if ($this->isMethod('POST')) {
+            $rules['deal_name'] = 'nullable|string|max:255';
+        }
+
         return $rules;
     }
 
@@ -211,6 +218,12 @@ class LeadRequest extends FormRequest
             if (self::isBlank($this->input($field))) {
                 $validator->errors()->add($field, $message);
             }
+        }
+
+        // Created into Converted → the deal is made right after, and it needs a name
+        // (same as the board's conversion popup).
+        if ($order === 6 && self::isBlank(trim((string) $this->input('deal_name')))) {
+            $validator->errors()->add('deal_name', 'Please enter deal name');
         }
     }
 

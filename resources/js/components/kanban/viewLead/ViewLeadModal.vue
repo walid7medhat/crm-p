@@ -1353,7 +1353,9 @@ const handleStageChangeWithReason = async ({ leadId, targetStageId, reason, ...a
 
         // Apply optimistically and close modal immediately (same as Kanban).
         if (payload.salutation) lead.value.salutation = payload.salutation
-        if (payload.stage_id) lead.value.stage_id = payload.stage_id
+        // Converting: Converted is reached only by creating the deal — the server keeps
+        // the current stage here and the convert call moves the lead.
+        if (payload.stage_id && !converting) lead.value.stage_id = payload.stage_id
         if (payload.budget_from) lead.value.budget_from = payload.budget_from
         if (payload.budget_to) lead.value.budget_to = payload.budget_to
         if (payload.lead_type) lead.value.lead_type = payload.lead_type
@@ -1374,25 +1376,14 @@ const handleStageChangeWithReason = async ({ leadId, targetStageId, reason, ...a
         if (additionalData.area) lead.value.area = additionalData.area
         if (additionalData.property_type) lead.value.property_type = additionalData.property_type
 
-        if (targetStageId) {
+        if (targetStageId && !converting) {
             leadStageId.value = targetStageId
         }
 
         showStageChangeModal.value = false
-        $showNotification('Lead stage updated successfully', 'success')
+        if (!converting) $showNotification('Lead stage updated successfully', 'success')
         emit('lead-updated', lead.value)
         clearPendingStageChange()
-
-        // Open convert picker immediately — don't wait for change-stage to finish.
-        if (isConversion && targetStageOrder === 6) {
-            selectedLeadForConversion.value = leadId
-            selectedLeadData.value = lead.value
-            nextTick(() => {
-                if (convertModalRef.value) {
-                    convertModalRef.value.show(leadId, lead.value)
-                }
-            })
-        }
 
         try {
             const response = await api.post(`/leads/${leadId}/change-stage`, {
@@ -1432,6 +1423,16 @@ const handleStageChangeWithReason = async ({ leadId, targetStageId, reason, ...a
             }
             if (motionArmed) {
                 void playLeadMotion(leadId).catch(() => cancelLeadMotion(leadId))
+            }
+
+            // Fields saved — now pick the deal type. Opened only after the save so a
+            // failed save never leads into a conversion.
+            if (converting) {
+                selectedLeadForConversion.value = leadId
+                selectedLeadData.value = lead.value
+                nextTick(() => {
+                    convertModalRef.value?.show(leadId, lead.value)
+                })
             }
 
             // Background refresh — do not block the UI

@@ -44,7 +44,22 @@
                                     {{ validationErrors.lead_name[0] }}
                                 </div>
                             </div>
-    
+
+                            <!-- Deal Name: creating into Converted makes a deal right after -->
+                            <div v-if="isFieldRequired('deal_name')" class="col-12">
+                                <label class="form-label-custom">Deal Name <span class="text-danger">*</span></label>
+                                <b-form-input
+                                    v-model="form.deal_name"
+                                    placeholder="Enter Deal Name"
+                                    class="custom-input"
+                                    maxlength="255"
+                                    :class="{ 'is-invalid': validationErrors.deal_name }"
+                                />
+                                <div v-if="validationErrors.deal_name" class="invalid-feedback d-block">
+                                    {{ validationErrors.deal_name[0] }}
+                                </div>
+                            </div>
+
                           
     
                             <!-- Contact Details Section -->
@@ -913,8 +928,9 @@
         3: ['salutation'],
         4: ['salutation', ...propertyRequiredFields, 'status_lead'],
         5: ['salutation', 'available_date'],
-        // Converted: property details too (its "converted" status is set by the conversion flow).
-        6: ['salutation', ...propertyRequiredFields, 'lead_source'],
+        // Converted: property details too (its "converted" status is set by the conversion flow),
+        // plus the deal name — the deal-type picker opens right after the lead is created.
+        6: ['deal_name', 'salutation', ...propertyRequiredFields, 'lead_source'],
         7: ['salutation', 'branch'],
         8: ['lost_reason'],
         10: ['status_lead'],
@@ -927,6 +943,7 @@
     }
 
     const requiredFieldMessages = {
+        deal_name: 'Please enter deal name',
         salutation: 'Please select salutation',
         property_type_id: 'Please select property type',
         area_id: 'Please select area',
@@ -1193,6 +1210,7 @@ watch(selectedExistingClient, (client) => {
     const form = ref({
         lead_name: '',
         stage_id: null,
+        deal_name: '',
         salutation: null,
         first_name: '',
         last_name: '',
@@ -1304,7 +1322,7 @@ watch(selectedExistingClient, (client) => {
     }
 
     const CREATE_DRAFT_FIELDS = [
-        'lead_name', 'stage_id', 'salutation', 'first_name', 'last_name', 'work_phone', 'email',
+        'lead_name', 'stage_id', 'deal_name', 'salutation', 'first_name', 'last_name', 'work_phone', 'email',
         'secondary_email','whatsapp_username', 'work_phone_2', 'website', 'comment', 'lead_source', 'source_information',
         'bedrooms', 'purpose_buying', 'responsible_person_id', 'budget_from', 'budget_to', 'currency',
         'area_id', 'property_type_id', 'status_lead', 'available_date', 'lead_type', 'property_status',
@@ -1986,6 +2004,7 @@ watch(selectedExistingClient, (client) => {
         form.value = {
             lead_name: '',
             stage_id: null,
+            deal_name: '',
             salutation: null,
             first_name: '',
             last_name: '',
@@ -2109,6 +2128,9 @@ watch(selectedExistingClient, (client) => {
                 stage_id: form.value.stage_id
             }
             if (!payload.website) delete payload.website
+            const conversionDealName = isFieldRequired('deal_name') ? String(form.value.deal_name || '').trim() : ''
+            if (conversionDealName) payload.deal_name = conversionDealName
+            else delete payload.deal_name
             // The leads column is why_lost_lead — "lost_reason" alone was dropped by the API,
             // so a lead created straight into Lost never kept its reason.
             payload.why_lost_lead = form.value.lost_reason || null
@@ -2143,6 +2165,10 @@ watch(selectedExistingClient, (client) => {
             const mergedIds = meta.auto_merged_lead_ids || created.auto_merged_lead_ids || []
             emit('lead-created', {
                 ...created,
+                // Created "into" Converted: the server put it in the first stage; the board
+                // opens the deal-type picker and the conversion moves it to Converted.
+                pending_conversion: !!created.pending_conversion,
+                ...(created.pending_conversion ? { deal_name: conversionDealName } : {}),
                 auto_merged_lead_ids: mergedIds,
                 auto_merge_primary_id: meta.auto_merge_primary_id
                     ?? created.auto_merge_primary_id

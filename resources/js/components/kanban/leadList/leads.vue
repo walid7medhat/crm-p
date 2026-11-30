@@ -3807,7 +3807,7 @@ async function fetchResponsiblePersons() {
     }
 }
 
-async function showConvertLeadModalWhenReady() {
+async function showConvertLeadModalWhenReady(options = {}) {
     if (!convertModalRef.value?.show) await nextTick()
     if (!convertModalRef.value?.show) {
         await new Promise((resolve) => {
@@ -3818,13 +3818,13 @@ async function showConvertLeadModalWhenReady() {
             })
         })
     }
-    convertModalRef.value.show(selectedLeadForConversion.value, selectedLeadData.value)
+    convertModalRef.value.show(selectedLeadForConversion.value, selectedLeadData.value, options)
 }
 
-function openConvertLeadModal(lead) {
+function openConvertLeadModal(lead, options = {}) {
     selectedLeadForConversion.value = lead?.id || lead?.lead_id || null
     selectedLeadData.value = lead
-    showConvertLeadModalWhenReady()
+    showConvertLeadModalWhenReady(options)
 }
 
 function handleLeadConverted(deal) {
@@ -4674,6 +4674,8 @@ defineExpose({
     handleNewLead: (lead) => handleNewLead(lead),
     applyAutoMergeVisibility: (meta, currentLead) => applyAutoMergeVisibility(meta, currentLead),
     removeLeadsFromBoard: (ids) => removeLeadsFromBoard(ids),
+    // A lead created "into" Converted: open the deal-type picker for it.
+    openConvertLeadModal: (lead, options) => openConvertLeadModal(lead, options),
 })
 
 // Initialize real-time updates with Echo/Pusher
@@ -6865,6 +6867,45 @@ async function handleStageChangeWithReason({ leadId, targetStageId, reason, ...a
             else if (targetStageOrder === 10) {
                 payload.unqualified_status = additionalData.lead_status
             }
+        }
+
+        // Converting: Converted is reached only by creating the deal. Save the required
+        // fields first (the server keeps the current stage), then open the deal-type
+        // picker; the convert call moves the card. A failed deal leaves the lead where it was.
+        if (converting) {
+            suppressStageRestore = true
+            showStageChangeModal.value = false
+            clearPendingStageChange()
+            try {
+                const response = await api.post(`/leads/${leadId}/change-stage`, payload)
+                if (!isLatestLeadMove(leadId, moveToken)) return
+                const freshLead = response.data?.data
+                if (freshLead) {
+                    const preserve = {
+                        duplicate_no: lead.duplicate_no,
+                        duplicate_ids: lead.duplicate_ids,
+                        has_service_duplicate: lead.has_service_duplicate,
+                    }
+                    Object.assign(lead, freshLead, preserve)
+                }
+                lead.stage_id = Number(lead.stage_id) || originalStageId
+                handleUpdatedLead(lead, 'updated')
+            } catch (error) {
+                if (!isLatestLeadMove(leadId, moveToken)) return
+                cancelLeadMotion(leadId)
+                console.error('Error saving fields before conversion:', error)
+                $showNotification(
+                    error.response?.data?.message || error.response?.data?.error || 'Failed to update lead data',
+                    'error'
+                )
+                lead.stage_id = originalStageId
+                handleUpdatedLead(lead, 'updated')
+                return
+            }
+            selectedLeadForConversion.value = lead?.id || lead?.lead_id || leadId
+            selectedLeadData.value = lead
+            await showConvertLeadModalWhenReady()
+            return
         }
 
         // Move the card and close the modal right away — don't make the user wait
