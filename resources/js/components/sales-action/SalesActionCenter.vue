@@ -361,7 +361,7 @@ function onPointerDown(event) {
   // Keep Next Actions open while the admin Preview tour is guiding the UI.
   if (isTourWalkthrough.value) return
   const path = typeof event.composedPath === 'function' ? event.composedPath() : [event.target]
-  const inside = path.some((node) => node instanceof Element && node.closest('.sac-root, .sac-node, .sac-pop, .mm-root, .mm-node, .mm-pop, #shortcut-dock, .shortcut-dock, .sidebar-nav-link, .mobile-more-row, .nat-tour, .nat-announce'))
+  const inside = path.some((node) => node instanceof Element && node.closest('.sac-root, .sac-node, .sac-pop, .mm-root, .mm-node, .mm-pop, #shortcut-dock, .shortcut-dock, .sidebar-nav-link, .mobile-more-row, .mobile-more-tile, .mobile-more-subitem, .nat-tour, .nat-announce'))
   if (inside) return
   closeSalesActionCenter()
 }

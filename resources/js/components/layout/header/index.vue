@@ -580,187 +580,272 @@
       class="mobile-more-sheet"
       @click.self="closeMoreSheet"
     >
-      <div class="mobile-more-sheet__panel" role="dialog" aria-modal="true" aria-label="More">
+      <div class="mobile-more-sheet__panel" role="dialog" aria-modal="true" aria-label="More" @click.stop>
         <div ref="moreSheetScrollRef" class="mobile-more-sheet__scroll">
           <div class="mobile-more-card">
-            <button type="button" class="mobile-more-row" :class="{ 'is-active': isHomeTabActive }" @click="onMoreHome">
-              <span class="mobile-more-row__icon"><img :src="dashboardIcon" alt="" /></span>
-              <span class="mobile-more-row__label">Dashboard</span>
-              <iconify-icon icon="lucide:chevron-right" class="mobile-more-row__go" />
-            </button>
+            <div class="mobile-more-grid">
+              <button type="button" class="mobile-more-tile" :class="{ 'is-active': isHomeTabActive }" @click.stop="onMoreHome">
+                <span class="mobile-more-tile__icon"><img :src="dashboardIcon" alt="" /></span>
+                <span class="mobile-more-tile__label">Dashboard</span>
+              </button>
+            </div>
           </div>
 
           <div v-if="showCrmDropdown || (!isHr && canSeeCalculators)" class="mobile-more-card">
             <p class="mobile-more-sheet__section">CRM</p>
-            <button v-if="canShowLeadsTab" type="button" class="mobile-more-row" :class="{ 'is-active': isSidebarCrmSectionActive(CRM_SECTIONS.LEAD) }" @click="onMoreLead">
-              <span class="mobile-more-row__icon"><img :src="leadsIcon" alt="" /></span>
-              <span class="mobile-more-row__label">Leads</span>
-              <iconify-icon icon="lucide:chevron-right" class="mobile-more-row__go" />
-            </button>
-            <button v-if="canShowLeadsTab" type="button" class="mobile-more-row" :class="{ 'is-active': isSidebarCrmSectionActive(CRM_SECTIONS.DEAL) }" @click="onMoreDeal">
-              <span class="mobile-more-row__icon"><img :src="dealsIcon" alt="" /></span>
-              <span class="mobile-more-row__label">Deals</span>
-              <iconify-icon icon="lucide:chevron-right" class="mobile-more-row__go" />
-            </button>
-            <button
-              v-if="showCrmListingsDropdown"
-              type="button"
-              class="mobile-more-row"
-              :class="{ 'is-active': isSidebarCrmSectionActive(CRM_SECTIONS.LISTINGS) }"
-              :aria-expanded="moreOpenGroup === 'listings' ? 'true' : 'false'"
-              @click="toggleMoreGroup('listings')"
-            >
-              <span class="mobile-more-row__icon"><img :src="listingsIcon" alt="" /></span>
-              <span class="mobile-more-row__label">Listings</span>
-              <iconify-icon icon="lucide:chevron-down" class="mobile-more-row__chevron" :class="{ 'is-open': moreOpenGroup === 'listings' }" />
-            </button>
-            <div v-if="showCrmListingsDropdown && moreOpenGroup === 'listings'" class="mobile-more-nested">
+            <div class="mobile-more-grid">
+              <button
+                v-if="canShowLeadsTab"
+                type="button"
+                class="mobile-more-tile"
+                :class="{ 'is-active': isSidebarCrmSectionActive(CRM_SECTIONS.LEAD) }"
+                @click.stop="onMoreLead"
+              >
+                <span class="mobile-more-tile__icon"><img :src="leadsIcon" alt="" /></span>
+                <span class="mobile-more-tile__label">Leads</span>
+              </button>
+              <button
+                v-if="canShowLeadsTab"
+                type="button"
+                class="mobile-more-tile"
+                :class="{ 'is-active': isSidebarCrmSectionActive(CRM_SECTIONS.DEAL) }"
+                @click.stop="onMoreDeal"
+              >
+                <span class="mobile-more-tile__icon"><img :src="dealsIcon" alt="" /></span>
+                <span class="mobile-more-tile__label">Deals</span>
+              </button>
+              <button
+                v-if="showCrmListingsDropdown"
+                type="button"
+                class="mobile-more-tile mobile-more-tile--branch"
+                :class="{ 'is-active': moreOpenGroup === 'listings' || isSidebarCrmSectionActive(CRM_SECTIONS.LISTINGS) }"
+                :aria-expanded="moreOpenGroup === 'listings' ? 'true' : 'false'"
+                @click.stop="toggleMoreGroup('listings')"
+              >
+                <span class="mobile-more-tile__icon"><img :src="listingsIcon" alt="" /></span>
+                <span class="mobile-more-tile__label">Listings</span>
+                <span class="mobile-more-tile__badge" aria-hidden="true">
+                  <iconify-icon :icon="moreOpenGroup === 'listings' ? 'lucide:chevron-down' : 'lucide:chevron-right'" />
+                </span>
+              </button>
+              <button
+                v-else-if="showCrmListingsFlat"
+                type="button"
+                class="mobile-more-tile"
+                :class="{ 'is-active': isSidebarCrmSectionActive(CRM_SECTIONS.LISTINGS) }"
+                @click.stop="onMoreListingsFlat"
+              >
+                <span class="mobile-more-tile__icon"><img :src="listingsIcon" alt="" /></span>
+                <span class="mobile-more-tile__label">Listings</span>
+              </button>
+              <button
+                v-if="canSeeCalculators"
+                type="button"
+                class="mobile-more-tile mobile-more-tile--branch"
+                :class="{ 'is-active': moreOpenGroup === 'calculators' || isSidebarModuleActive('calculator') }"
+                :aria-expanded="moreOpenGroup === 'calculators' ? 'true' : 'false'"
+                @click.stop="toggleMoreGroup('calculators')"
+              >
+                <span class="mobile-more-tile__icon"><img :src="calculatorIcon" alt="" /></span>
+                <span class="mobile-more-tile__label">Calculators</span>
+                <span class="mobile-more-tile__badge" aria-hidden="true">
+                  <iconify-icon :icon="moreOpenGroup === 'calculators' ? 'lucide:chevron-down' : 'lucide:chevron-right'" />
+                </span>
+              </button>
+            </div>
+
+            <div v-if="moreOpenGroup === 'listings' && showCrmListingsDropdown" class="mobile-more-subpanel">
+              <p class="mobile-more-subpanel__title">Listings</p>
               <template v-for="section in listingsSidebarSections" :key="`more-${section.key}`">
                 <p v-if="section.key !== 'listings'" class="mobile-more-nested__heading">{{ section.title }}</p>
                 <button
                   v-for="item in section.items"
                   :key="`more-${section.key}-${item.path}`"
                   type="button"
-                  class="mobile-more-row mobile-more-row--sub"
+                  class="mobile-more-subitem"
                   :class="{ 'is-active': isSidebarSubItemActive(item.path) }"
-                  @click="onMoreListingItem(item.path)"
+                  @click.stop="onMoreListingItem(item.path)"
                 >
-                  <span class="mobile-more-row__label">{{ item.label }}</span>
+                  <span class="mobile-more-subitem__label">{{ item.label }}</span>
                   <span v-if="item.count > 0" class="mobile-more-row__count">{{ item.count }}</span>
+                  <iconify-icon icon="lucide:chevron-right" class="mobile-more-subitem__go" />
                 </button>
               </template>
             </div>
-            <button
-              v-else-if="showCrmListingsFlat"
-              type="button"
-              class="mobile-more-row"
-              :class="{ 'is-active': isSidebarCrmSectionActive(CRM_SECTIONS.LISTINGS) }"
-              @click="onMoreListingsFlat"
-            >
-              <span class="mobile-more-row__icon"><img :src="listingsIcon" alt="" /></span>
-              <span class="mobile-more-row__label">Listings</span>
-              <iconify-icon icon="lucide:chevron-right" class="mobile-more-row__go" />
-            </button>
 
-            <button v-if="canSeeCalculators" type="button" class="mobile-more-row" :class="{ 'is-active': isSidebarModuleActive('calculator') }" :aria-expanded="moreOpenGroup === 'calculators' ? 'true' : 'false'" @click="toggleMoreGroup('calculators')">
-              <span class="mobile-more-row__icon"><img :src="calculatorIcon" alt="" /></span>
-              <span class="mobile-more-row__label">Calculators</span>
-              <iconify-icon icon="lucide:chevron-down" class="mobile-more-row__chevron" :class="{ 'is-open': moreOpenGroup === 'calculators' }" />
-            </button>
-            <div v-if="moreOpenGroup === 'calculators'" class="mobile-more-nested">
+            <div v-if="moreOpenGroup === 'calculators'" class="mobile-more-subpanel">
+              <p class="mobile-more-subpanel__title">Calculators</p>
               <button
                 v-for="item in calculatorMenuItems"
                 :key="item.path"
                 type="button"
-                class="mobile-more-row mobile-more-row--sub"
+                class="mobile-more-subitem"
                 :class="{ 'is-active': isSidebarSubItemActive(item.path) }"
-                @click="onMoreGo(item.path)"
+                @click.stop="onMoreGo(item.path)"
               >
-                <span class="mobile-more-row__label">{{ item.label }}</span>
-                <span class="mobile-more-row__hint">{{ item.name }}</span>
+                <span class="mobile-more-subitem__label">{{ item.label }}</span>
+                <span v-if="item.name" class="mobile-more-subitem__hint">{{ item.name }}</span>
+                <iconify-icon icon="lucide:chevron-right" class="mobile-more-subitem__go" />
               </button>
             </div>
           </div>
 
-          <div class="mobile-more-card">
-          <button v-if="isSuperAdmin || user?.id === 186 || isHr" type="button" class="mobile-more-row" :class="{ 'is-active': isSidebarModuleActive('hr') }" @click="onMoreGo('/hr')">
-            <span class="mobile-more-row__icon"><img :src="hrIcon" alt="" /></span>
-            <span class="mobile-more-row__label">HR</span>
-            <iconify-icon icon="lucide:chevron-right" class="mobile-more-row__go" />
-          </button>
+          <div
+            v-if="isSuperAdmin || user?.id === 186 || isHr || canSeeMarketing || canBookPhotoshoot || filteredUsersItems.length || canControlUserAnimation || canBrowseAnnouncements || !isShowOnlyListing || settingsSidebarSections.length"
+            class="mobile-more-card"
+          >
+            <p class="mobile-more-sheet__section">More</p>
+            <div class="mobile-more-grid">
+              <button
+                v-if="isSuperAdmin || user?.id === 186 || isHr"
+                type="button"
+                class="mobile-more-tile"
+                :class="{ 'is-active': isSidebarModuleActive('hr') }"
+                @click.stop="onMoreGo('/hr')"
+              >
+                <span class="mobile-more-tile__icon"><img :src="hrIcon" alt="" /></span>
+                <span class="mobile-more-tile__label">HR</span>
+              </button>
+              <button
+                v-if="canSeeMarketing"
+                type="button"
+                class="mobile-more-tile"
+                :class="{ 'is-active': isSidebarModuleActive('marketing') }"
+                @click.stop="onMoreGo('/marketing')"
+              >
+                <span class="mobile-more-tile__icon"><iconify-icon icon="lucide:clapperboard" /></span>
+                <span class="mobile-more-tile__label">Marketing</span>
+              </button>
+              <button
+                v-if="canBookPhotoshoot"
+                type="button"
+                class="mobile-more-tile"
+                :class="{ 'is-active': isSidebarSubItemActive('/photo-shoots') }"
+                @click.stop="onMoreGo('/photo-shoots')"
+              >
+                <span class="mobile-more-tile__icon"><iconify-icon icon="lucide:camera" /></span>
+                <span class="mobile-more-tile__label">Photo Shoots</span>
+              </button>
+              <button
+                v-if="filteredUsersItems.length"
+                type="button"
+                class="mobile-more-tile mobile-more-tile--branch"
+                :class="{ 'is-active': moreOpenGroup === 'agents' || isSidebarModuleActive('agents') }"
+                :aria-expanded="moreOpenGroup === 'agents' ? 'true' : 'false'"
+                @click.stop="toggleMoreGroup('agents')"
+              >
+                <span class="mobile-more-tile__icon"><img :src="agentsIcon" alt="" /></span>
+                <span class="mobile-more-tile__label">Agents</span>
+                <span class="mobile-more-tile__badge" aria-hidden="true">
+                  <iconify-icon :icon="moreOpenGroup === 'agents' ? 'lucide:chevron-down' : 'lucide:chevron-right'" />
+                </span>
+              </button>
+              <button
+                v-if="canControlUserAnimation"
+                type="button"
+                class="mobile-more-tile"
+                :class="{ 'is-active': isSidebarSubItemActive('/animation-control') }"
+                @click.stop="onMoreGo('/animation-control')"
+              >
+                <span class="mobile-more-tile__icon"><iconify-icon icon="lucide:sparkles" /></span>
+                <span class="mobile-more-tile__label">Animation</span>
+              </button>
+              <button
+                v-if="isSuperAdmin"
+                type="button"
+                class="mobile-more-tile"
+                :class="{ 'is-active': isSidebarSubItemActive('/daily-motivation') }"
+                @click.stop="onMoreGo('/daily-motivation')"
+              >
+                <span class="mobile-more-tile__icon"><iconify-icon icon="lucide:sunrise" /></span>
+                <span class="mobile-more-tile__label">Daily Message</span>
+              </button>
+              <button
+                v-if="isSuperAdmin"
+                type="button"
+                class="mobile-more-tile"
+                :class="{ 'is-active': isSidebarSubItemActive('/system-announcements') }"
+                @click.stop="onMoreGo('/system-announcements')"
+              >
+                <span class="mobile-more-tile__icon"><iconify-icon icon="lucide:megaphone" /></span>
+                <span class="mobile-more-tile__label">Announcements</span>
+              </button>
+              <button
+                v-if="canBrowseAnnouncements"
+                type="button"
+                class="mobile-more-tile"
+                :class="{ 'is-active': isSidebarSubItemActive('/announcements') }"
+                @click.stop="onMoreGo('/announcements')"
+              >
+                <span class="mobile-more-tile__icon"><iconify-icon icon="lucide:megaphone" /></span>
+                <span class="mobile-more-tile__label">Announcements</span>
+              </button>
+              <button
+                v-if="!isShowOnlyListing"
+                type="button"
+                class="mobile-more-tile"
+                :class="{ 'is-active': isSidebarSubItemActive('/suggestion') }"
+                @click.stop="onMoreGo('/suggestion')"
+              >
+                <span class="mobile-more-tile__icon"><img :src="suggestionIcon" alt="" /></span>
+                <span class="mobile-more-tile__label">Suggestions</span>
+              </button>
+              <button
+                v-if="settingsSidebarSections.length"
+                type="button"
+                class="mobile-more-tile mobile-more-tile--branch"
+                :class="{ 'is-active': moreOpenGroup === 'settings' || isSidebarModuleActive('settings') }"
+                :aria-expanded="moreOpenGroup === 'settings' ? 'true' : 'false'"
+                @click.stop="toggleMoreGroup('settings')"
+              >
+                <span class="mobile-more-tile__icon"><img :src="roleIcon" alt="" /></span>
+                <span class="mobile-more-tile__label">Settings</span>
+                <span class="mobile-more-tile__badge" aria-hidden="true">
+                  <iconify-icon :icon="moreOpenGroup === 'settings' ? 'lucide:chevron-down' : 'lucide:chevron-right'" />
+                </span>
+              </button>
+            </div>
 
-          <button v-if="canSeeMarketing" type="button" class="mobile-more-row" :class="{ 'is-active': isSidebarModuleActive('marketing') }" @click="onMoreGo('/marketing')">
-            <span class="mobile-more-row__icon"><iconify-icon icon="lucide:clapperboard" /></span>
-            <span class="mobile-more-row__label">Marketing</span>
-            <iconify-icon icon="lucide:chevron-right" class="mobile-more-row__go" />
-          </button>
-
-          <button v-if="canBookPhotoshoot" type="button" class="mobile-more-row" :class="{ 'is-active': isSidebarSubItemActive('/photo-shoots') }" @click="onMoreGo('/photo-shoots')">
-            <span class="mobile-more-row__icon"><iconify-icon icon="lucide:camera" /></span>
-            <span class="mobile-more-row__label">Photo Shoots</span>
-            <iconify-icon icon="lucide:chevron-right" class="mobile-more-row__go" />
-          </button>
-
-          <template v-if="filteredUsersItems.length">
-            <button type="button" class="mobile-more-row" :class="{ 'is-active': isSidebarModuleActive('agents') }" :aria-expanded="moreOpenGroup === 'agents' ? 'true' : 'false'" @click="toggleMoreGroup('agents')">
-              <span class="mobile-more-row__icon"><img :src="agentsIcon" alt="" /></span>
-              <span class="mobile-more-row__label">Agents</span>
-              <iconify-icon icon="lucide:chevron-down" class="mobile-more-row__chevron" :class="{ 'is-open': moreOpenGroup === 'agents' }" />
-            </button>
-            <div v-if="moreOpenGroup === 'agents'" class="mobile-more-nested">
+            <div v-if="moreOpenGroup === 'agents'" class="mobile-more-subpanel">
+              <p class="mobile-more-subpanel__title">Agents</p>
               <button
                 v-for="item in filteredUsersItems"
                 :key="item.path"
                 type="button"
-                class="mobile-more-row mobile-more-row--sub"
+                class="mobile-more-subitem"
                 :class="{ 'is-active': isSidebarSubItemActive(item.path) }"
-                @click="onMoreGo(item.path)"
+                @click.stop="onMoreGo(item.path)"
               >
-                <span class="mobile-more-row__label">{{ item.label }}</span>
+                <span class="mobile-more-subitem__label">{{ item.label }}</span>
+                <iconify-icon icon="lucide:chevron-right" class="mobile-more-subitem__go" />
               </button>
             </div>
-          </template>
 
-          <button v-if="canControlUserAnimation" type="button" class="mobile-more-row" :class="{ 'is-active': isSidebarSubItemActive('/animation-control') }" @click="onMoreGo('/animation-control')">
-            <span class="mobile-more-row__icon"><iconify-icon icon="lucide:sparkles" /></span>
-            <span class="mobile-more-row__label">Animation</span>
-            <iconify-icon icon="lucide:chevron-right" class="mobile-more-row__go" />
-          </button>
-
-          <button v-if="isSuperAdmin" type="button" class="mobile-more-row" :class="{ 'is-active': isSidebarSubItemActive('/daily-motivation') }" @click="onMoreGo('/daily-motivation')">
-            <span class="mobile-more-row__icon"><iconify-icon icon="lucide:sunrise" /></span>
-            <span class="mobile-more-row__label">Daily Message</span>
-            <iconify-icon icon="lucide:chevron-right" class="mobile-more-row__go" />
-          </button>
-
-          <button v-if="isSuperAdmin" type="button" class="mobile-more-row" :class="{ 'is-active': isSidebarSubItemActive('/system-announcements') }" @click="onMoreGo('/system-announcements')">
-            <span class="mobile-more-row__icon"><iconify-icon icon="lucide:megaphone" /></span>
-            <span class="mobile-more-row__label">Announcements</span>
-            <iconify-icon icon="lucide:chevron-right" class="mobile-more-row__go" />
-          </button>
-
-          <button v-if="canBrowseAnnouncements" type="button" class="mobile-more-row" :class="{ 'is-active': isSidebarSubItemActive('/announcements') }" @click="onMoreGo('/announcements')">
-            <span class="mobile-more-row__icon"><iconify-icon icon="lucide:megaphone" /></span>
-            <span class="mobile-more-row__label">Announcements</span>
-            <iconify-icon icon="lucide:chevron-right" class="mobile-more-row__go" />
-          </button>
-
-          <button v-if="!isShowOnlyListing" type="button" class="mobile-more-row" :class="{ 'is-active': isSidebarSubItemActive('/suggestion') }" @click="onMoreGo('/suggestion')">
-            <span class="mobile-more-row__icon"><img :src="suggestionIcon" alt="" /></span>
-            <span class="mobile-more-row__label">Suggestions</span>
-            <iconify-icon icon="lucide:chevron-right" class="mobile-more-row__go" />
-          </button>
-
-          <div v-if="settingsSidebarSections.length" ref="moreSettingsGroupRef" class="mobile-more-group">
-            <button type="button" class="mobile-more-row" :class="{ 'is-active': isSidebarModuleActive('settings') }" :aria-expanded="moreOpenGroup === 'settings' ? 'true' : 'false'" @click="toggleMoreGroup('settings')">
-              <span class="mobile-more-row__icon"><img :src="roleIcon" alt="" /></span>
-              <span class="mobile-more-row__label">Settings</span>
-              <iconify-icon icon="lucide:chevron-down" class="mobile-more-row__chevron" :class="{ 'is-open': moreOpenGroup === 'settings' }" />
-            </button>
-            <div v-if="moreOpenGroup === 'settings'" class="mobile-more-nested">
+            <div v-if="moreOpenGroup === 'settings'" ref="moreSettingsGroupRef" class="mobile-more-subpanel">
+              <p class="mobile-more-subpanel__title">Settings</p>
               <template v-for="section in settingsSidebarSections" :key="`more-set-${section.key}`">
                 <p class="mobile-more-nested__heading">{{ section.title }}</p>
                 <button
                   v-for="item in section.items"
                   :key="`more-set-${section.key}-${item.path}`"
                   type="button"
-                  class="mobile-more-row mobile-more-row--sub"
+                  class="mobile-more-subitem"
                   :class="{ 'is-active': isSidebarSubItemActive(item.path) }"
-                  @click="onMoreGo(item.path)"
+                  @click.stop="onMoreGo(item.path)"
                 >
-                  <span class="mobile-more-row__label">{{ item.label }}</span>
+                  <span class="mobile-more-subitem__label">{{ item.label }}</span>
+                  <iconify-icon icon="lucide:chevron-right" class="mobile-more-subitem__go" />
                 </button>
               </template>
             </div>
           </div>
-          </div>
         </div>
         <div class="mobile-more-sheet__footer">
-          <button type="button" class="mobile-more-logout" @click="logoutFromMore">
+          <button type="button" class="mobile-more-logout" @click.stop="logoutFromMore">
             <iconify-icon icon="lucide:log-out" />
             <span>Log out</span>
           </button>
-          <button type="button" class="mobile-more-sheet__close" aria-label="Close" @click="closeMoreSheet">
+          <button type="button" class="mobile-more-sheet__close" aria-label="Close" @click.stop="closeMoreSheet">
             <iconify-icon icon="lucide:x" />
             <span>Close</span>
           </button>
@@ -1979,42 +2064,18 @@ function logoutFromMore() {
 function toggleMoreGroup(key) {
   const opening = moreOpenGroup.value !== key;
   moreOpenGroup.value = opening ? key : null;
-  // Settings sits at the bottom of the sheet; scroll a little so nested options
-  // aren't hidden behind Log out / Close.
-  if (opening && key === 'settings') {
-    scrollMoreSettingsIntoView();
-  }
-}
-
-async function scrollMoreSettingsIntoView() {
-  await nextTick();
-  requestAnimationFrame(() => {
-    requestAnimationFrame(() => {
-      const scrollEl = moreSheetScrollRef.value;
-      const groupEl = moreSettingsGroupRef.value;
-      if (!scrollEl || !groupEl) return;
-
-      // Only reveal the first Settings option — not the whole submenu.
-      const firstOption = groupEl.querySelector(
-        '.mobile-more-nested .mobile-more-row, .mobile-more-nested__heading'
-      );
-      const target = firstOption || groupEl.querySelector('.mobile-more-nested');
-      if (!target) return;
-
-      const scrollRect = scrollEl.getBoundingClientRect();
-      const targetRect = target.getBoundingClientRect();
-      const overflow = targetRect.bottom - scrollRect.bottom + 12;
-      if (overflow <= 0) return;
-
-      // Cap so the sheet only nudges a little.
-      const delta = Math.min(overflow, 72);
-      const reduceMotion = typeof window !== 'undefined'
-        && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      scrollEl.scrollBy({
-        top: delta,
-        behavior: reduceMotion ? 'auto' : 'smooth',
-      });
-    });
+  if (!opening) return;
+  nextTick(() => {
+    const scrollEl = moreSheetScrollRef.value;
+    if (!scrollEl) return;
+    const panel = scrollEl.querySelector('.mobile-more-subpanel');
+    if (!panel) return;
+    const scrollRect = scrollEl.getBoundingClientRect();
+    const panelRect = panel.getBoundingClientRect();
+    const overflow = panelRect.bottom - scrollRect.bottom + 12;
+    if (overflow > 0) {
+      scrollEl.scrollBy({ top: Math.min(overflow, 160), behavior: 'smooth' });
+    }
   });
 }
 
