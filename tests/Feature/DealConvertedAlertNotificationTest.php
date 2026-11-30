@@ -26,7 +26,7 @@ class DealConvertedAlertNotificationTest extends TestCase
         parent::setUp();
 
         Config::set('services.deal_converted_alert.enabled', true);
-        Config::set('services.deal_converted_alert.user_id', 1);
+        Config::set('services.deal_converted_alert.user_ids', [1, 30]);
         Cache::flush();
     }
 
@@ -128,15 +128,16 @@ class DealConvertedAlertNotificationTest extends TestCase
         );
     }
 
-    public function test_first_conversion_notifies_configured_super_admin_only(): void
+    public function test_first_conversion_notifies_configured_super_admins_only(): void
     {
         Notification::fake();
         Bus::fake();
 
-        $recipient = $this->requireConfiguredSuperAdmin();
+        $recipients = $this->requireConfiguredSuperAdmins();
+        $recipientIds = $recipients->pluck('id')->all();
 
         $otherSuper = User::query()
-            ->where('id', '!=', $recipient->id)
+            ->whereNotIn('id', $recipientIds)
             ->where('status', 'active')
             ->get()
             ->first(fn (User $u) => $u->hasRole('super_admin'));
@@ -156,19 +157,26 @@ class DealConvertedAlertNotificationTest extends TestCase
 
         app(DealConvertedNotifier::class)->notifyAfterFirstConversion($lead, $deal);
 
-        Notification::assertSentTo($recipient, DealConvertedAlertNotification::class);
+        foreach ($recipients as $recipient) {
+            Notification::assertSentTo($recipient, DealConvertedAlertNotification::class);
+        }
         if ($otherSuper) {
             Notification::assertNotSentTo($otherSuper, DealConvertedAlertNotification::class);
         }
 
-        Bus::assertDispatched(SendLeadAssignmentWebPush::class, function (SendLeadAssignmentWebPush $job) use ($recipient) {
-            return $job->userId === (int) $recipient->id
-                && $job->leadId === 55010
-                && $job->type === 'deal_converted'
-                && $job->title === 'New Lead Converted!'
-                && is_array($job->card)
-                && ($job->card['action_type'] ?? null) === 'deal_converted';
-        });
+        Notification::assertSentTimes(DealConvertedAlertNotification::class, $recipients->count());
+        Bus::assertDispatchedTimes(SendLeadAssignmentWebPush::class, $recipients->count());
+
+        foreach ($recipientIds as $userId) {
+            Bus::assertDispatched(SendLeadAssignmentWebPush::class, function (SendLeadAssignmentWebPush $job) use ($userId) {
+                return $job->userId === (int) $userId
+                    && $job->leadId === 55010
+                    && $job->type === 'deal_converted'
+                    && $job->title === 'New Lead Converted!'
+                    && is_array($job->card)
+                    && ($job->card['action_type'] ?? null) === 'deal_converted';
+            });
+        }
     }
 
     public function test_non_super_admin_configured_user_is_rejected(): void
@@ -178,7 +186,7 @@ class DealConvertedAlertNotificationTest extends TestCase
 
         $agent = User::query()
             ->where('status', 'active')
-            ->where('id', '!=', 1)
+            ->whereNotIn('id', [1, 30])
             ->get()
             ->first(fn (User $u) => ! $u->hasRole('super_admin'));
 
@@ -186,7 +194,7 @@ class DealConvertedAlertNotificationTest extends TestCase
             $this->markTestSkipped('No active non-super-admin user available.');
         }
 
-        Config::set('services.deal_converted_alert.user_id', (int) $agent->id);
+        Config::set('services.deal_converted_alert.user_ids', [(int) $agent->id]);
 
         $lead = new Lead(['id' => 55011, 'lead_name' => 'Nope']);
         $lead->exists = true;
@@ -204,7 +212,7 @@ class DealConvertedAlertNotificationTest extends TestCase
         Notification::fake();
         Bus::fake();
 
-        $this->requireConfiguredSuperAdmin();
+        $recipients = $this->requireConfiguredSuperAdmins();
 
         $lead = new Lead(['id' => 55012, 'lead_name' => 'Once Only']);
         $lead->exists = true;
@@ -215,8 +223,8 @@ class DealConvertedAlertNotificationTest extends TestCase
         $notifier->notifyAfterFirstConversion($lead);
         $notifier->notifyAfterFirstConversion($lead);
 
-        Notification::assertSentTimes(DealConvertedAlertNotification::class, 1);
-        Bus::assertDispatchedTimes(SendLeadAssignmentWebPush::class, 1);
+        Notification::assertSentTimes(DealConvertedAlertNotification::class, $recipients->count());
+        Bus::assertDispatchedTimes(SendLeadAssignmentWebPush::class, $recipients->count());
     }
 
     public function test_disabled_config_sends_nothing(): void
@@ -280,18 +288,26 @@ class DealConvertedAlertNotificationTest extends TestCase
         $this->assertStringNotContainsString('AED 0', $payload['body']);
     }
 
-    private function requireConfiguredSuperAdmin(): User
+    /**
+     * @return \Illuminate\Support\Collection<int, User>
+     */
+    private function requireConfiguredSuperAdmins(): \Illuminate\Support\Collection
     {
-        $recipient = User::query()->find(1);
-        if (! $recipient || $recipient->status !== 'active' || ! $recipient->hasRole('super_admin')) {
-            Role::findOrCreate('super_admin');
+        Role::findOrCreate('super_admin');
+
+        $recipients = collect();
+        foreach ([1, 30] as $userId) {
+            $recipient = User::query()->find($userId);
             if (! $recipient) {
-                $this->markTestSkipped('User 1 is required for deal converted alert tests.');
+                $this->markTestSkipped("User {$userId} is required for deal converted alert tests.");
             }
-            $recipient->assignRole('super_admin');
-            $recipient->forceFill(['status' => 'active'])->save();
+            if ($recipient->status !== 'active' || ! $recipient->hasRole('super_admin')) {
+                $recipient->assignRole('super_admin');
+                $recipient->forceFill(['status' => 'active'])->save();
+            }
+            $recipients->push($recipient->fresh());
         }
 
-        return $recipient;
+        return $recipients;
     }
 }

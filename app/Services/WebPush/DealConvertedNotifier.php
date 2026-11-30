@@ -7,11 +7,12 @@ use App\Models\Deal;
 use App\Models\Lead;
 use App\Models\User;
 use App\Notifications\DealConvertedAlertNotification;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Sends the premium Deal Converted alert to ONE configured Super Admin.
+ * Sends the Deal Converted OS Web Push alert to configured Super Admins.
  * Never throws — conversion must succeed even if the alert fails.
  */
 class DealConvertedNotifier
@@ -38,8 +39,8 @@ class DealConvertedNotifier
                 return;
             }
 
-            $recipient = $this->resolveRecipient();
-            if (! $recipient) {
+            $recipients = $this->resolveRecipients();
+            if ($recipients->isEmpty()) {
                 Cache::forget($this->cacheKey($leadId));
 
                 return;
@@ -47,31 +48,33 @@ class DealConvertedNotifier
 
             $payload = $this->payloadBuilder->build($lead, $deal);
 
-            try {
-                $recipient->notify(new DealConvertedAlertNotification($payload));
-            } catch (\Throwable $e) {
-                Log::warning('deal_converted.notification_failed', [
-                    'lead_id' => $leadId,
-                    'user_id' => (int) $recipient->id,
-                    'error' => $e->getMessage(),
-                ]);
-            }
+            foreach ($recipients as $recipient) {
+                try {
+                    $recipient->notify(new DealConvertedAlertNotification($payload));
+                } catch (\Throwable $e) {
+                    Log::warning('deal_converted.notification_failed', [
+                        'lead_id' => $leadId,
+                        'user_id' => (int) $recipient->id,
+                        'error' => $e->getMessage(),
+                    ]);
+                }
 
-            try {
-                SendLeadAssignmentWebPush::dispatchSync(
-                    (int) $recipient->id,
-                    $leadId,
-                    (string) $payload['title'],
-                    (string) $payload['body'],
-                    'deal_converted',
-                    is_array($payload['card'] ?? null) ? $payload['card'] : null
-                );
-            } catch (\Throwable $e) {
-                Log::warning('deal_converted.web_push_dispatch_failed', [
-                    'lead_id' => $leadId,
-                    'user_id' => (int) $recipient->id,
-                    'error' => $e::class,
-                ]);
+                try {
+                    SendLeadAssignmentWebPush::dispatchSync(
+                        (int) $recipient->id,
+                        $leadId,
+                        (string) $payload['title'],
+                        (string) $payload['body'],
+                        'deal_converted',
+                        is_array($payload['card'] ?? null) ? $payload['card'] : null
+                    );
+                } catch (\Throwable $e) {
+                    Log::warning('deal_converted.web_push_dispatch_failed', [
+                        'lead_id' => $leadId,
+                        'user_id' => (int) $recipient->id,
+                        'error' => $e::class,
+                    ]);
+                }
             }
         } catch (\Throwable $e) {
             Log::warning('deal_converted.notification_failed', [
@@ -86,38 +89,72 @@ class DealConvertedNotifier
         return (bool) config('services.deal_converted_alert.enabled', true);
     }
 
-    public function configuredUserId(): int
+    /**
+     * Configured recipient IDs (unique, positive integers).
+     *
+     * @return list<int>
+     */
+    public function configuredUserIds(): array
     {
-        return (int) config('services.deal_converted_alert.user_id', 0);
+        $raw = config('services.deal_converted_alert.user_ids', []);
+
+        if (is_string($raw)) {
+            $raw = explode(',', $raw);
+        }
+
+        if (! is_array($raw)) {
+            $legacy = (int) config('services.deal_converted_alert.user_id', 0);
+
+            return $legacy > 0 ? [$legacy] : [];
+        }
+
+        $ids = [];
+        foreach ($raw as $value) {
+            $id = (int) $value;
+            if ($id > 0) {
+                $ids[$id] = $id;
+            }
+        }
+
+        return array_values($ids);
     }
 
     /**
-     * Active Super Admin matching the configured user ID only.
+     * Active Super Admins matching the configured user IDs only.
+     *
+     * @return Collection<int, User>
      */
-    public function resolveRecipient(): ?User
+    public function resolveRecipients(): Collection
     {
-        $userId = $this->configuredUserId();
-        if ($userId < 1) {
-            return null;
+        $userIds = $this->configuredUserIds();
+        if ($userIds === []) {
+            return collect();
         }
 
-        $user = User::query()
-            ->whereKey($userId)
+        $users = User::query()
+            ->whereIn('id', $userIds)
             ->where('status', 'active')
-            ->first();
+            ->get()
+            ->keyBy('id');
 
-        if (! $user || ! $user->hasRole('super_admin')) {
-            Log::warning('deal_converted.recipient_rejected', [
-                'user_id' => $userId,
-                'exists' => (bool) $user,
-                'status' => $user?->status,
-                'has_super_admin' => $user?->hasRole('super_admin'),
-            ]);
+        $accepted = collect();
+        foreach ($userIds as $userId) {
+            $user = $users->get($userId);
+            if (! $user || ! $user->hasRole('super_admin')) {
+                Log::warning('deal_converted.recipient_rejected', [
+                    'user_id' => $userId,
+                    'exists' => (bool) $user,
+                    'status' => $user?->status,
+                    'has_super_admin' => $user?->hasRole('super_admin'),
+                ]);
 
-            return null;
+                continue;
+            }
+
+            $accepted->push($user);
         }
 
-        return $user;
+        return $accepted;
     }
 
     public function cacheKey(int $leadId): string

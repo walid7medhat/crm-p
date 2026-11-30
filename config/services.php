@@ -98,11 +98,19 @@ return [
     ],
 
     /*
-    | Premium Deal Converted alert. Fired once after a lead's first conversion.
-    | Notifies only the configured Super Admin (never all super_admins).
+    | Deal Converted OS Web Push. Fired once after a lead's first conversion.
+    | Notifies only the configured Super Admin IDs (never all super_admins).
+    | DEAL_CONVERTED_ALERT_USER_IDS takes precedence; USER_ID remains as fallback.
     */
     'deal_converted_alert' => [
         'enabled' => filter_var(env('DEAL_CONVERTED_ALERT_ENABLED', true), FILTER_VALIDATE_BOOLEAN),
+        'user_ids' => array_values(array_filter(array_map(
+            'intval',
+            explode(',', (string) env(
+                'DEAL_CONVERTED_ALERT_USER_IDS',
+                (string) env('DEAL_CONVERTED_ALERT_USER_ID', '1,30')
+            ))
+        ), fn (int $id) => $id > 0)),
         'user_id' => (int) env('DEAL_CONVERTED_ALERT_USER_ID', 1),
     ],
 
