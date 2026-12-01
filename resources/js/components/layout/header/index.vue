@@ -1564,6 +1564,7 @@ const settingsSidebarSections = computed(() => {
     system.push({ path: '/logs', label: 'Logs', icon: 'lucide:scroll-text' });
     system.push({ path: '/logs/user-history', label: 'User History', icon: 'lucide:user-search' });
     system.push({ path: '/settings/maintenance', label: 'Maintenance Mode', icon: 'lucide:construction' });
+    system.push({ path: '/settings/uae-national-day', label: 'UAE National Day', icon: 'lucide:flag' });
     system.push({ path: '/agent-performance', label: 'Agent Performance', iconSrc: agentsIcon.value });
     system.push({ path: '/import-pitrix', label: 'Import Leads', iconSrc: leadsIcon.value });
     system.push({ path: '/sync-bitrix-leads', label: 'Sync Leads', iconSrc: leadsIcon.value });

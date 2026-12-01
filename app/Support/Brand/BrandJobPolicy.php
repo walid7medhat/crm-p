@@ -48,6 +48,7 @@ class BrandJobPolicy
      */
     public const COMMANDS = [
         'live-watch:cleanup' => 'global_shared', // TTL cleanup of ephemeral watch rows
+        'celebrations:uae-national-day' => 'global_shared', // One platform row, same as maintenance
         'cloudflare:refresh-ips' => 'global_shared', // Platform trusted-proxy CIDR refresh
         // Safety net: leads/deals of Admin Luxvant agents that came in via OIA
         // integrations or bulk updates (no model events) → brand_key luxvant.

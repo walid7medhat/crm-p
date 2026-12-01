@@ -150,6 +150,21 @@ Route::middleware(['jwt.auth', 'role:super_admin'])->prefix('maintenance')->grou
     Route::put('/', [\App\Http\Controllers\Api\MaintenanceController::class, 'update']);
 });
 
+// UAE National Day — any signed-in user can read the render state.
+// Start, stop, preview, and settings are super_admin on the server.
+Route::middleware(['jwt.auth'])->get(
+    'celebrations/uae-national-day/status',
+    [\App\Http\Controllers\Api\UaeNationalDayController::class, 'status']
+);
+Route::middleware(['jwt.auth', 'role:super_admin'])->prefix('celebrations/uae-national-day')->group(function () {
+    Route::get('/', [\App\Http\Controllers\Api\UaeNationalDayController::class, 'show']);
+    Route::put('/settings', [\App\Http\Controllers\Api\UaeNationalDayController::class, 'update']);
+    Route::post('/start', [\App\Http\Controllers\Api\UaeNationalDayController::class, 'start']);
+    Route::post('/stop', [\App\Http\Controllers\Api\UaeNationalDayController::class, 'stop']);
+    Route::post('/preview', [\App\Http\Controllers\Api\UaeNationalDayController::class, 'preview']);
+    Route::delete('/preview', [\App\Http\Controllers\Api\UaeNationalDayController::class, 'endPreview']);
+});
+
 Route::post('auth/register', [AuthController::class, 'register'])
         ->middleware('throttle:auth-login');
     Route::post('auth/login', [AuthController::class, 'login'])

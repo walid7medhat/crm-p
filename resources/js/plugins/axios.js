@@ -169,6 +169,9 @@ function attachAuthInterceptor(client) {
     // Stage badge totals + temp/call chips: one request fired right after the board —
     // queuing it behind the post-board shell flood left the chips empty for seconds.
     const isBoardStageCounts = url.includes('/stages/kanban/stage-counts')
+    // National Day status is one small request. Lead-open must not cancel it,
+    // or the celebration never appears on a lead that opens with the page.
+    const isCelebrationStatus = url.includes('/celebrations/uae-national-day/status')
     // The pool list must not wait behind the kanban board request, or the cards
     // stay blank until that board call finishes (often only after a refresh).
     const isDeferrableShell =
@@ -177,7 +180,8 @@ function attachAuthInterceptor(client) {
       !isLeadOpenCritical &&
       !isSmartSearch &&
       !isBoardCardSettings &&
-      !isBoardStageCounts
+      !isBoardStageCounts &&
+      !isCelebrationStatus
     if (isDeferrableShell) {
       await waitForLeadBoardPriority()
       // Allow prioritizeLeadOpen() to free HTTP slots occupied by SAC/dashboard/config.

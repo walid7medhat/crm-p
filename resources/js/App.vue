@@ -16,6 +16,7 @@
     <LoginWelcomeSplash v-if="showLayout" />
     <AppLoader :show="isAppLoading" label="Loading" @hidden="onLoaderHidden" />
     <BirthdayCelebrationLayer :enabled="showLayout && !isAppLoading" />
+    <UaeNationalDayLayer v-if="showLayout && !isAppLoading" />
     <SystemCampaignPopup v-if="showLayout" />
     <ShortcutDock v-if="showLayout && !isAppLoading">
       <ChatFloatingButton
@@ -91,6 +92,7 @@ import NavProgressBar from './components/layout/NavProgressBar.vue'
 // blocking the first paint on a cold/incognito load.
 const ChatPopup = defineAsyncComponent(() => import('./components/chat/ChatPopup.vue'))
 const BirthdayCelebrationLayer = defineAsyncComponent(() => import('./components/layout/BirthdayCelebrationLayer.vue'))
+const UaeNationalDayLayer = defineAsyncComponent(() => import('./components/layout/UaeNationalDayLayer.vue'))
 const LoginWelcomeSplash = defineAsyncComponent(() => import('./components/layout/LoginWelcomeSplash.vue'))
 const MobilePushToggle = defineAsyncComponent(() => import('./components/layout/MobilePushToggle.vue'))
 const PropertyDetailsModal = defineAsyncComponent(() => import('./components/listings/PropertyDetailsModal.vue'))
@@ -122,6 +124,8 @@ import { useLeadViewModal, initLeadViewModal, checkUrlForLead, preloadLeadViewMo
 import { useImpersonation } from './composables/useImpersonation.js'
 import MaintenanceScreen from './components/maintenance/MaintenanceScreen.vue'
 import { useMaintenanceMode } from './composables/useMaintenanceMode.js'
+import { resetUaeNationalDay, startUaeNationalDayWatch } from './composables/useUaeNationalDay.js'
+import { resolveAuthToken } from './plugins/axios'
 import {
   isLeadBoardPriorityHeld,
   waitForLeadBoardPriority,
@@ -134,6 +138,7 @@ export default {
     NavProgressBar,
     LoginWelcomeSplash,
     BirthdayCelebrationLayer,
+    UaeNationalDayLayer,
     MaintenanceScreen,
     SystemCampaignPopup,
     DailyEdgeLayer,
@@ -301,11 +306,13 @@ export default {
         resetSidebarLayout()
         stopLocationTracking()
         stopLiveWatchClient()
+        if (!resolveAuthToken()) resetUaeNationalDay()
         return
       }
       // Foreground-only: polls while CRM is open/visible; pauses when the tab is hidden.
       startLocationTracking()
       startLiveWatchClient(router)
+      startUaeNationalDayWatch()
     }, { immediate: true })
 
     watch(

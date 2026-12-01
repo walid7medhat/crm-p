@@ -135,6 +135,10 @@ return Application::configure(basePath: dirname(__DIR__))
             ->twiceDaily(9, 15)->timezone('Asia/Dubai')->name('brand:marketing:send-reminders')->withoutOverlapping();
         $schedule->command('brand:run', ['birthdays:celebrate'])
             ->dailyAt('08:00')->name('brand:birthdays:celebrate');
+        // Dubai date window only. Manual start/stop override this. No-op unless the state flips.
+        $schedule->command('brand:run', ['celebrations:uae-national-day'])
+            ->everyFiveMinutes()->timezone('Asia/Dubai')->name('brand:celebrations:uae-national-day')
+            ->withoutOverlapping();
         $schedule->command('brand:run', ['matches:scan-quiet'])
             ->dailyAt('07:45')->timezone('Asia/Dubai')->name('brand:matches:scan-quiet')->withoutOverlapping()->runInBackground();
         $schedule->command('brand:run', ['evaluations:check-due'])

@@ -29,6 +29,7 @@
               <span class="lead-board-id__name">{{ leadBoardFirstName }} <span aria-hidden="true">👋</span></span>
             </button>
             <div class="kanban-mob-toolbar__actions">
+              <UaeNationalDayBadge />
               <!-- The lead-board header replaces the title switcher, so keep a way into Lead Pool. -->
               <button
                 v-if="moduleHeaderTabs.length > 1"
@@ -78,6 +79,7 @@
             </span>
           </div>
           <div class="kanban-mob-toolbar__actions">
+            <UaeNationalDayBadge />
             <div
               v-if="isDealRoute"
               class="deals-layout-switch deals-layout-switch--mobile"
@@ -514,6 +516,7 @@
       </div>
 
       <div class="navbar-header-right">
+        <UaeNationalDayBadge />
         <BranchViewSwitch v-if="isDashboardHome" class="navbar-branch-view navbar-branch-view--right" />
         <OiaSmartSearchLaunch
           v-if="isDashboardHome"
@@ -989,6 +992,7 @@ import { useBrand, brandEmailSuffix } from '@/composables/useBrand.js';
 import BranchViewSwitch from './BranchViewSwitch.vue';
 import { useMobileNavigation } from '@/composables/useMobileNavigation.js';
 import { setBirthdayBackgroundActive, useBirthdayCelebrationBanner } from '@/composables/useBirthdayCelebrationBanner.js';
+import UaeNationalDayBadge from '@/components/layout/UaeNationalDayBadge.vue';
 import { useSidebarCounts } from '@/composables/useSidebarCounts.js';
 import { usePageHeaderTabs, selectPageHeaderTab } from '@/composables/usePageHeaderTabs.js';
 import NotificationBell from '@/components/NotificationBell.vue';

@@ -22,6 +22,7 @@ const baseRoutes = [
     { path: '/settings/foreign-access', component: () => import('./pages/settings/foreign-access.vue'), meta: { requiresAuth: true, requiresSuperAdmin: true } },
     { path: '/settings/request-monitor', component: () => import('./pages/settings/request-monitor.vue'), meta: { requiresAuth: true, requiresSuperAdmin: true } },
     { path: '/settings/maintenance', component: () => import('./pages/settings/MaintenanceModeAdmin.vue'), meta: { requiresAuth: true, requiresSuperAdmin: true } },
+    { path: '/settings/uae-national-day', component: () => import('./pages/settings/UaeNationalDayAdmin.vue'), meta: { requiresAuth: true, requiresSuperAdmin: true } },
     { path: '/tracking', component: () => import('./pages/tracking/index.vue'), meta: { requiresAuth: true, requiresSuperAdmin: true } },
     { path: '/evaluations/:id', component: () => import('./pages/evaluations/FillEvaluation.vue'), meta: { requiresAuth: true } },
     { path: '/import-pitrix', component: () => import('./components/kanban/leadList/ImportPitrix.vue'), meta: { requiresAuth: true, requiresAdmin: true } },
