@@ -302,10 +302,15 @@ onUnmounted(() => {
 /* Listing cards and the create-listing form. Lead and deal lists stay on the rule above. */
 :global(html.uae-national-day-on .property-listing-card),
 :global(html.uae-national-day-on .ml-card),
-:global(html.uae-national-day-on .top-search-toolbar),
 :global(html.uae-national-day-on .property-form-page) {
   position: relative;
   z-index: 1;
+}
+
+/* Search menus open out of this bar. It has to sit above the cards or they cover every popup. */
+:global(html.uae-national-day-on .top-search-toolbar) {
+  position: relative;
+  z-index: 5;
 }
 
 /* Marketing board, calendar, bookings, and analytics. */
