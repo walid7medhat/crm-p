@@ -9,6 +9,15 @@
       >
         <div class="lwa__pulse" aria-hidden="true" />
         <div class="lwa__body">
+          <button
+            type="button"
+            class="lwa__close"
+            aria-label="Close Live Watch"
+            title="Close"
+            @click="dismiss"
+          >
+            <iconify-icon icon="lucide:x" width="14" height="14" />
+          </button>
           <div class="lwa__row">
             <span class="lwa__dot" title="Online" />
             <div class="lwa__text">
@@ -53,11 +62,14 @@ import {
 
 /** Echo carries live transitions; polling is a safety net (was 12s — too chatty). */
 const POLL_MS = 30_000
+/** Hide the card for this online session only; a new session shows it again. */
+const DISMISS_KEY = 'live-watch-alert-dismissed'
 
 const presence = ref(null)
 const muted = ref(isLiveWatchSirenMuted())
 const soundBlocked = ref(false)
 const nowTick = ref(Date.now())
+const dismissedKey = ref(readDismissedKey())
 let tickTimer = null
 let pollTimer = null
 let channel = null
@@ -81,10 +93,24 @@ const isSuperAdmin = computed(() => {
   }
 })
 
+function presenceSessionKey(p) {
+  if (!p) return ''
+  return String(p.transition_id || `${p.monitored_user_id || ''}:${p.online_since || ''}`)
+}
+
+function readDismissedKey() {
+  try {
+    return sessionStorage.getItem(DISMISS_KEY) || ''
+  } catch {
+    return ''
+  }
+}
+
 const showAlert = computed(() => (
   isSuperAdmin.value
   && Boolean(presence.value?.is_online)
   && Boolean(presence.value?.monitored_user_id || presence.value?.monitored_user)
+  && presenceSessionKey(presence.value) !== dismissedKey.value
 ))
 
 const displayName = computed(() => (
@@ -218,6 +244,17 @@ async function fetchPresence({ fromHydrate = false } = {}) {
   }
 }
 
+function dismiss() {
+  const key = presenceSessionKey(presence.value)
+  if (!key) return
+  dismissedKey.value = key
+  try {
+    sessionStorage.setItem(DISMISS_KEY, key)
+  } catch {
+    /* ignore */
+  }
+}
+
 async function toggleMute() {
   muted.value = !muted.value
   setLiveWatchSirenMuted(muted.value)
@@ -295,7 +332,29 @@ onBeforeUnmount(() => {
   pointer-events: none;
 }
 .lwa__body { position: relative; }
+.lwa__close {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.8;
+  padding: 0;
+}
+.lwa__close:hover {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.16);
+}
 .lwa__row { display: flex; gap: 10px; align-items: flex-start; }
+.lwa__text { min-width: 0; padding-right: 22px; }
 .lwa__dot {
   width: 10px;
   height: 10px;
