@@ -274,10 +274,17 @@ class Deal extends Model
             $subordinatesIds = $user->hasRole('branch_admin')
                 ? $user->getBranchAdminSubordinateIds()
                 : $user->getAllSubordinatesIds();
-            $query->whereIn(
-                'responsible_person_id',
-                array_merge($subordinatesIds, [$user->id])
-            );
+            $visibleIds = array_merge($subordinatesIds, [$user->id]);
+            if ($user->hasRole('branch_admin')) {
+                // Branch admins may create a deal for a sales agent in another branch —
+                // keep those deals visible to them through created_by.
+                $query->where(function ($q) use ($visibleIds, $user) {
+                    $q->whereIn('responsible_person_id', $visibleIds)
+                        ->orWhere('created_by', $user->id);
+                });
+            } else {
+                $query->whereIn('responsible_person_id', $visibleIds);
+            }
         } elseif (!$user->hasRole('super_admin') && $user->id != 30 && $user->id != 33) {
             $query->where('responsible_person_id', $user->id);
         }

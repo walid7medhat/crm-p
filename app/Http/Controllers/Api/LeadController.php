@@ -971,7 +971,7 @@ class LeadController extends Controller
                             $allowedIds[] = (int) $user->id; // assign to themselves
                         }
                         if (!in_array((int) $leadData['responsible_person_id'], array_map('intval', $allowedIds), true)
-                            && !$this->isCrossBranchAdminTarget($user, (int) $leadData['responsible_person_id'])) {
+                            && !$this->isCrossBranchTarget($user, (int) $leadData['responsible_person_id'])) {
                             return ApiResponse::error('You can only assign responsible person from your team', 403);
                         }
                     }
@@ -1274,7 +1274,7 @@ class LeadController extends Controller
                 $subordinatesIds[] = (int) $user->id; // assign to themselves
             }
             if (!in_array($request->responsible_person_id, $subordinatesIds)
-                && !$this->isCrossBranchAdminTarget($user, (int) $request->responsible_person_id)) {
+                && !$this->isCrossBranchTarget($user, (int) $request->responsible_person_id)) {
                 return ApiResponse::error('You can only assign responsible person from your team', 403);
             }
         }
@@ -1540,8 +1540,11 @@ class LeadController extends Controller
             // Branch admins also get every user with the admin role, in ANY branch, so a
             // lead can be handed to another branch (allowed in update / assignResponsiblePerson).
             $includeAllAdmins = $user->hasRole('branch_admin');
+            // Branch admins (only them) can give a lead / deal to an agent in ANY branch,
+            // so list other branches' agents too.
+            $includeAllBranchAgents = $user->hasRole('branch_admin');
 
-            $base->where(function ($q) use ($scopeIds, $roles, $extraIds, $includeAllAdmins) {
+            $base->where(function ($q) use ($scopeIds, $roles, $extraIds, $includeAllAdmins, $includeAllBranchAgents) {
                 $q->where(function ($q) use ($scopeIds, $roles) {
                     $q->role($roles)->whereIn('users.id', $scopeIds);
                 });
@@ -1551,6 +1554,11 @@ class LeadController extends Controller
                 if ($includeAllAdmins) {
                     $q->orWhere(function ($q) {
                         $q->role('admin')->whereNotNull('users.parent_id');
+                    });
+                }
+                if ($includeAllBranchAgents) {
+                    $q->orWhere(function ($q) use ($roles) {
+                        $q->role($roles)->whereNotNull('users.parent_id');
                     });
                 }
             });
@@ -1577,7 +1585,9 @@ class LeadController extends Controller
         }
         // Accountants also see inactive users: deal commissions are often settled after the
         // agent has left, so the deal's responsible person / split agent must stay pickable.
-        if(!auth()->user()->hasAnyRole('branch_admin','admin','super_admin','accountant')){
+        // OIA: only active users are assignable, for every role.
+        if (app(\App\Support\Brand\BrandContext::class)->isOia()
+            || !auth()->user()->hasAnyRole('branch_admin','admin','super_admin','accountant')) {
             $listQuery=$listQuery->where('status','active');
         }
 
@@ -1618,10 +1628,10 @@ class LeadController extends Controller
 }
 
     /**
-     * A branch_admin may also hand a lead to any user with the admin role in ANY branch
+     * A branch_admin may also hand a lead to an admin / agent in ANY branch
      * (shown in their assign list — getAvailableResponsiblePersons).
      */
-    private function isCrossBranchAdminTarget(User $user, int $targetId): bool
+    private function isCrossBranchTarget(User $user, int $targetId): bool
     {
         if (! $user->hasRole('branch_admin') || $targetId <= 0) {
             return false;
@@ -1632,7 +1642,7 @@ class LeadController extends Controller
         return $target
             // && $target->status === 'active'
             && $target->parent_id !== null
-            && $target->hasRole('admin');
+            && $target->hasAnyRole(['admin', 'branch_admin', 'manager', 'team_lead', 'sales']);
     }
 
     /**

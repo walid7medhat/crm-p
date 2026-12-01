@@ -563,7 +563,9 @@ class DealController extends Controller
                 return ApiResponse::error('User not found', 404);
             }
 
-            if (!($user->hasRole('admin') || $user->hasRole('super_admin'))) {
+            // branch_admin may hand a deal to an agent in any branch (same list as the
+            // ?context=deal responsible-person picker).
+            if (!($user->hasRole('admin') || $user->hasRole('super_admin') || $user->hasRole('branch_admin'))) {
                 $subordinatesIds = $user->hasRole('branch_admin')
                     ? $user->getBranchAdminSubordinateIds()
                     : $user->getAllSubordinatesIds();

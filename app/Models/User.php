@@ -612,14 +612,19 @@ class User extends Authenticatable implements JWTSubject, CanResetPasswordContra
 
         $newLeadStageId = $this->unassignedNewLeadStageId();
         $sharedBranch = $this->sharedLeadsBranchName();
-        if (! $newLeadStageId && ! $sharedBranch) {
+        // branch_admin: leads they added for an agent in another branch stay visible to them.
+        $addedById = $this->hasRole('branch_admin') ? (int) $this->id : null;
+        if (! $newLeadStageId && ! $sharedBranch && ! $addedById) {
             $leadsQuery->whereIn('responsible_person_id', $scopeIds);
 
             return;
         }
 
-        $leadsQuery->where(function ($q) use ($scopeIds, $newLeadStageId, $sharedBranch) {
+        $leadsQuery->where(function ($q) use ($scopeIds, $newLeadStageId, $sharedBranch, $addedById) {
             $q->whereIn('responsible_person_id', $scopeIds);
+            if ($addedById) {
+                $q->orWhere('added_by', $addedById);
+            }
             if ($newLeadStageId) {
                 $q->orWhere(function ($q) use ($newLeadStageId) {
                     $q->where('responsible_person_id', 1)
@@ -716,6 +721,11 @@ class User extends Authenticatable implements JWTSubject, CanResetPasswordContra
             return true;
         }
 
+        // branch_admin: leads they added for an agent in another branch (applyLeadResponsibleScope()).
+        if ($this->hasRole('branch_admin') && (int) $lead->added_by === (int) $this->id) {
+            return true;
+        }
+
         // branch_admin / show-branch-leads: whole branch (see getBranchAdminSubordinateIds()).
         return in_array($lead->responsible_person_id, $this->leadScopeUserIds());
     }
@@ -743,6 +753,10 @@ class User extends Authenticatable implements JWTSubject, CanResetPasswordContra
                 ? $this->getBranchAdminSubordinateIds()
                 : $this->getAllSubordinatesIds();
             if (in_array($deal->responsible_person_id, array_merge($subordinatesIds, [$this->id]))) {
+                return true;
+            }
+            // Branch admin: deals they created for another branch's agent (see Deal::scopeVisibleFor).
+            if ($this->hasRole('branch_admin') && (int) $deal->created_by === (int) $this->id) {
                 return true;
             }
         } elseif ((int) $deal->responsible_person_id === (int) $this->id) {
