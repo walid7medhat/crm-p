@@ -314,6 +314,14 @@ onUnmounted(() => {
   z-index: 1;
 }
 
+/* Phone scroll areas trap card z-index, so the whole page content sits above the flag. */
+@media (max-width: 768px) {
+  :global(html.uae-national-day-on #app main.dashboard-main) {
+    position: relative;
+    z-index: 1;
+  }
+}
+
 .uae-nd__glow {
   position: absolute;
   inset: 0;
