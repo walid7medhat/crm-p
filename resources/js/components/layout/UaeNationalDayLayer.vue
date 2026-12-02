@@ -325,6 +325,11 @@ onUnmounted(() => {
     position: relative;
     z-index: 1;
   }
+
+  /* The centered page title sits under the badge. Hide it only while the event is on. */
+  :global(html.uae-national-day-on .kanban-mob-lead-select-wrap--title) {
+    visibility: hidden;
+  }
 }
 
 .uae-nd__glow {
