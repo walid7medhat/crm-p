@@ -72,10 +72,18 @@
               aria-haspopup="menu"
               @click="toggleKanbanSwitch"
             >
-              {{ kanbanMobileTitle }}
+              <span class="mob-nav-title-slot">
+                <Transition name="mob-nav-title">
+                  <span :key="kanbanMobileTitle" class="mob-nav-title">{{ kanbanMobileTitle }}</span>
+                </Transition>
+              </span>
             </button>
             <span v-else class="kanban-mob-title-btn kanban-mob-title-btn--static">
-              {{ showMobileHeaderBack ? mobileDetailTitle : kanbanMobileTitle }}
+              <span class="mob-nav-title-slot">
+                <Transition name="mob-nav-title">
+                  <span :key="animatedMobileTitle" class="mob-nav-title">{{ animatedMobileTitle }}</span>
+                </Transition>
+              </span>
             </span>
           </div>
           <div class="kanban-mob-toolbar__actions">
@@ -1424,6 +1432,10 @@ const kanbanMobileTitle = computed(() => {
   const tab = moduleHeaderTabs.value.find((item) => item.id === mobileHeaderTabValue.value);
   return tab?.label || mobileModuleLabel.value;
 });
+
+const animatedMobileTitle = computed(() => (
+  showMobileHeaderBack.value ? mobileDetailTitle.value : kanbanMobileTitle.value
+));
 
 const showLeadBoardHeader = computed(() => (
   isMobileViewport.value
@@ -5806,6 +5818,44 @@ body:has(.modal.show, [class*="modal-overlay"], .complete-fields-overlay, .date-
     white-space: nowrap;
   }
 
+  .kanban-mob-title-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+  }
+
+  .mob-nav-title-slot {
+    display: grid;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .mob-nav-title {
+    grid-area: 1 / 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mob-nav-title-enter-active,
+  .mob-nav-title-leave-active {
+    transition:
+      opacity 320ms ease,
+      transform 480ms cubic-bezier(0.22, 1.25, 0.36, 1);
+  }
+
+  .mob-nav-title-enter-from {
+    opacity: 0;
+    transform: translate3d(0, 5px, 0);
+  }
+
+  .mob-nav-title-leave-to {
+    opacity: 0;
+    transform: translate3d(0, -5px, 0);
+  }
+
   .kanban-mob-search-row {
     display: flex;
     align-items: center;
@@ -6149,9 +6199,17 @@ body:has(.modal.show, [class*="modal-overlay"], .complete-fields-overlay, .date-
   .sidebar-mobile-toggle,
   .module-tab-select,
   .kanban-mob-title-btn,
+  .mob-nav-title-enter-active,
+  .mob-nav-title-leave-active,
   .lead-board-add,
   .kanban-switch-option {
     transition: none;
+  }
+
+  .mob-nav-title-enter-from,
+  .mob-nav-title-leave-to {
+    opacity: 1;
+    transform: none;
   }
 
   .navbar-header .back-button:hover,

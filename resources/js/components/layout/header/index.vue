@@ -465,16 +465,45 @@
   <Teleport to="body">
     <nav
       v-if="isCompactNav"
+      ref="mobileTabBarRef"
       class="mobile-tab-bar"
-      :class="{ 'mobile-tab-bar--no-create': !showCreateAction }"
+      :class="{ 'mobile-tab-bar--no-create': !showCreateAction, 'is-dragging': tabDragging }"
       aria-label="Primary"
     >
+      <svg class="mobile-tab-bar__plate" :viewBox="`0 0 ${plateW} ${plateH}`" aria-hidden="true">
+        <defs>
+          <linearGradient id="tabPlateRim" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="rgba(212, 175, 55, 0.2)" />
+            <stop offset="62%" stop-color="rgba(212, 175, 55, 0.45)" />
+            <stop offset="100%" stop-color="#d4af37" />
+          </linearGradient>
+        </defs>
+        <path :d="platePath" fill="#ffffff" stroke="url(#tabPlateRim)" stroke-width="1.5" />
+      </svg>
+      <span
+        class="mobile-tab-bar__bead"
+        :class="{ 'is-on': tabBeadOn, 'is-dragging': tabDragging }"
+        :style="tabBeadStyle"
+        role="slider"
+        aria-label="Drag to switch menu"
+        :aria-valuetext="beadLabel"
+        tabindex="0"
+        @pointerdown="onBeadPointerDown"
+        @pointermove="onBeadPointerMove"
+        @pointerup="onBeadPointerUp"
+        @pointercancel="onBeadPointerUp"
+        @keydown="onBeadKeydown"
+      >
+        <iconify-icon :icon="beadIcon" color="#733E87" />
+        <span class="mobile-tab-bar__bead-label">{{ beadLabel }}</span>
+      </span>
       <div class="mobile-tab-bar__group">
         <router-link :to="compactHomePath" custom v-slot="{ href, navigate }">
           <a
+            ref="tabHomeRef"
             :href="href"
             class="mobile-tab-bar__item"
-            :class="{ 'is-active': isHomeTabActive }"
+            :class="{ 'is-active': isHomeTabActive, 'is-selected': tabBeadOn && shownTabKey === 'home' }"
             @click="onTabHome(navigate, $event)"
           >
             <iconify-icon icon="lucide:layout-grid" class="mobile-tab-bar__icon" />
@@ -483,9 +512,10 @@
         </router-link>
         <router-link v-if="showTabLeads" to="/kanban" custom v-slot="{ href, navigate }">
           <a
+            ref="tabLeadsRef"
             :href="href"
             class="mobile-tab-bar__item"
-            :class="{ 'is-active': isCoreDockLeadsActive && !isMobileMenuOpen }"
+            :class="{ 'is-active': isCoreDockLeadsActive && !isMobileMenuOpen, 'is-selected': tabBeadOn && shownTabKey === 'leads' }"
             @click="onTabLeads(navigate, $event)"
           >
             <iconify-icon icon="lucide:inbox" class="mobile-tab-bar__icon" />
@@ -508,9 +538,10 @@
       <div class="mobile-tab-bar__group">
         <router-link v-if="showTabListings" :to="crmListingsFlatPath" custom v-slot="{ href, navigate }">
           <a
+            ref="tabListingsRef"
             :href="href"
             class="mobile-tab-bar__item"
-            :class="{ 'is-active': isListingsTabActive && !isMobileMenuOpen }"
+            :class="{ 'is-active': isListingsTabActive && !isMobileMenuOpen, 'is-selected': tabBeadOn && shownTabKey === 'listings' }"
             @click="onTabListings(navigate, $event)"
           >
             <iconify-icon icon="lucide:building-2" class="mobile-tab-bar__icon" />
@@ -518,9 +549,13 @@
           </a>
         </router-link>
         <button
+          ref="tabMoreRef"
           type="button"
           class="mobile-tab-bar__item"
-          :class="{ 'is-active': isMobileViewport ? showMoreSheet : isMobileMenuOpen }"
+          :class="{
+            'is-active': isMobileViewport ? showMoreSheet : isMobileMenuOpen,
+            'is-selected': tabBeadOn && shownTabKey === 'more',
+          }"
           :aria-expanded="(isMobileViewport ? showMoreSheet : isMobileMenuOpen) ? 'true' : 'false'"
           @click="onTabMore"
         >
@@ -2131,6 +2166,408 @@ function onTabMore() {
   toggleMobileMenu();
 }
 
+const mobileTabBarRef = ref(null);
+const tabHomeRef = ref(null);
+const tabLeadsRef = ref(null);
+const tabListingsRef = ref(null);
+const tabMoreRef = ref(null);
+const tabBeadOn = ref(false);
+const tabDragging = ref(false);
+const tabBeadStyle = ref({ transform: 'translate3d(0px, 0px, 0)' });
+const plateW = ref(320);
+const plateH = ref(62);
+const platePath = ref('M 24 0 H 296 A 24 24 0 0 1 320 24 V 38 A 24 24 0 0 1 296 62 H 24 A 24 24 0 0 1 0 38 V 24 A 24 24 0 0 1 24 0 Z');
+const dragPreviewKey = ref(null);
+const BEAD_R = 22;
+const BEAD_Y = 2;
+const SHOULDER = 16;
+let tabBeadX = 0;
+let tabBarObserver = null;
+let tabBarObserved = null;
+let beadAnim = 0;
+let snapKey = null;
+let beadPointer = null;
+let beadGrabbed = false;
+let beadStartX = 0;
+let centerCache = [];
+const TAB_META = {
+  home: { icon: 'lucide:layout-grid', label: 'Home' },
+  leads: { icon: 'lucide:inbox', label: 'Leads' },
+  listings: { icon: 'lucide:building-2', label: 'Listings' },
+  more: { icon: 'lucide:sparkles', label: 'More' },
+};
+
+const activeTabKey = computed(() => {
+  if (!isCompactNav.value) return null;
+  const moreOpen = isMobileViewport.value ? showMoreSheet.value : isMobileMenuOpen.value;
+  if (moreOpen) return 'more';
+  if (showTabListings.value && isListingsTabActive.value && !isMobileMenuOpen.value) return 'listings';
+  if (showTabLeads.value && isCoreDockLeadsActive.value && !isMobileMenuOpen.value) return 'leads';
+  if (isHomeTabActive.value) return 'home';
+  return null;
+});
+
+const shownTabKey = computed(() => dragPreviewKey.value || activeTabKey.value);
+const beadIcon = computed(() => TAB_META[shownTabKey.value]?.icon || TAB_META.home.icon);
+const beadLabel = computed(() => TAB_META[shownTabKey.value]?.label || '');
+
+const tabBeadLayoutKey = computed(() => [
+  activeTabKey.value || '',
+  showTabLeads.value ? '1' : '0',
+  showTabListings.value ? '1' : '0',
+  showCreateAction.value ? '1' : '0',
+  isCompactNav.value ? '1' : '0',
+].join('|'));
+
+function tabTargetEl(key) {
+  if (key === 'home') return tabHomeRef.value;
+  if (key === 'leads') return tabLeadsRef.value;
+  if (key === 'listings') return tabListingsRef.value;
+  if (key === 'more') return tabMoreRef.value;
+  return null;
+}
+
+function tabMotionReduced() {
+  return typeof window !== 'undefined'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function roundPath(value) {
+  return Math.round(value * 10) / 10;
+}
+
+function shoulderReach(s, rB, by) {
+  const gap = s - by;
+  const hyp = s + rB;
+  const inner = hyp * hyp - gap * gap;
+  return inner > 0 ? Math.sqrt(inner) : 0;
+}
+
+function fitShoulder(maxReach) {
+  if (shoulderReach(SHOULDER, BEAD_R, BEAD_Y) <= maxReach) return SHOULDER;
+  let lo = 6;
+  let hi = SHOULDER;
+  let best = 6;
+  for (let i = 0; i < 8; i += 1) {
+    const mid = (lo + hi) / 2;
+    if (shoulderReach(mid, BEAD_R, BEAD_Y) <= maxReach) {
+      best = mid;
+      lo = mid;
+    } else {
+      hi = mid;
+    }
+  }
+  return best;
+}
+
+function plainPlate(w, h) {
+  const rad = Math.min(24, h / 2 - 1);
+  return [
+    `M ${rad} 0`,
+    `H ${roundPath(w - rad)}`,
+    `A ${rad} ${rad} 0 0 1 ${roundPath(w)} ${rad}`,
+    `V ${roundPath(h - rad)}`,
+    `A ${rad} ${rad} 0 0 1 ${roundPath(w - rad)} ${roundPath(h)}`,
+    `H ${rad}`,
+    `A ${rad} ${rad} 0 0 1 0 ${roundPath(h - rad)}`,
+    `V ${rad}`,
+    `A ${rad} ${rad} 0 0 1 ${rad} 0`,
+    'Z',
+  ].join(' ');
+}
+
+function meniscusPlate(w, h, cx, velocity) {
+  const rad = Math.min(24, h / 2 - 1);
+  const mag = Math.max(0, Math.min(1, Math.abs(velocity) / 14));
+  const eq = Math.sign(velocity) || 0;
+  const roomL = Math.max(8, cx - (rad + 8));
+  const roomR = Math.max(8, w - (rad + 8) - cx);
+  const sL = fitShoulder(roomL) * (1 + 0.05 * mag + 0.28 * eq);
+  const sR = fitShoulder(roomR) * (1 + 0.05 * mag - 0.28 * eq);
+  const reachL = Math.min(shoulderReach(sL, BEAD_R, BEAD_Y), roomL);
+  const reachR = Math.min(shoulderReach(sR, BEAD_R, BEAD_Y), roomR);
+  const left = cx - reachL;
+  const right = cx + reachR;
+  const leftTan = tangentPoint(cx, -1, sL, reachL);
+  const rightTan = tangentPoint(cx, 1, sR, reachR);
+  return [
+    `M ${rad} 0`,
+    `L ${roundPath(left)} 0`,
+    `A ${roundPath(sL)} ${roundPath(sL)} 0 0 1 ${roundPath(leftTan.x)} ${roundPath(leftTan.y)}`,
+    `A ${BEAD_R} ${BEAD_R} 0 0 0 ${roundPath(rightTan.x)} ${roundPath(rightTan.y)}`,
+    `A ${roundPath(sR)} ${roundPath(sR)} 0 0 1 ${roundPath(right)} 0`,
+    `L ${roundPath(w - rad)} 0`,
+    `A ${rad} ${rad} 0 0 1 ${roundPath(w)} ${rad}`,
+    `L ${roundPath(w)} ${roundPath(h - rad)}`,
+    `A ${rad} ${rad} 0 0 1 ${roundPath(w - rad)} ${roundPath(h)}`,
+    `L ${rad} ${roundPath(h)}`,
+    `A ${rad} ${rad} 0 0 1 0 ${roundPath(h - rad)}`,
+    `L 0 ${rad}`,
+    `A ${rad} ${rad} 0 0 1 ${rad} 0`,
+    'Z',
+  ].join(' ');
+}
+
+function tangentPoint(cx, side, s, reach) {
+  const scx = cx + side * reach;
+  const scy = s;
+  const dx = cx - scx;
+  const dy = BEAD_Y - scy;
+  const len = Math.hypot(dx, dy) || 1;
+  return {
+    x: scx + (dx / len) * s,
+    y: scy + (dy / len) * s,
+  };
+}
+
+function clampBeadX(cx, width) {
+  const pad = 34;
+  return Math.min(width - pad, Math.max(pad, cx));
+}
+
+function refreshCenters() {
+  const nav = mobileTabBarRef.value;
+  if (!nav) {
+    centerCache = [];
+    return centerCache;
+  }
+  const navRect = nav.getBoundingClientRect();
+  centerCache = ['home', 'leads', 'listings', 'more'].map((key) => {
+    const el = tabTargetEl(key);
+    if (!el) return null;
+    const rect = el.getBoundingClientRect();
+    if (rect.width < 2) return null;
+    return { key, x: rect.left - navRect.left + rect.width / 2 };
+  }).filter(Boolean);
+  return centerCache;
+}
+
+function nearestTab(cx) {
+  let best = null;
+  let bestDist = Infinity;
+  centerCache.forEach((item) => {
+    const dist = Math.abs(item.x - cx);
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = item;
+    }
+  });
+  return best;
+}
+
+function renderBead(cx, velocity = 0) {
+  const nav = mobileTabBarRef.value;
+  if (!nav) return;
+  const width = nav.clientWidth;
+  const height = nav.clientHeight;
+  if (width < 8 || height < 8) return;
+  const x = clampBeadX(cx, width);
+  plateW.value = width;
+  plateH.value = height;
+  platePath.value = meniscusPlate(width, height, x, velocity);
+  tabBeadX = x;
+  tabBeadOn.value = true;
+  const size = BEAD_R * 2;
+  tabBeadStyle.value = {
+    width: `${size}px`,
+    height: `${size}px`,
+    transform: `translate3d(${x - BEAD_R}px, ${BEAD_Y - BEAD_R}px, 0)`,
+  };
+}
+
+function renderPlainPlate() {
+  const nav = mobileTabBarRef.value;
+  if (!nav) return;
+  const width = nav.clientWidth;
+  const height = nav.clientHeight;
+  if (width < 8 || height < 8) return;
+  plateW.value = width;
+  plateH.value = height;
+  platePath.value = plainPlate(width, height);
+}
+
+function stopBeadAnim() {
+  if (beadAnim) cancelAnimationFrame(beadAnim);
+  beadAnim = 0;
+}
+
+function easeOutBack(t) {
+  const c1 = 1.35;
+  const c3 = c1 + 1;
+  return 1 + c3 * (t - 1) ** 3 + c1 * (t - 1) ** 2;
+}
+
+function animateBeadTo(x, key) {
+  stopBeadAnim();
+  snapKey = key || null;
+  if (tabMotionReduced()) {
+    renderBead(x, 0);
+    snapKey = null;
+    return;
+  }
+  const from = tabBeadX || x;
+  const start = performance.now();
+  const duration = 260;
+  const step = (now) => {
+    const t = Math.min(1, (now - start) / duration);
+    const eased = t === 1 ? 1 : easeOutBack(t);
+    const next = from + (x - from) * eased;
+    renderBead(next, next - tabBeadX);
+    if (t < 1) beadAnim = requestAnimationFrame(step);
+    else {
+      beadAnim = 0;
+      snapKey = null;
+      renderBead(x, 0);
+    }
+  };
+  beadAnim = requestAnimationFrame(step);
+}
+
+function placeTabBead({ instant = false } = {}) {
+  if (tabDragging.value) return;
+  if (snapKey && snapKey === activeTabKey.value && !instant) return;
+  snapKey = null;
+  refreshCenters();
+  const center = centerCache.find((item) => item.key === activeTabKey.value);
+  if (!center) {
+    tabBeadOn.value = false;
+    stopBeadAnim();
+    renderPlainPlate();
+    return;
+  }
+  if (instant || tabMotionReduced() || !tabBeadOn.value || Math.abs(center.x - tabBeadX) < 0.5) {
+    stopBeadAnim();
+    renderBead(center.x, 0);
+    return;
+  }
+  animateBeadTo(center.x, activeTabKey.value);
+}
+
+function focusTab(key) {
+  if (!key) return;
+  if (key === 'more') {
+    showCreateSheet.value = false;
+    const open = isMobileViewport.value ? showMoreSheet.value : isMobileMenuOpen.value;
+    if (!open) onTabMore();
+    return;
+  }
+  showCreateSheet.value = false;
+  closeMoreSheet();
+  if (isMobileMenuOpen.value) closeMobileMenu();
+  if (key === 'home') {
+    const path = compactHomePath.value;
+    if (route.path !== path) {
+      startNavProgress();
+      router.push(path);
+    }
+    return;
+  }
+  if (key === 'leads') {
+    onCoreDockLeadsClick();
+    if (route.path !== '/kanban') {
+      startNavProgress();
+      router.push('/kanban');
+    }
+    return;
+  }
+  if (key === 'listings') {
+    onCoreDockListingsClick();
+    const path = crmListingsFlatPath.value;
+    if (route.path !== path) {
+      startNavProgress();
+      router.push(path);
+    }
+  }
+}
+
+function onBeadPointerDown(event) {
+  if (event.button != null && event.button !== 0) return;
+  const bead = event.currentTarget;
+  beadPointer = event.pointerId;
+  beadGrabbed = false;
+  beadStartX = event.clientX;
+  tabDragging.value = true;
+  stopBeadAnim();
+  snapKey = null;
+  refreshCenters();
+  try {
+    bead.setPointerCapture(event.pointerId);
+  } catch {
+    /* pointer capture is optional */
+  }
+}
+
+function onBeadPointerMove(event) {
+  if (!tabDragging.value || event.pointerId !== beadPointer) return;
+  const nav = mobileTabBarRef.value;
+  if (!nav) return;
+  if (!beadGrabbed && Math.abs(event.clientX - beadStartX) < 6) return;
+  beadGrabbed = true;
+  const rect = nav.getBoundingClientRect();
+  const cx = clampBeadX(event.clientX - rect.left, rect.width);
+  const nearest = nearestTab(cx);
+  if (nearest) dragPreviewKey.value = nearest.key;
+  renderBead(cx, cx - tabBeadX);
+}
+
+function onBeadPointerUp(event) {
+  if (!tabDragging.value || (beadPointer != null && event.pointerId !== beadPointer)) return;
+  const key = beadGrabbed ? (dragPreviewKey.value || nearestTab(tabBeadX)?.key) : null;
+  tabDragging.value = false;
+  beadPointer = null;
+  dragPreviewKey.value = null;
+  beadGrabbed = false;
+  if (!key) return;
+  const center = centerCache.find((item) => item.key === key) || nearestTab(tabBeadX);
+  if (center) animateBeadTo(center.x, key);
+  focusTab(key);
+}
+
+function onBeadKeydown(event) {
+  if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+  event.preventDefault();
+  refreshCenters();
+  const index = centerCache.findIndex((item) => item.key === shownTabKey.value);
+  const next = centerCache[index + (event.key === 'ArrowRight' ? 1 : -1)];
+  if (!next) return;
+  animateBeadTo(next.x, next.key);
+  focusTab(next.key);
+}
+
+function bindTabBarObserver() {
+  const nav = mobileTabBarRef.value;
+  if (!nav || typeof ResizeObserver === 'undefined') {
+    tabBarObserver?.disconnect();
+    tabBarObserver = null;
+    tabBarObserved = null;
+    return;
+  }
+  if (tabBarObserver && tabBarObserved === nav) return;
+  tabBarObserver?.disconnect();
+  tabBarObserved = nav;
+  tabBarObserver = new ResizeObserver(() => {
+    placeTabBead({ instant: true });
+  });
+  tabBarObserver.observe(nav);
+}
+
+function releaseTabBarObserver() {
+  tabBarObserver?.disconnect();
+  tabBarObserver = null;
+  tabBarObserved = null;
+  stopBeadAnim();
+}
+
+watch(tabBeadLayoutKey, (next, prev) => {
+  const nextKey = String(next).split('|')[0];
+  const prevKey = prev == null ? nextKey : String(prev).split('|')[0];
+  const keyChanged = nextKey !== prevKey;
+  nextTick(() => {
+    placeTabBead({ instant: !keyChanged });
+    bindTabBarObserver();
+  });
+});
+
 async function onMoreHome() {
   closeMoreSheet();
   const path = compactHomePath.value;
@@ -2439,7 +2876,11 @@ onMounted(() => {
   syncSidebarDropdownFromRoute();
   fetchCounts().catch(() => {});
   startPolling();
-  nextTick(attachDockObservers);
+  nextTick(() => {
+    attachDockObservers();
+    placeTabBead({ instant: true });
+    bindTabBarObserver();
+  });
 
   // Warm primary CRM boards after first paint — one at a time so we don't
   // saturate the network before the user clicks.
@@ -2463,6 +2904,7 @@ onUnmounted(() => {
   window.removeEventListener('resize', updateDockCursor);
   window.removeEventListener('keydown', onCreateSheetKey);
   detachDockObservers();
+  releaseTabBarObserver();
 });
 
 </script>
