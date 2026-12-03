@@ -25,6 +25,11 @@ class OwnerPulseBriefing
     {
     }
 
+    public function syncCurrentPipeline(): void
+    {
+        $this->recorder->syncCurrentPipeline();
+    }
+
     public function pendingCount(UserCursor $cursor): int
     {
         return $this->window($cursor)->count();
@@ -171,9 +176,7 @@ class OwnerPulseBriefing
         return OwnerPulseEvent::query()
             ->where('id', '>', $cursor->acknowledgedEventId)
             ->where('id', '<=', $cursor->throughEventId)
-            ->whereHas('lead', function ($q) {
-                $q->withoutGlobalScope('branchView');
-            });
+            ->whereHas('lead');
     }
 
     /**
@@ -206,7 +209,7 @@ class OwnerPulseBriefing
             ->where('category', $category)
             ->with([
                 'lead' => function ($q) {
-                    $q->withoutGlobalScope('branchView')->select([
+                    $q->select([
                         'id', 'lead_name', 'first_name', 'last_name', 'stage_id',
                         'responsible_person_id', 'branch', 'lead_branch_source',
                         'budget', 'budget_from', 'budget_to', 'currency', 'bedrooms',

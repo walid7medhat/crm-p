@@ -8,6 +8,7 @@ use App\Models\OwnerPulseAcknowledgement;
 use App\Models\OwnerPulseEvent;
 use App\Models\Stage;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -28,6 +29,67 @@ class OwnerPulseRecorder
 
     /** @var array<string, Stage|null> */
     private array $stagesByName = [];
+
+    /**
+     * One pass over the leads the owner can already see, so the first briefing
+     * is not empty. Later movement still comes from lead history.
+     */
+    public function syncCurrentPipeline(): void
+    {
+        if (app()->runningUnitTests()) {
+            return;
+        }
+
+        $brand = app(\App\Support\Brand\BrandContext::class)->key();
+        $lock = 'owner_pulse.pipeline_synced.'.$brand;
+        if (! Cache::add($lock, 1, now()->addHours(12))) {
+            return;
+        }
+
+        try {
+            $this->writeCurrentPipeline();
+        } catch (\Throwable $e) {
+            Cache::forget($lock);
+            Log::warning('Activity update could not sync the current pipeline', [
+                'error' => $e->getMessage(),
+            ]);
+        }
+    }
+
+    public function writeCurrentPipeline(): void
+    {
+        Lead::query()
+            ->withoutGlobalScope('branchView')
+            ->with('stage:id,name')
+            ->orderBy('id')
+            ->chunkById(200, function ($leads) {
+                $existing = OwnerPulseEvent::query()
+                    ->whereIn('lead_id', $leads->pluck('id'))
+                    ->get(['lead_id', 'category'])
+                    ->mapWithKeys(fn (OwnerPulseEvent $event) => [$event->lead_id.'|'.$event->category => true]);
+
+                foreach ($leads as $lead) {
+                    $category = $this->bucket((int) $lead->stage_id, $lead->stage?->name);
+                    if (! in_array($category, ['new', 'contacted', 'qualified', 'converted'], true)) {
+                        continue;
+                    }
+                    if ($existing->has($lead->id.'|'.$category)) {
+                        continue;
+                    }
+
+                    OwnerPulseEvent::query()->create([
+                        'lead_history_id' => null,
+                        'lead_id' => $lead->id,
+                        'category' => $category,
+                        'occurred_at' => $lead->updated_at ?? $lead->created_at ?? now(),
+                        'contact_outcome' => $category === 'contacted'
+                            ? $this->outcomeLabel($lead->interaction_result)
+                            : null,
+                        'deal_id' => $category === 'converted' ? $lead->converted_to_deal_id : null,
+                    ]);
+                }
+            });
+    }
 
     public function record(LeadHistory $history): void
     {
@@ -183,6 +245,9 @@ class OwnerPulseRecorder
         }
         if ($key === 'contacted' || $key === 'contact') {
             return 'contacted';
+        }
+        if ($key === 'new' || $key === 'newlead') {
+            return 'new';
         }
 
         return null;

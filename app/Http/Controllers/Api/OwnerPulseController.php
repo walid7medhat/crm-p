@@ -18,6 +18,7 @@ class OwnerPulseController extends Controller
 
     public function pending(): JsonResponse
     {
+        $this->briefing->syncCurrentPipeline();
         $cursor = $this->briefing->cursorFor((int) auth()->id());
 
         return ApiResponse::success([
@@ -27,6 +28,7 @@ class OwnerPulseController extends Controller
 
     public function show(Request $request): JsonResponse
     {
+        $this->briefing->syncCurrentPipeline();
         $only = $this->category($request->query('category'));
         $cursor = $this->briefing->cursorFor(
             (int) auth()->id(),
@@ -106,7 +108,7 @@ class OwnerPulseController extends Controller
 
     private function visibleLead(int $id): ?Lead
     {
-        return Lead::query()->withoutGlobalScope('branchView')->find($id);
+        return Lead::query()->find($id);
     }
 
     private function category(mixed $value): ?string

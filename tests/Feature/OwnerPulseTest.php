@@ -155,6 +155,20 @@ class OwnerPulseTest extends TestCase
         $this->assertSame(1, OwnerPulseEvent::query()->where('lead_history_id', $history->id)->count());
     }
 
+    public function test_current_pipeline_is_visible_before_new_history(): void
+    {
+        $agent = $this->makeUser('sales');
+        $stages = $this->stages();
+        $lead = $this->lead($agent, $stages['new'], ['lead_name' => 'Already On The Board']);
+
+        app(OwnerPulseRecorder::class)->writeCurrentPipeline();
+
+        $event = OwnerPulseEvent::query()->where('lead_id', $lead->id)->first();
+        $this->assertNotNull($event);
+        $this->assertSame('new', $event->category);
+        $this->assertNull($event->lead_history_id);
+    }
+
     public function test_unrelated_updates_are_ignored(): void
     {
         $agent = $this->makeUser('sales');
