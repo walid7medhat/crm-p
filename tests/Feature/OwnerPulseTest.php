@@ -1,0 +1,220 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Helpers\LeadHistoryHelper;
+use App\Models\Deal;
+use App\Models\Lead;
+use App\Models\LeadHistory;
+use App\Models\OwnerPulseEvent;
+use App\Models\Stage;
+use App\Models\User;
+use App\Services\OwnerPulse\OwnerPulseRecorder;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
+use Tests\TestCase;
+use Tymon\JWTAuth\Facades\JWTAuth;
+
+class OwnerPulseTest extends TestCase
+{
+    use DatabaseTransactions;
+
+    public function test_every_super_admin_can_read_owner_pulse(): void
+    {
+        $owner = $this->makeUser('super_admin');
+        $otherAdmin = $this->makeUser('super_admin');
+        $agent = $this->makeUser('sales');
+        config(['owner_pulse.owner_user_id' => $owner->id]);
+
+        $this->asUser($otherAdmin)->getJson('/api/owner-pulse')->assertOk();
+        $this->asUser($owner)->getJson('/api/owner-pulse/pending')->assertOk()->assertJsonPath('data.count', 0);
+        $this->asUser($agent)->getJson('/api/owner-pulse/pending')->assertForbidden();
+
+        config(['owner_pulse.owner_user_id' => $agent->id]);
+        $this->asUser($agent)->getJson('/api/owner-pulse')->assertForbidden();
+    }
+
+    public function test_briefing_tracks_stage_events_and_acknowledgement(): void
+    {
+        $owner = $this->makeUser('super_admin');
+        $agent = $this->makeUser('sales');
+        config(['owner_pulse.owner_user_id' => $owner->id]);
+
+        $stages = $this->stages();
+        $lead = $this->lead($agent, $stages['new'], [
+            'lead_name' => 'Nora Hassan',
+            'work_phone' => '+971500000111',
+            'lead_source' => 'Website',
+            'budget' => 2500000,
+            'bedrooms' => '2',
+            'property_status' => 'off_plan',
+            'interaction_result' => 'no_answer',
+            'branch' => 'Dubai',
+        ]);
+
+        LeadHistoryHelper::log($lead->id, ['action' => 'created', 'name' => $lead->lead_name], $agent->id);
+        LeadHistoryHelper::log($lead->id, [
+            'action' => 'stage_changed',
+            'old_stage' => 'New',
+            'new_stage' => 'Contacted',
+            'old_stage_id' => $stages['new']->id,
+            'new_stage_id' => $stages['contacted']->id,
+        ], $agent->id);
+        Lead::withoutEvents(fn () => $lead->update([
+            'stage_id' => $stages['qualified']->id,
+            'interaction_result' => 'answered',
+        ]));
+        LeadHistoryHelper::log($lead->id, [
+            'action' => 'stage_changed',
+            'old_stage' => 'Contacted',
+            'new_stage' => 'Qualified',
+            'new_stage_id' => $stages['qualified']->id,
+        ], $agent->id);
+
+        $dealStage = Stage::query()->firstOrCreate(
+            ['name' => 'Deal Open', 'stage_type' => 'deal'],
+            ['order' => 1, 'deal_type' => 'primary']
+        );
+        $deal = Deal::withoutEvents(fn () => Deal::query()->create([
+            'lead_id' => $lead->id,
+            'deal_number' => 'OP-'.$lead->id,
+            'deal_type' => 'primary',
+            'stage_id' => $dealStage->id,
+            'deal_total_amount' => 1800000,
+            'currency' => 'AED',
+            'created_by' => $owner->id,
+            'added_by' => $owner->id,
+            'responsible_person_id' => $agent->id,
+        ]));
+        Lead::withoutEvents(fn () => $lead->update([
+            'stage_id' => $stages['converted']->id,
+            'converted_to_deal_id' => $deal->id,
+            'status_lead' => 'converted',
+        ]));
+        LeadHistoryHelper::log($lead->id, [
+            'action' => 'stage_changed',
+            'old_stage' => 'Qualified',
+            'new_stage' => 'Converted',
+            'new_stage_id' => $stages['converted']->id,
+        ], $agent->id);
+
+        $this->assertSame(4, OwnerPulseEvent::query()->where('lead_id', $lead->id)->count());
+
+        $response = $this->asUser($owner)->getJson('/api/owner-pulse')->assertOk();
+        $response->assertJsonPath('data.counts.new', 1);
+        $response->assertJsonPath('data.counts.contacted', 1);
+        $response->assertJsonPath('data.counts.qualified', 1);
+        $response->assertJsonPath('data.counts.converted', 1);
+        $response->assertJsonPath('data.pending_count', 4);
+
+        $contacted = collect($response->json('data.sections'))->firstWhere('key', 'contacted');
+        $this->assertSame('No Answer', $contacted['items'][0]['contact_outcome']);
+        $this->assertSame('Nora Hassan', $contacted['items'][0]['client_name']);
+
+        $qualified = collect($response->json('data.sections'))->firstWhere('key', 'qualified');
+        $this->assertSame('AED 2,500,000', $qualified['items'][0]['budget']);
+        $this->assertStringContainsString('2', (string) $qualified['items'][0]['requirement_summary']);
+
+        $converted = collect($response->json('data.sections'))->firstWhere('key', 'converted');
+        $this->assertSame('OP-'.$lead->id, $converted['items'][0]['deal_number']);
+        $this->assertSame('AED 1,800,000', $converted['items'][0]['deal_value']);
+
+        $detail = $this->asUser($owner)->getJson('/api/owner-pulse/leads/'.$lead->id)->assertOk();
+        $detail->assertJsonPath('data.phone', '+971500000111');
+        $detail->assertJsonPath('data.source', 'Website');
+        $this->assertNotEmpty($detail->json('data.requirements'));
+
+        $this->asUser($owner)->postJson('/api/owner-pulse/acknowledge', [
+            'snapshot_at' => $response->json('data.snapshot_at'),
+            'through_event_id' => $response->json('data.through_event_id'),
+        ])->assertOk()->assertJsonPath('data.count', 0);
+
+        $this->asUser($owner)->getJson('/api/owner-pulse')->assertOk()->assertJsonPath('data.pending_count', 0);
+
+        $later = $this->lead($agent, $stages['new'], ['lead_name' => 'After Close']);
+        LeadHistoryHelper::log($later->id, ['action' => 'created', 'name' => 'After Close'], $agent->id);
+
+        $next = $this->asUser($owner)->getJson('/api/owner-pulse')->assertOk();
+        $next->assertJsonPath('data.counts.new', 1);
+        $next->assertJsonPath('data.counts.contacted', 0);
+        $this->assertSame('After Close', $next->json('data.sections.0.items.0.client_name'));
+    }
+
+    public function test_the_same_history_row_is_not_counted_twice(): void
+    {
+        $agent = $this->makeUser('sales');
+        $stages = $this->stages();
+        $lead = $this->lead($agent, $stages['new'], ['lead_name' => 'Once']);
+        LeadHistoryHelper::log($lead->id, ['action' => 'created', 'name' => 'Once'], $agent->id);
+        $history = LeadHistory::query()->where('lead_id', $lead->id)->first();
+
+        app(OwnerPulseRecorder::class)->record($history);
+        app(OwnerPulseRecorder::class)->record($history);
+
+        $this->assertSame(1, OwnerPulseEvent::query()->where('lead_history_id', $history->id)->count());
+    }
+
+    public function test_unrelated_updates_are_ignored(): void
+    {
+        $agent = $this->makeUser('sales');
+        $stages = $this->stages();
+        $lead = $this->lead($agent, $stages['new'], ['lead_name' => 'Edit']);
+        LeadHistoryHelper::log($lead->id, [
+            'action' => 'updated',
+            'fields' => ['lead_name' => ['old' => 'A', 'new' => 'Edit']],
+        ], $agent->id);
+
+        $this->assertSame(0, OwnerPulseEvent::query()->where('lead_id', $lead->id)->count());
+    }
+
+    private function stages(): array
+    {
+        $names = ['new' => 'New', 'contacted' => 'Contacted', 'qualified' => 'Qualified', 'converted' => 'Converted'];
+        $stages = [];
+        $order = 1;
+        foreach ($names as $key => $name) {
+            $stages[$key] = Stage::query()->firstOrCreate(
+                ['name' => $name, 'stage_type' => 'lead'],
+                ['order' => $order]
+            );
+            $order++;
+        }
+
+        return $stages;
+    }
+
+    private function lead(User $agent, Stage $stage, array $extra = []): Lead
+    {
+        return Lead::withoutEvents(fn () => Lead::query()->create(array_merge([
+            'lead_name' => 'Pulse Lead '.uniqid(),
+            'first_name' => 'Pulse',
+            'stage_id' => $stage->id,
+            'responsible_person_id' => $agent->id,
+            'added_by' => $agent->id,
+            'assignment_hold' => 0,
+            'available_to_everyone' => 0,
+            'no_answer_count' => 0,
+            'lead_pool_visits' => 0,
+            'notified_revert' => 0,
+        ], $extra)));
+    }
+
+    private function asUser(User $user)
+    {
+        return $this->withHeader('Authorization', 'Bearer '.JWTAuth::fromUser($user));
+    }
+
+    private function makeUser(string $role): User
+    {
+        $roleModel = Role::query()->firstOrCreate(['name' => $role, 'guard_name' => 'api']);
+        $user = User::factory()->create([
+            'name' => $role.' '.uniqid(),
+            'status' => 'active',
+        ]);
+        $user->assignRole($roleModel);
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        return $user->fresh();
+    }
+}

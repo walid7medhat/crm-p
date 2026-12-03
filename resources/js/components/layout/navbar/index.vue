@@ -30,6 +30,7 @@
             </button>
             <div class="kanban-mob-toolbar__actions">
               <UaeNationalDayBadge />
+              <OwnerPulseButton />
               <!-- The lead-board header replaces the title switcher, so keep a way into Lead Pool. -->
               <button
                 v-if="moduleHeaderTabs.length > 1"
@@ -88,6 +89,7 @@
           </div>
           <div class="kanban-mob-toolbar__actions">
             <UaeNationalDayBadge />
+            <OwnerPulseButton />
             <div
               v-if="isDealRoute"
               class="deals-layout-switch deals-layout-switch--mobile"
@@ -709,6 +711,7 @@
         >
           <iconify-icon icon="lucide:settings" style="font-size: 18px;" />
         </button>
+        <OwnerPulseButton />
         <SystemOverviewLangToggle />
         <MobilePushToggle compact />
         <NotificationBell 
@@ -1004,6 +1007,7 @@ import UaeNationalDayBadge from '@/components/layout/UaeNationalDayBadge.vue';
 import { useSidebarCounts } from '@/composables/useSidebarCounts.js';
 import { usePageHeaderTabs, selectPageHeaderTab } from '@/composables/usePageHeaderTabs.js';
 import NotificationBell from '@/components/NotificationBell.vue';
+import OwnerPulseButton from '@/components/owner-pulse/OwnerPulseButton.vue';
 import MobilePushToggle from '@/components/layout/MobilePushToggle.vue';
 import ProfileThemeModal from '@/components/shared/ProfileThemeModal.vue';
 import SystemOverviewLangToggle from '@/components/system-overview/SystemOverviewLangToggle.vue';

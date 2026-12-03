@@ -40,6 +40,7 @@ return Application::configure(basePath: dirname(__DIR__))
         'brand.block_luxvant_public' => BlockRiskyPublicOnLuxvant::class,
         'maintenance' => \App\Http\Middleware\EnsureNotInMaintenance::class,
         'foreign.access.probe' => \App\Http\Middleware\ProbeForeignAccess::class,
+        'owner.pulse' => \App\Http\Middleware\EnsureOwnerPulseAccess::class,
 
     ]);
        // Exclude broadcasting/auth from CSRF since we use JWT auth

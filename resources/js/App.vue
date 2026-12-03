@@ -66,6 +66,7 @@
     />
     <MatchAlertToast v-if="showLayout && !isAppLoading" />
     <LiveWatchOnlineAlert v-if="showLayout && !isAppLoading" />
+    <OwnerPulseSheet v-if="showLayout" />
     <ForeignAccessAlert v-if="showLayout && !isAppLoading" />
     <OfferPdfHost v-if="offerPdfJobs.length" />
     <PropertyCompareDock v-if="showLayout && !isAppLoading" />
@@ -109,6 +110,7 @@ const SmartSearchDialog = defineAsyncComponent(() => import('./components/search
 const MatchAlertToast = defineAsyncComponent(() => import('./components/matches/MatchAlertToast.vue'))
 const LiveWatchOnlineAlert = defineAsyncComponent(() => import('./components/live-watch/LiveWatchOnlineAlert.vue'))
 const ForeignAccessAlert = defineAsyncComponent(() => import('./components/foreign-access/ForeignAccessAlert.vue'))
+const OwnerPulseSheet = defineAsyncComponent(() => import('./components/owner-pulse/OwnerPulseSheet.vue'))
 const MatchQuickPanel = defineAsyncComponent(() => import('./components/matches/MatchQuickPanel.vue'))
 // Loaded only while a Send offer is building its PDF (pulls in BlogOne's offer generator).
 const OfferPdfHost = defineAsyncComponent(() => import('./components/matches/OfferPdfHost.vue'))
@@ -125,6 +127,7 @@ import { useImpersonation } from './composables/useImpersonation.js'
 import MaintenanceScreen from './components/maintenance/MaintenanceScreen.vue'
 import { useMaintenanceMode } from './composables/useMaintenanceMode.js'
 import { resetUaeNationalDay, startUaeNationalDayWatch } from './composables/useUaeNationalDay.js'
+import { startOwnerPulse, stopOwnerPulse } from './composables/useOwnerPulse.js'
 import { resolveAuthToken } from './plugins/axios'
 import {
   isLeadBoardPriorityHeld,
@@ -153,6 +156,7 @@ export default {
     MatchAlertToast,
     LiveWatchOnlineAlert,
     ForeignAccessAlert,
+    OwnerPulseSheet,
     MatchQuickPanel,
     OfferPdfHost,
     Header,
@@ -306,9 +310,11 @@ export default {
         resetSidebarLayout()
         stopLocationTracking()
         stopLiveWatchClient()
+        stopOwnerPulse()
         if (!resolveAuthToken()) resetUaeNationalDay()
         return
       }
+      startOwnerPulse()
       // Foreground-only: polls while CRM is open/visible; pauses when the tab is hidden.
       startLocationTracking()
       startLiveWatchClient(router)

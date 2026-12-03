@@ -28,6 +28,7 @@ use App\Http\Controllers\Api\Marketing\TrackingSheetController as MarketingTrack
 use App\Http\Controllers\Api\RoleController;
 use App\Http\Controllers\Api\UserRoleController;
 use App\Http\Controllers\Api\LeadController;
+use App\Http\Controllers\Api\OwnerPulseController;
 use App\Http\Controllers\Api\Listing\AreaController;
 use App\Http\Controllers\Api\Listing\PropertyTypeController;
 use App\Http\Controllers\Api\Listing\OwnerController;
@@ -156,6 +157,15 @@ Route::middleware(['jwt.auth'])->get(
     'celebrations/uae-national-day/status',
     [\App\Http\Controllers\Api\UaeNationalDayController::class, 'status']
 );
+Route::middleware(['jwt.auth', 'owner.pulse'])->prefix('owner-pulse')->group(function () {
+    Route::get('/pending', [OwnerPulseController::class, 'pending']);
+    Route::get('/events', [OwnerPulseController::class, 'events']);
+    Route::get('/leads/{lead}/comments', [OwnerPulseController::class, 'comments']);
+    Route::get('/leads/{lead}', [OwnerPulseController::class, 'lead']);
+    Route::post('/acknowledge', [OwnerPulseController::class, 'acknowledge']);
+    Route::get('/', [OwnerPulseController::class, 'show']);
+});
+
 Route::middleware(['jwt.auth', 'role:super_admin'])->prefix('celebrations/uae-national-day')->group(function () {
     Route::get('/', [\App\Http\Controllers\Api\UaeNationalDayController::class, 'show']);
     Route::put('/settings', [\App\Http\Controllers\Api\UaeNationalDayController::class, 'update']);

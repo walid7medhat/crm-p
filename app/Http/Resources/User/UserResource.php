@@ -82,7 +82,22 @@ class UserResource extends JsonResource
             'joining_date' => $this->employeeProfile?->joining_date,
             'receive_absent_email' => (bool) $this->receive_absent_email,
             ...$this->leadPoolFieldsForSelf(),
+            'can_owner_pulse' => $this->ownerPulseForSelf(),
         ];
+    }
+
+    /**
+     * True for every super admin.
+     * Null on other users' records so directory payloads stay unchanged.
+     */
+    private function ownerPulseForSelf(): ?bool
+    {
+        $viewerId = auth()->id();
+        if ($viewerId !== null && (int) $viewerId !== (int) $this->id) {
+            return null;
+        }
+
+        return \App\Support\OwnerPulse\OwnerPulseAccess::allows($this->resource);
     }
 
     /**

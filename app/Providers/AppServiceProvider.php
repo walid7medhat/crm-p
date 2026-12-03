@@ -21,6 +21,7 @@ use App\Observers\DealAssignmentLearningObserver;
 use App\Observers\LeadFirstContactObserver;
 use App\Observers\LiveWatchActivityObserver;
 use App\Observers\LiveWatchLeadHistoryObserver;
+use App\Observers\OwnerPulseHistoryObserver;
 use App\Observers\SalesIntelligenceDealObserver;
 use App\Observers\SalesIntelligenceLeadActivityObserver;
 use App\Observers\AiSalesIntelligence\AiSalesIntelligenceDealObserver;
@@ -200,6 +201,7 @@ class AppServiceProvider extends ServiceProvider
 
         // Super Admin Live Watch: mirror existing history/activity into the timeline.
         LeadHistory::observe(LiveWatchLeadHistoryObserver::class);
+        LeadHistory::observe(OwnerPulseHistoryObserver::class);
         Activity::observe(LiveWatchActivityObserver::class);
     }
 }
