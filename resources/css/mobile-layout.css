@@ -354,7 +354,7 @@
     gap: 0;
     height: auto;
     min-height: 0;
-    height: 62px;
+    height: 52px;
     padding: 0 4px;
     overflow: visible;
     background: transparent;
@@ -475,8 +475,8 @@
     flex: 1 1 0;
     width: auto;
     max-width: none;
-    height: 62px;
-    min-height: 62px;
+    height: 52px;
+    min-height: 52px;
     margin: 0;
     padding: 0;
     border: none;
@@ -517,8 +517,8 @@
   }
 
   .mobile-tab-bar__item {
-    align-items: flex-end;
-    padding-bottom: 12px;
+    align-items: center;
+    padding-bottom: 0;
     box-sizing: border-box;
   }
 
@@ -1373,7 +1373,10 @@
     flex: 1 1 0;
     width: auto;
     max-width: none;
-    height: 62px;
+    height: 52px;
+    min-height: 52px;
+    padding-bottom: 0;
+    align-items: center;
     background: transparent !important;
     box-shadow: none !important;
   }
