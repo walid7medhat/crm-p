@@ -11,7 +11,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Projects existing lead history into Owner Pulse.
+ * Projects existing lead history into the activity update.
  * Does not change how leads, stages, or deals are saved.
  */
 class OwnerPulseRecorder
@@ -34,7 +34,7 @@ class OwnerPulseRecorder
         try {
             $this->write($history);
         } catch (\Throwable $e) {
-            Log::warning('Owner Pulse could not record a lead event', [
+            Log::warning('Activity update could not record a lead event', [
                 'lead_history_id' => $history->id,
                 'lead_id' => $history->lead_id,
                 'error' => $e->getMessage(),

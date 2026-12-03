@@ -6,7 +6,7 @@ use App\Models\LeadHistory;
 use App\Services\OwnerPulse\OwnerPulseRecorder;
 
 /**
- * Mirrors lead history into Owner Pulse. History rows are unchanged.
+ * Mirrors lead history into the activity update. History rows are unchanged.
  */
 class OwnerPulseHistoryObserver
 {

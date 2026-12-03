@@ -13,7 +13,7 @@
               <span class="op-title__mark" aria-hidden="true">
                 <iconify-icon icon="lucide:activity" />
               </span>
-              <span>Owner Update</span>
+              <span>Activity Update</span>
             </h2>
             <p class="op-period">
               {{ briefing?.period_label || 'Since your last briefing' }}

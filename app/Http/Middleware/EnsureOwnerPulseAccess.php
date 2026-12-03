@@ -12,7 +12,7 @@ class EnsureOwnerPulseAccess
     public function handle(Request $request, Closure $next)
     {
         if (! OwnerPulseAccess::allows($request->user())) {
-            return ApiResponse::error('You are not authorized to view Owner Pulse', 403);
+            return ApiResponse::error('You are not authorized to view this update', 403);
         }
 
         return $next($request);

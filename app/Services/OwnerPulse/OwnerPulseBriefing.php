@@ -61,7 +61,7 @@ class OwnerPulseBriefing
             'snapshot_at' => $cursor->snapshot->toIso8601String(),
             'acknowledged_at' => $cursor->acknowledgedAt?->toIso8601String(),
             'through_event_id' => $cursor->throughEventId,
-            'period_label' => $cursor->acknowledgedAt ? 'Since your last briefing' : 'Since Owner Pulse started',
+            'period_label' => $cursor->acknowledgedAt ? 'Since your last briefing' : 'Since this update started',
             'pending_count' => $total,
             'counts' => $counts,
             'sections' => $sections,

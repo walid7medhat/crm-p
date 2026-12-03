@@ -129,7 +129,7 @@ export async function reloadBriefing() {
       pendingCount.value = Math.max(pendingCount.value, briefing.value.pending_count)
     }
   } catch (err) {
-    error.value = err?.response?.data?.message || 'Could not load Owner Pulse.'
+    error.value = err?.response?.data?.message || 'Could not load this update.'
   } finally {
     loading.value = false
   }

@@ -3,7 +3,7 @@
     v-if="available"
     type="button"
     class="op-entry"
-    aria-label="Owner Pulse"
+    aria-label="Activity Update"
     @click="openPulse"
   >
     <iconify-icon icon="lucide:activity" aria-hidden="true" />
