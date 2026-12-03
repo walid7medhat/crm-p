@@ -12,6 +12,12 @@ class OwnerPulseAccess
             return false;
         }
 
-        return $user->hasRole('super_admin');
+        if ($user->hasRole('super_admin')) {
+            return true;
+        }
+
+        $ownerId = (int) config('owner_pulse.owner_user_id');
+
+        return $ownerId > 0 && (int) $user->id === $ownerId;
     }
 }

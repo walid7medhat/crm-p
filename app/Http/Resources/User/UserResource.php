@@ -87,7 +87,7 @@ class UserResource extends JsonResource
     }
 
     /**
-     * True for every super admin.
+     * True for every super admin and the configured activity-update user.
      * Null on other users' records so directory payloads stay unchanged.
      */
     private function ownerPulseForSelf(): ?bool

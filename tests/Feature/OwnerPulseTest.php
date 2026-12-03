@@ -6,6 +6,7 @@ use App\Helpers\LeadHistoryHelper;
 use App\Models\Deal;
 use App\Models\Lead;
 use App\Models\LeadHistory;
+use App\Models\OwnerPulseAcknowledgement;
 use App\Models\OwnerPulseEvent;
 use App\Models\Stage;
 use App\Models\User;
@@ -20,6 +21,13 @@ class OwnerPulseTest extends TestCase
 {
     use DatabaseTransactions;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        OwnerPulseEvent::query()->delete();
+        OwnerPulseAcknowledgement::query()->delete();
+    }
+
     public function test_every_super_admin_can_read_owner_pulse(): void
     {
         $owner = $this->makeUser('super_admin');
@@ -32,7 +40,48 @@ class OwnerPulseTest extends TestCase
         $this->asUser($agent)->getJson('/api/owner-pulse/pending')->assertForbidden();
 
         config(['owner_pulse.owner_user_id' => $agent->id]);
-        $this->asUser($agent)->getJson('/api/owner-pulse')->assertForbidden();
+        $this->asUser($agent)->getJson('/api/owner-pulse')->assertOk();
+    }
+
+    public function test_closing_is_separate_for_super_admin_and_user_30(): void
+    {
+        $admin = $this->makeUser('super_admin');
+        $owner = $this->makeUser('sales');
+        $agent = $this->makeUser('sales');
+        config(['owner_pulse.owner_user_id' => $owner->id]);
+
+        $stages = $this->stages();
+        $lead = $this->lead($agent, $stages['new'], ['lead_name' => 'Shared Lead']);
+        LeadHistoryHelper::log($lead->id, ['action' => 'created', 'name' => 'Shared Lead'], $agent->id);
+
+        $adminView = $this->asUser($admin)->getJson('/api/owner-pulse')->assertOk();
+        $ownerView = $this->asUser($owner)->getJson('/api/owner-pulse')->assertOk();
+        $adminView->assertJsonPath('data.counts.new', 1);
+        $ownerView->assertJsonPath('data.counts.new', 1);
+
+        $this->asUser($admin)->postJson('/api/owner-pulse/acknowledge', [
+            'snapshot_at' => $adminView->json('data.snapshot_at'),
+            'through_event_id' => $adminView->json('data.through_event_id'),
+        ])->assertOk();
+
+        $this->asUser($admin)->getJson('/api/owner-pulse')->assertOk()->assertJsonPath('data.pending_count', 0);
+        $this->asUser($owner)->getJson('/api/owner-pulse')->assertOk()->assertJsonPath('data.counts.new', 1);
+
+        $this->asUser($owner)->postJson('/api/owner-pulse/acknowledge', [
+            'snapshot_at' => $ownerView->json('data.snapshot_at'),
+            'through_event_id' => $ownerView->json('data.through_event_id'),
+        ])->assertOk();
+
+        $this->asUser($owner)->getJson('/api/owner-pulse')->assertOk()->assertJsonPath('data.pending_count', 0);
+
+        $later = $this->lead($agent, $stages['new'], ['lead_name' => 'After Both Closed']);
+        LeadHistoryHelper::log($later->id, ['action' => 'created', 'name' => 'After Both Closed'], $agent->id);
+
+        $this->asUser($owner)->getJson('/api/owner-pulse')->assertOk()
+            ->assertJsonPath('data.counts.new', 1)
+            ->assertJsonPath('data.sections.0.items.0.client_name', 'After Both Closed');
+        $this->asUser($admin)->getJson('/api/owner-pulse')->assertOk()
+            ->assertJsonPath('data.counts.new', 1);
     }
 
     public function test_briefing_tracks_stage_events_and_acknowledgement(): void
