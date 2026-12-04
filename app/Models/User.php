@@ -259,12 +259,23 @@ class User extends Authenticatable implements JWTSubject, CanResetPasswordContra
     /**
      * Team filter members for several team ids (unknown ids are skipped).
      *
+     * $alwaysInclude: the search's chosen Responsible Person(s). Picking a person fills in
+     * their manager as Team; when that manager is an admin, the admin rule above counts only
+     * direct sales, which would drop a team lead / manager reporting straight to the admin
+     * and return none of their leads. A person searched by name always counts as in the team.
+     *
      * @param  iterable<int|string>  $teamIds
+     * @param  iterable<int|string>  $alwaysInclude
      * @return list<int>
      */
-    public static function teamFilterMemberIdsFor(iterable $teamIds): array
+    public static function teamFilterMemberIdsFor(iterable $teamIds, iterable $alwaysInclude = []): array
     {
         $memberIds = [];
+        foreach ($alwaysInclude as $id) {
+            if ((int) $id > 0) {
+                $memberIds[] = (int) $id;
+            }
+        }
         foreach ($teamIds as $teamId) {
             $leader = static::find($teamId);
             if ($leader) {

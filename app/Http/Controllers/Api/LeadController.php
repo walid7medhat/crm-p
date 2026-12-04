@@ -232,7 +232,7 @@ class LeadController extends Controller
                 $teamIds = $this->requestedIdList($request->input('team_id'));
                 if ($teamIds) {
                     // Admin with direct sales → admin + direct sales; else the whole subtree.
-                    $teamMemberIds = User::teamFilterMemberIdsFor($teamIds);
+                    $teamMemberIds = User::teamFilterMemberIdsFor($teamIds, $responsiblePersonIds);
                     if ($teamMemberIds) {
                         $leadsQuery->whereIn('responsible_person_id', $teamMemberIds);
                     }

@@ -77,6 +77,25 @@ class TeamFilterMembersTest extends TestCase
         $this->assertSame(count($ids), count(array_unique($ids)));
     }
 
+    public function test_chosen_responsible_person_always_counts_as_team_member(): void
+    {
+        // Picking a team lead who reports straight to an admin fills in that admin as Team;
+        // the admin's team is "direct sales only", so without this the team lead's own leads
+        // would be filtered out.
+        $admin = $this->makeUser('admin');
+        $sales = $this->makeUser('sales', $admin);
+        $teamLead = $this->makeUser('team_lead', $admin);
+
+        $withoutPick = User::teamFilterMemberIdsFor([$admin->id]);
+        $this->assertNotContains($teamLead->id, $withoutPick);
+
+        $withPick = User::teamFilterMemberIdsFor([$admin->id], [$teamLead->id]);
+        foreach ([$admin, $sales, $teamLead] as $member) {
+            $this->assertContains($member->id, $withPick);
+        }
+        $this->assertSame(count($withPick), count(array_unique($withPick)));
+    }
+
     private function makeUser(string $role, ?User $parent = null): User
     {
         Role::findOrCreate($role, 'api');

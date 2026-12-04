@@ -128,7 +128,7 @@ class LeadSearchExport implements FromQuery, WithHeadings, WithMapping, ShouldAu
         }
 
         // Team: same rule as the Lead Search (admin with direct sales → admin + direct sales).
-        $teamMemberIds = User::teamFilterMemberIdsFor(self::idList($request->input('team_id')));
+        $teamMemberIds = User::teamFilterMemberIdsFor(self::idList($request->input('team_id')), $responsibleIds);
         if ($teamMemberIds) {
             $q->whereIn('responsible_person_id', $teamMemberIds);
         }
