@@ -139,7 +139,6 @@ class ListingAccessRequestResource extends JsonResource
                     'price' => $this->listing->price,
                     'size_sqft' => $this->listing->size_sqft,
                     'size_sqmt' => $this->listing->size_sqmt,
-                    'image' => \App\Support\Listing\ListingCardImage::url($this->listing),
                     'agent' => User::resolveDisplayName($this->listing?->agent),
                     'agent_id' => $this->listing->agent_id,
                       'agent_avatar' => $this->listing->agent && $this->listing->agent->avatar?asset('storage/'. $this->listing->agent->avatar):'',

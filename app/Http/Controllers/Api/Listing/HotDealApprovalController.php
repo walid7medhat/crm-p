@@ -31,8 +31,7 @@ class HotDealApprovalController extends Controller
             $user = Auth::user();
     
             $query = HotDealRequest::with([
-                'listing:id,area_id,price,number_of_bedrooms,hero_image_path',
-                'listing.firstGalleryImage:id,imageable_id,imageable_type,image_path,order',
+                'listing:id,area_id,price,number_of_bedrooms',
                 'listing.area:id,name,parent_id',
                 'listing.area.parent',
                 'requester:id,name'
@@ -62,13 +61,6 @@ class HotDealApprovalController extends Controller
             $requests = $query
                 ->orderBy('created_at', 'desc')
                 ->paginate(20);
-
-            // Row photo for the requests page (hero or first gallery image).
-            $requests->getCollection()->each(function ($request) {
-                if ($request->listing) {
-                    $request->listing->setAttribute('card_image', \App\Support\Listing\ListingCardImage::url($request->listing));
-                }
-            });
     
             return ApiResponse::success($requests, 'Pending hot deal requests retrieved');
     

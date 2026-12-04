@@ -3886,10 +3886,8 @@ public function getPendingApprovals(Request $request): JsonResponse
             'area:id,name,parent_id',
             'agent:id,name,display_name,email',
             'addedBy:id,name,display_name,email',
-            // Row photo (hero or first gallery image) + photo count, without loading every gallery image.
-            'firstGalleryImage:id,imageable_id,imageable_type,image_path,order',
+            'galleryImages',
         ])
-        ->withCount('galleryImages')
         ->where('approved', false)
         ->where('status', 'published')
         ->where('is_archived', false)

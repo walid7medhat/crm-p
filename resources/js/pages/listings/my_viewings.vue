@@ -1,5 +1,5 @@
 <template>
-  <div class="dashboard-main-body viewings-smart">
+  <div class="dashboard-main-body">
     <Breadcrumb title="My Viewings" :breadcrumbs="[{ name: 'My Viewings' }]" />
 
     <div class="row gy-4">
@@ -7,14 +7,10 @@
         <div class="card h-100 p-0">
           <div class="card-body p-24">
             <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-3">
-              <div class="vs-title">
-                <h4 class="calendar-title mb-0">Viewings calendar</h4>
-                <span>{{ calendarTitle }}<template v-if="viewsInRange"> · {{ viewsInRange }} viewing{{ viewsInRange === 1 ? '' : 's' }}</template></span>
-              </div>
+              <h4 class="calendar-title mb-0">Viewings Calendar</h4>
 
               <div class="calendar-controls align-items-center d-flex gap-2">
-                <div ref="viewSeg" class="view-buttons vs-seg">
-                  <span class="vs-seg-ind" aria-hidden="true"></span>
+                <div class="view-buttons">
                   <button
                     class="fc-button"
                     :class="{ active: currentView === 'dayGridMonth' }"
@@ -38,24 +34,16 @@
                   </button>
                 </div>
 
-                <div class="nav-buttons vs-nav">
-                  <button class="fc-button" aria-label="Previous" @click="prev">‹</button>
-                  <strong class="vs-month">{{ calendarTitle }}</strong>
-                  <button class="fc-button" aria-label="Next" @click="next">›</button>
+                <div class="nav-buttons">
+                  <button class="fc-button" @click="prev">‹</button>
+                  <button class="fc-button" @click="next">›</button>
                 </div>
 
                 <button class="fc-button today-button" @click="today">today</button>
                 <button v-if="canAddViewing" class="fc-button add-viewing-btn" @click="openAddViewingModal">
-                  ＋ Add viewing
+                  + Add Viewing
                 </button>
               </div>
-            </div>
-            <div class="vs-legend" aria-hidden="true">
-              <span><i class="vs-st-pending"></i>Pending</span>
-              <span><i class="vs-st-approved"></i>Approved</span>
-              <span><i class="vs-st-in_progress"></i>In progress</span>
-              <span><i class="vs-st-converted"></i>Sold out</span>
-              <span><i class="vs-st-rejected"></i>Rejected / cancelled</span>
             </div>
 
             <FullCalendar ref="fullCalendar" :options="calendarOptions" />
@@ -70,8 +58,8 @@
 
             <!-- Header -->
             <div class="d-flex align-items-center justify-content-between mb-2" style="flex-shrink: 0;">
-              <h6 class="mb-0 vs-agenda-title">
-                {{ selectedDate ? formatSelectedDate(selectedDate) : 'All viewings' }}
+              <h6 class="mb-0" style="font-size: 14px !important;">
+                {{ selectedDate ? formatSelectedDate(selectedDate) : 'Sorted by Date' }}
               </h6>
               <div class="d-flex align-items-center gap-2">
                 <button
@@ -85,17 +73,12 @@
               </div>
             </div>
 
-            <!-- Count + quick stats -->
+            <!-- Count badge -->
             <div v-if="!loading" class="mb-2" style="flex-shrink: 0;">
-              <span class="vs-count">
+              <span class="badge bg-primary" style="font-size: 10px; padding: 3px 8px;">
                 {{ sortedViewings.length }} viewing{{ sortedViewings.length !== 1 ? 's' : '' }}
                 {{ selectedDate ? 'on this day' : 'total' }}
               </span>
-              <div class="vs-stats">
-                <div class="vs-stat vs-stat--pending"><b>{{ viewingStats.pending }}</b><span>Pending</span></div>
-                <div class="vs-stat vs-stat--approved"><b>{{ viewingStats.approved }}</b><span>Approved</span></div>
-                <div class="vs-stat vs-stat--week"><b>{{ viewingStats.week }}</b><span>Next 7 days</span></div>
-              </div>
             </div>
 
             <!-- Loading -->
@@ -116,24 +99,19 @@
               </div>
 
               <div
-                v-for="(req, idx) in sortedViewings.slice(0, 30)"
+                v-for="req in sortedViewings.slice(0, 30)"
                 :key="req.id"
-                class="viewing-card vs-item mb-2"
-                :class="`vs-st-${statusKey(req.status)}`"
-                :style="{ '--i': idx }"
+                class="viewing-card mb-2"
               >
                 <div class="d-flex align-items-start gap-2">
-                  <div class="vs-cal" aria-hidden="true">
-                    <b>{{ viewingTile(req).mon }}</b>
-                    <strong>{{ viewingTile(req).day }}</strong>
+                  <div class="viewing-date" style="min-width: 85px !important;">
+                    <div class="fw-bold" style="font-size: 12px !important;">{{ req.formatted_date }}</div>
+                    <div class="text-muted" style="font-size: 10px !important;">{{ req.formatted_time }}</div>
                   </div>
 
                   <div class="flex-grow-1">
-                    <div class="fw-semibold line-clamp-2 vs-item__title">
+                    <div class="fw-semibold line-clamp-2" style="font-size: 12px !important;">
                       {{ req.property_title || 'Property' }}
-                    </div>
-                    <div class="vs-item__when">
-                      <i class="ri-time-line" aria-hidden="true"></i>{{ req.formatted_time }}<template v-if="viewingTile(req).rel"> · {{ viewingTile(req).rel }}</template>
                     </div>
 
                     <div class="text-muted" v-if="req.sales_person_name" style="font-size: 10px !important; margin-top: 2px !important;">
@@ -165,7 +143,9 @@
                     </div>
 
                     <div class="mt-1">
-                      <span class="vs-status">{{ statusLabel(req.status) }}</span>
+                      <span class="badge bg-light text-dark border" style="font-size: 10px !important; padding: 2px 6px !important;">
+                        {{ req.status }}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -186,8 +166,7 @@
     <div v-if="showAddViewingModal" class="add-viewing-overlay" @click.self="closeAddViewingModal">
       <div class="add-viewing-modal">
         <div class="add-viewing-header">
-          <span class="vs-modal-badge" aria-hidden="true"><i class="ri-calendar-check-line"></i></span>
-          <h6 class="add-viewing-title mb-0">Add approved viewing</h6>
+          <h6 class="add-viewing-title mb-0">Add Approved Viewing</h6>
           <button class="add-viewing-close" @click="closeAddViewingModal" aria-label="Close">&times;</button>
         </div>
 
@@ -241,13 +220,19 @@
             </v-select>
           </div>
 
-          <div class="mb-3">
-            <ViewingSlotPicker
-              v-model:date="addViewingForm.viewing_date"
-              v-model:time="addViewingForm.viewing_time"
-              min=""
-              allow-custom-time
-            />
+          <div class="row">
+            <div class="col-6">
+              <div class="form-group mb-3">
+                <label class="form-label">Date <span class="text-danger">*</span></label>
+                <input type="date" v-model="addViewingForm.viewing_date" class="form-control" />
+              </div>
+            </div>
+            <div class="col-6">
+              <div class="form-group mb-3">
+                <label class="form-label">Time <span class="text-danger">*</span></label>
+                <input type="time" v-model="addViewingForm.viewing_time" class="form-control" />
+              </div>
+            </div>
           </div>
 
           <div class="form-group mb-2">
@@ -261,9 +246,8 @@
         </div>
 
         <div class="add-viewing-footer">
-          <button class="btn btn-secondary btn-sm vs-modal-cancel" @click="closeAddViewingModal" :disabled="submittingViewing">Cancel</button>
-          <button class="btn btn-primary btn-sm vs-modal-go" @click="submitAddViewing" :disabled="submittingViewing">
-            <i class="ri-calendar-check-line" aria-hidden="true"></i>
+          <button class="btn btn-secondary btn-sm" @click="closeAddViewingModal" :disabled="submittingViewing">Cancel</button>
+          <button class="btn btn-primary btn-sm" @click="submitAddViewing" :disabled="submittingViewing">
             {{ submittingViewing ? 'Adding...' : 'Add Viewing' }}
           </button>
         </div>
@@ -293,10 +277,6 @@ import Swal from 'sweetalert2'
 import Breadcrumb from '@/components/breadcrumb/Breadcrumb.vue'
 import PersonHoverCard from '@/components/shared/PersonHoverCard.vue'
 import ProfilePopup from '@/components/kanban/shared/ProfilePopup.vue'
-import ViewingSlotPicker from '@/components/shared/ViewingSlotPicker.vue'
-import { useSlidingTabs } from '@/composables/useSlidingTabs'
-import { viewingInfo } from '@/utils/requestsUi'
-import '../../../css/viewings-calendar.css'
 
 const showProfilePopup = ref(false)
 const profileUserId = ref(null)
@@ -317,15 +297,6 @@ const selectedDate = ref(null) // e.g. "2025-07-15"
 
 const fullCalendar = ref(null)
 const currentView = ref('dayGridMonth')
-const calendarTitle = ref('')
-const calendarRange = ref({ start: null, end: null })
-const viewSeg = ref(null)
-useSlidingTabs(viewSeg, () => currentView.value, { indicator: '.vs-seg-ind', active: '.fc-button.active' })
-
-// Display helpers (status colour/label, calendar tile, quick stats).
-const statusKey = (status) => String(status || '').toLowerCase()
-const STATUS_LABELS = { pending: 'Pending', approved: 'Approved', in_progress: 'In progress', converted: 'Sold out', rejected: 'Rejected', cancelled: 'Cancelled' }
-const statusLabel = (status) => STATUS_LABELS[statusKey(status)] || status || '—'
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
 
@@ -391,37 +362,8 @@ const normalizedEvents = computed(() => {
       title: r.property_title || r.listing?.title || 'Viewing',
       start: getViewingStartISO(r),
       extendedProps: { request: r },
-      classNames: ['viewing-event', `vs-st-${statusKey(r.status)}`],
+      classNames: ['viewing-event'],
     }))
-})
-
-const viewingTile = (r) => viewingInfo(getViewingStartISO(r), r.formatted_date, r.formatted_time)
-
-const viewsInRange = computed(() => {
-  const { start, end } = calendarRange.value
-  if (!start || !end) return 0
-  return viewings.value.filter((r) => {
-    if (!isViewingRequest(r)) return false
-    const iso = getViewingStartISO(r)
-    if (!iso) return false
-    const t = new Date(iso)
-    return t >= start && t < end
-  }).length
-})
-
-const viewingStats = computed(() => {
-  const now = Date.now()
-  const week = now + 7 * 86400000
-  const upcoming = viewings.value.filter((r) => {
-    if (!isViewingRequest(r)) return false
-    const iso = getViewingStartISO(r)
-    return iso && new Date(iso).getTime() >= now
-  })
-  return {
-    pending: upcoming.filter((r) => statusKey(r.status) === 'pending').length,
-    approved: upcoming.filter((r) => statusKey(r.status) === 'approved').length,
-    week: upcoming.filter((r) => new Date(getViewingStartISO(r)).getTime() < week).length,
-  }
 })
 
 const sortedViewings = computed(() => {
@@ -468,10 +410,7 @@ const calendarOptions = ref({
   slotMaxTime: '20:00:00',
   nowIndicator: true,
   events: [],
-  datesSet: (arg) => {
-    calendarTitle.value = arg?.view?.title || ''
-    calendarRange.value = { start: arg?.start || null, end: arg?.end || null }
-  },
+  datesSet: () => {},
 
   // Highlight the cell that matches selectedDate.
   dayCellClassNames: (arg) => {
