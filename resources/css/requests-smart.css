@@ -1255,3 +1255,16 @@
   .requests-smart table.req-cards tr.req-row:hover .req-av { transform: none; }
   .requests-smart table.req-cards tr.req-row > td:first-child::before { display: none !important; }
 }
+
+/* My Orders: review pop-ups in gold, compact action pills */
+.requests-smart .req-modal--review { --act: #d4a72c; }
+.requests-smart .req-modal--review .req-modal__badge { color: #b88a17; }
+.requests-smart .notification-content.req-modal .modal-header { background: #fff !important; color: #1c1730 !important; }
+.requests-smart .cancel-order-btn.req-act { width: max-content; margin-top: 8px; padding: 5px 12px 5px 9px !important; border: 0 !important; font-size: 12px !important; }
+.requests-smart .req-act--ok.btn { border: 0 !important; padding: 6px 12px 6px 9px !important; font-size: 12.5px !important; }
+/* Stamps keep their own width above a reason line */
+.requests-smart .req-stamp-box { align-items: flex-start !important; }
+.requests-smart .req-stamp { align-self: flex-start; width: max-content; max-width: 100%; }
+/* My Orders cancel pill beats the old outline-button colours */
+.requests-smart .cancel-order-btn.req-act.req-act--no { background: #fee2e2 !important; color: #b91c1c !important; }
+.requests-smart .cancel-order-btn.req-act.req-act--no:hover { background: #dc2626 !important; color: #fff !important; }

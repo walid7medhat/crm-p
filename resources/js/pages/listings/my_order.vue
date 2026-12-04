@@ -1,5 +1,5 @@
 <template>
-    <div class="dashboard-main-body">
+    <div class="dashboard-main-body requests-smart">
         <Breadcrumb title="My Orders" :breadcrumbs="[
             { name: 'My Orders' }
         ]" />
@@ -29,7 +29,8 @@
                 </div>
 
                 <!-- Filter Tabs -->
-                <div class="filter-tabs mb-4">
+                <div ref="tabsTrack" class="filter-tabs req-tabs mb-4">
+                    <span class="req-tab-ind" aria-hidden="true"></span>
                     <button 
                         v-for="tab in filterTabs" 
                         :key="tab.value"
@@ -37,8 +38,9 @@
                         :class="{ active: activeFilter === tab.value }"
                         @click="activeFilter = tab.value"
                     >
+                        <i class="req-tab-dot" :class="`is-${tab.value}`" aria-hidden="true"></i>
                         {{ tab.label }}
-                        <span class="tab-count" v-if="getTabCount(tab.value) > 0">
+                        <span class="tab-count" v-if="getTabCount(tab.value) > 0" :key="getTabCount(tab.value)">
                             {{ getTabCount(tab.value) }}
                         </span>
                     </button>
@@ -62,9 +64,11 @@
                             </tr>
                         </thead>
                         <tbody>
-                            <tr v-for="order in paginatedOrders" :key="order.id">
-                                 <td>{{order.reference_number}}</td>
-                                <td v-if="hasShowAllColumn">
+                            <tr v-for="(order, rowIndex) in paginatedOrders" :key="order.id" class="req-row" :style="{ '--row-i': rowIndex }">
+                                <td data-label="" class="req-cell-ref">
+                                    <span class="req-ref">#{{ order.reference_number }}<small>{{ timeAgo(order.created_at) }}</small></span>
+                                </td>
+                                <td v-if="hasShowAllColumn" data-label="Request from">
                                     <PersonHoverCard
                                         :user-id="order.requested_by?.id"
                                         :name="getRequesterName(order)"
@@ -72,12 +76,10 @@
                                         @click="goToUser(order.requested_by?.id)"
                                     >
                                         <div class="d-flex align-items-center" style="cursor: pointer;">
-                                                        <img :src="avatarUrl(order.requested_by?.avatar)"
-                                                :alt="getRequesterName(order)"
-                                                class="w-40-px h-40-px rounded-circle flex-shrink-0 me-12 overflow-hidden"
-                                                style="object-fit: cover;"
-                                                @error="handleImageError"
-                                            />
+                                            <span class="req-av me-12">
+                                                <span class="req-ini req-ini--lg">{{ initials(getRequesterName(order)) }}</span>
+                                                <img v-if="order.requested_by?.avatar" :src="avatarUrl(order.requested_by?.avatar)" :alt="getRequesterName(order)" @error="$event.target.style.display = 'none'" />
+                                            </span>
                                             <div class="flex-grow-1">
 
                                                 <span class=" name text-md mb-0 fw-bolder text-primary-light d-block">{{ getRequesterName(order) }}</span>
@@ -85,81 +87,89 @@
                                         </div>
                                     </PersonHoverCard>
                                 </td>
-                                <td>
-                                    <PersonHoverCard
-                                        :user-id="order.listing?.agent_id"
-                                        :name="order.listing?.agent"
-                                        :avatar="avatarUrl(order.listing?.agent_avatar)"
-                                        @click="goToUser(order.listing?.agent_id)"
-                                    >
-                                     <div class="d-flex align-items-center" style="cursor: pointer;">
-                                      <img :src="avatarUrl(order.listing?.agent_avatar)"
-                                            :alt="order.listing?.agent || ''"
-                                            class="w-40-px h-40-px rounded-circle flex-shrink-0 me-12 overflow-hidden"
-                                            style="object-fit: cover;"
-                                            @error="handleImageError"
-                                        />
-                                             <div class="d-flex flex-column">
-                                              <span class="text-md mb-1 fw-bolder text-primary-light">
-                                                  
-                                                {{ order.listing.agent }}
-                                              </span>
-                                              <span class="text-sm text-secondary-light">
-                                                {{ order.property_title }}
-                                              </span>
-                                            </div>
+                                <td data-label="" class="req-cell-prop">
+                                  <div class="req-prop">
+                                    <span class="req-tile" :style="tileStyle(order.property_title)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7v9H3z"/><path d="M10 20v-6h4v6"/></svg><img v-if="order.listing?.image" :src="order.listing.image" class="req-tile__img" alt="" loading="lazy" @error="$event.target.style.display = 'none'" /></span>
+                                    <div class="req-prop__text">
+                                      <b>{{ order.property_title }}</b>
+                                      <div v-if="compactPrice(order.listing?.price) || sizeLabel(order.listing)" class="req-prop__meta">
+                                        <em v-if="compactPrice(order.listing?.price)">{{ compactPrice(order.listing?.price) }}</em>
+                                        <template v-if="sizeLabel(order.listing)"> · {{ sizeLabel(order.listing) }}</template>
+                                      </div>
+                                      <PersonHoverCard
+                                          :user-id="order.listing?.agent_id"
+                                          :name="order.listing?.agent"
+                                          :avatar="avatarUrl(order.listing?.agent_avatar)"
+                                          @click="goToUser(order.listing?.agent_id)"
+                                      >
+                                        <span class="req-to" style="cursor: pointer;">
+                                          <span class="req-to__arrow" aria-hidden="true"><i></i><i></i><i></i></span>
+                                          <span class="req-av req-av--sm">
+                                            <span class="req-ini">{{ initials(order.listing?.agent) }}</span>
+                                            <img v-if="order.listing?.agent_avatar" :src="avatarUrl(order.listing?.agent_avatar)" :alt="order.listing?.agent || ''" @error="$event.target.style.display = 'none'" />
+                                          </span>
+                                          {{ order.listing.agent }}
+                                        </span>
+                                      </PersonHoverCard>
                                     </div>
-                                    </PersonHoverCard>
+                                  </div>
                                 </td>
-                                <td>
-                                    <!--<span class="text-sm mb-0 fw-normal text-secondary-light d-block">{{ order.property_title }}</span>-->
-                                    <span class="requestTypeClass(order.request_type)">
+                                <td data-label="Type">
+                                    <span class="req-type req-type--live" :class="`req-type--${order.request_type}`">
+                                        <i :class="requestTypeIcon(order.request_type)" aria-hidden="true"></i>
                                         {{ getRequestTypeLabel(order.request_type) }}
                                     </span>
-                                    <small v-if="order?.request_type=='viewing'" class="request-time viewing">
-                                      {{ order.formatted_date}}  at {{ order.formatted_time}}
-                                    </small>
+                                    <div v-if="order?.request_type=='viewing'" class="mt-2">
+                                    <div class="req-view" :class="`is-${viewingInfo(order.full_datetime, order.formatted_date, order.formatted_time).state}`">
+                                        <span class="req-view__cal" aria-hidden="true"><i class="req-view__rings"></i><b>{{ viewingInfo(order.full_datetime, order.formatted_date, order.formatted_time).mon }}</b><strong>{{ viewingInfo(order.full_datetime, order.formatted_date, order.formatted_time).day }}</strong></span>
+                                        <span class="req-view__text">
+                                            <span class="req-view__time"><i class="ri-time-line" aria-hidden="true"></i>{{ viewingInfo(order.full_datetime, order.formatted_date, order.formatted_time).time }}</span>
+                                            <em v-if="viewingInfo(order.full_datetime, order.formatted_date, order.formatted_time).rel">{{ viewingInfo(order.full_datetime, order.formatted_date, order.formatted_time).rel }}</em>
+                                        </span>
+                                    </div>
+                                    </div>
                                 </td>
                                 <!-- <td>
                                     <span :class="statusClass(order.status)" class="px-12 py-4 rounded fw-medium text-sm">
                                           {{ order.status === 'converted' ? 'sold out' : order.status }}
                                     </span>
                                 </td> -->
-                                <td>
+                                <td data-label="Requested">
                                     <span class="text-sm mb-0 fw-normal text-secondary-light d-block">{{ formatDate(order.created_at) }}</span>
                                 </td>
-                                <td>
+                                <td data-label="Response">
                                     <span class="text-sm mb-0 fw-normal text-secondary-light d-block">
-                                        {{ order.responded_at ? formatDate(order.responded_at) : 'Pending' }}
+                                        <template v-if="order.responded_at">{{ formatDate(order.responded_at) }}</template>
+                                        <span v-else class="req-wait" :class="`is-${waitingInfo(order.created_at).level}`"><i :class="waitingInfo(order.created_at).level === 'stale' ? 'ri-alarm-warning-line' : 'ri-time-line'" aria-hidden="true"></i>Pending · {{ waitingInfo(order.created_at).label }}</span>
                                     </span>
                                 </td>
-                               <td>
-                                    <div v-if="showActionDetails(order)" :class="getActionStatusClass(order.status)" class="px-16 py-8 rounded fw-medium status-reason text-sm border d-flex flex-column gap-2" style="min-width: 140px;">
+                               <td data-label="Status">
+                                    <div v-if="showActionDetails(order)" class="req-stamp-box status-reason text-sm d-flex flex-column gap-2" style="min-width: 140px;">
                                         <!-- Status Text -->
-                                        <div class="fw-bold">
+                                        <span class="req-stamp" :class="`req-stamp--${order.status}`">
                                             {{ getActionStatusText(order) }}
-                                        </div>
+                                        </span>
 
-                                        <div class="text-sm" v-if="getActionReasonText(order)">
+                                        <div class="req-reason" v-if="getActionReasonText(order)" :title="getActionReasonText(order)">
                                             {{ getActionReasonText(order) }}
                                         </div>
-                                        <span v-if="order.status === 'cancelled'"> {{ order.cancellation_reason }}</span>
+                                        <span v-if="order.status === 'cancelled'" class="req-reason" :title="order.cancellation_reason"> {{ order.cancellation_reason }}</span>
                                     </div>
 
-                                    <span v-else :class="getActionStatusClass(order.status)" class="px-12 py-4 rounded fw-medium text-sm">
-                                        {{ getActionStatusText(order) }}
+                                    <span v-else class="req-stamp-box d-inline-flex flex-column gap-1">
+                                        <span class="req-stamp" :class="`req-stamp--${order.status}`">{{ getActionStatusText(order) }}</span>
                                     </span>
 
                                     <button
                                         v-if="canCancelOrder(order)"
-                                        class="btn btn-sm btn-outline-danger mt-2 cancel-order-btn"
+                                        class="btn btn-sm btn-outline-danger mt-2 cancel-order-btn req-act req-act--no d-flex"
                                         @click="cancelOrder(order)"
                                     >
                                         <i class="ri-close-circle-line me-1"></i> Cancel
                                     </button>
                                 </td>
                                 
-                                 <td>
+                                 <td data-label="Review">
                                     <div class="debug-info d-none">
                                         User ID: {{ currentUserId }}, Request By: {{ order.request_by }}, 
                                         Can Review: {{ order.can_review }}, 
@@ -186,7 +196,7 @@
                                     </div>
                                     
                                     <div v-else-if="order.request_type === 'viewing' && order.status === 'approved' && order.can_review">
-                                        <button class="btn btn-sm btn-outline-success" @click="addReview(order)">
+                                        <button class="btn btn-sm btn-outline-success req-act req-act--ok" @click="addReview(order)">
                                             <i class="ri-add-line me-1"></i> Add Review
                                         </button>
                                     </div>
@@ -208,8 +218,14 @@
 
                     <!-- Empty State -->
                     <div v-if="!loading && filteredOrders.length === 0" class="text-center py-5">
-                        <i class="ri-file-list-line" style="font-size: 64px; color: #6c757d;"></i>
-                        <h5 class="mt-3">No Orders Found</h5>
+                        <svg class="req-empty-art" viewBox="0 0 110 90" aria-hidden="true">
+                            <ellipse cx="55" cy="84" rx="34" ry="4" fill="#efe8f4" />
+                            <path d="M18 46 30 18h50l12 28v26a6 6 0 0 1-6 6H24a6 6 0 0 1-6-6z" fill="#f4eef8" stroke="var(--color-primary, #733e87)" stroke-width="3" stroke-linejoin="round" />
+                            <path d="M18 46h22l5 9h20l5-9h22" fill="none" stroke="var(--color-primary, #733e87)" stroke-width="3" stroke-linejoin="round" />
+                            <path class="req-empty-spark" d="M92 10l1.6 4 4 1.6-4 1.6-1.6 4-1.6-4-4-1.6 4-1.6z" fill="#d4a72c" />
+                            <path class="req-empty-spark" style="animation-delay:.8s" d="M14 22l1.2 3 3 1.2-3 1.2-1.2 3-1.2-3-3-1.2 3-1.2z" fill="#d4a72c" />
+                        </svg>
+                        <h5 class="mt-3">No orders yet</h5>
                         <p class="text-muted">You haven't made any access requests yet.</p>
                         <router-link to="/properties" class="btn btn-primary mt-3">
                             <i class="ri-home-5-line me-2"></i>
@@ -218,11 +234,17 @@
                     </div>
 
                     <!-- Loading State -->
-                    <div v-if="loading" class="text-center py-5">
-                        <div class="spinner-border text-primary" role="status">
-                            <span class="visually-hidden">Loading...</span>
+                    <div v-if="loading" role="status">
+                        <span class="visually-hidden">Loading orders...</span>
+                        <div class="req-skeleton" aria-hidden="true">
+                            <div v-for="n in 6" :key="n" class="req-skeleton__row">
+                                <span class="req-bone req-bone--avatar"></span>
+                                <span class="req-bone" :style="{ width: (22 + (n % 3) * 6) + '%' }"></span>
+                                <span class="req-bone req-bone--chip"></span>
+                                <span class="req-bone" style="width: 14%"></span>
+                                <span class="req-bone req-bone--chip"></span>
+                            </div>
                         </div>
-                        <p class="mt-3">Loading orders...</p>
                     </div>
 
                     <!-- Pagination -->
@@ -282,8 +304,9 @@
 
         <!-- Order Details Modal -->
         <div v-if="showDetailsModal" class="modal-overlay" @click="showDetailsModal = false">
-            <div class="modal-content" @click.stop style="max-width: 600px;">
+            <div class="modal-content req-modal req-modal--info" @click.stop style="max-width: 600px;">
                 <div class="modal-header">
+                    <span class="req-modal__badge" aria-hidden="true"><i class="ri-file-list-3-line"></i></span>
                     <h5 class="modal-title">Request Details</h5>
                     <button type="button" class="btn-close" @click="showDetailsModal = false"></button>
                 </div>
@@ -383,8 +406,9 @@
 
         <!-- Convert Modal -->
         <div v-if="showConvertModal" class="modal-overlay" @click="showConvertModal = false">
-            <div class="modal-content" @click.stop style="max-width: 500px;">
+            <div class="modal-content req-modal req-modal--sold" @click.stop style="max-width: 500px;">
                 <div class="modal-header">
+                    <span class="req-modal__badge" aria-hidden="true"><i class="ri-checkbox-circle-line"></i></span>
                     <h5 class="modal-title">Mark as Sold Out</h5>
                     <button type="button" class="btn-close" @click="showConvertModal = false"></button>
                 </div>
@@ -415,10 +439,10 @@
         </div>
 <!-- Review Modal -->
 <div v-if="showReviewModal" class="modal-overlay" @click="closeReviewModal">
-    <div class="modal-content" @click.stop style="max-width: 500px;">
+    <div class="modal-content req-modal req-modal--review" @click.stop style="max-width: 500px;">
         <div class="modal-header">
+            <span class="req-modal__badge" aria-hidden="true"><i class="ri-star-line"></i></span>
             <h5 class="modal-title">
-                <i class="ri-star-line me-2"></i>
                 {{ isEditingReview ? 'Edit Review' : 'Add Review' }}
             </h5>
             <button type="button" class="btn-close" @click="closeReviewModal"></button>
@@ -489,13 +513,13 @@
 
 <!-- Review Notification Modal -->
 <div v-if="showReviewNotification" class="modal-overlay notification-overlay" @click="closeReviewNotification">
-    <div class="modal-content notification-content" @click.stop style="max-width: 500px;">
-        <div class="modal-header bg-primary text-white">
+    <div class="modal-content notification-content req-modal req-modal--review" @click.stop style="max-width: 500px;">
+        <div class="modal-header">
+            <span class="req-modal__badge" aria-hidden="true"><i class="ri-star-fill"></i></span>
             <h5 class="modal-title">
-                <i class="ri-star-fill me-2"></i>
                 Pending Reviews Required
             </h5>
-            <button type="button" class="btn-close btn-close-white" @click="closeReviewNotification"></button>
+            <button type="button" class="btn-close" @click="closeReviewNotification"></button>
         </div>
         <div class="modal-body">
             <div class="alert alert-info">
@@ -570,6 +594,10 @@ import PersonHoverCard from '@/components/shared/PersonHoverCard.vue'
 import ProfilePopup from '@/components/kanban/shared/ProfilePopup.vue'
 import MobileStatusFilter from '@/components/shared/MobileStatusFilter.vue'
 import { pageWindow } from '@/utils/pageWindow'
+import { compactPrice, initials, requestTypeIcon, sizeLabel, tileStyle, timeAgo, viewingInfo, waitingInfo } from '@/utils/requestsUi'
+import { useSlidingTabs } from '@/composables/useSlidingTabs'
+import { cancelConfirmOptions, cancelDoneOptions, ORDER_CANCEL_REASONS } from '@/utils/cancelRequestUi'
+import '../../../css/requests-smart.css'
 
 const defaultAvatar = '/assets/images/user.png'
 const filtericon = '/assets/images/filter.png'
@@ -634,6 +662,8 @@ const searchText = ref('')
 const sortedBy = ref('')
 const sortAsc = ref(true)
 const activeFilter = ref('all')
+const tabsTrack = ref(null)
+useSlidingTabs(tabsTrack, () => activeFilter.value)
 const showDetailsModal = ref(false)
 const selectedOrder = ref(null)
 const showConvertModal = ref(false)
@@ -1119,21 +1149,12 @@ async function cancelOrder(order) {
         return
     }
 
-    const result = await Swal.fire({
-        title: 'Cancel Request?',
-        text: order.request_type === 'viewing'
-            ? 'Are you sure you want to cancel this viewing?'
-            : 'Are you sure you want to cancel this request?',
-        icon: 'question',
-        showCancelButton: true,
-        confirmButtonColor: '#d33',
-        cancelButtonColor: '#3085d6',
-        confirmButtonText: 'Yes, cancel it!',
-        cancelButtonText: 'Keep Request',
-        input: 'textarea',
-        inputLabel: 'Reason (optional)',
-        inputPlaceholder: 'Why are you cancelling?',
-    })
+    // Same answers as before: confirm = cancel (with the optional reason text), cancel = keep.
+    const result = await Swal.fire(cancelConfirmOptions(order.request_type, order.listing?.agent, {
+        place: order.property_title,
+        withReason: true,
+        reasons: ORDER_CANCEL_REASONS,
+    }))
 
     if (!result.isConfirmed) return
 
@@ -1144,14 +1165,7 @@ async function cancelOrder(order) {
         })
 
         if (response.data.status) {
-            Swal.fire({
-                title: 'Cancelled!',
-                text: 'Request cancelled successfully',
-                icon: 'success',
-                confirmButtonColor: '#01062d',
-                timer: 1500,
-                showConfirmButton: false,
-            })
+            Swal.fire(cancelDoneOptions())
             await fetchMyOrders()
         } else {
             throw new Error(response.data.message || 'Failed to cancel request')

@@ -21,6 +21,18 @@ export const ensureCancelRequestStyles = () => {
     .crq-text { margin: 0 auto 14px; max-width: 300px; font-size: 13.5px; line-height: 1.5; color: #64748b; }
     .crq-chip { display: inline-flex; align-items: center; gap: 7px; margin-bottom: 4px; padding: 5px 12px 5px 5px; border-radius: 999px; background: var(--crq-soft, #f6f0f9); color: var(--crq, #733e87); font-size: 12.5px; font-weight: 700; }
     .crq-chip i { width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--crq, #733e87); color: #fff; font-size: 12px; font-style: normal; }
+    .crq-reasons { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 0 0 2px; }
+    .crq-reasons button { border: 1px solid #e6e0ec; background: #fff; color: #4b4458; border-radius: 999px; padding: 5px 11px; font: 600 12px Montserrat, Arial, sans-serif; cursor: pointer; transition: background-color .15s ease, color .15s ease, border-color .15s ease, transform .15s ease; }
+    .crq-reasons button:hover { border-color: #dc2626; color: #dc2626; transform: translateY(-1px); }
+    .crq-reasons button.is-on { background: #dc2626; border-color: #dc2626; color: #fff; }
+    .crq-popup .swal2-textarea { width: auto; min-height: 76px; margin: 10px 2px 0 !important; padding: 10px 12px; border: 1px solid #e6e0ec !important; border-radius: 14px !important; font: 500 13.5px Montserrat, Arial, sans-serif; box-shadow: none !important; resize: vertical; }
+    .crq-popup .swal2-textarea:focus { border-color: #dc2626 !important; box-shadow: 0 0 0 4px rgba(220, 38, 38, .12) !important; }
+    /* "Cancelled" confirmation */
+    .crq-done { width: min(340px, calc(100vw - 32px)) !important; padding: 20px !important; border-radius: 22px !important; font-family: Montserrat, Arial, sans-serif; }
+    .crq-done .swal2-icon { margin: 6px auto 8px; transform: scale(.8); }
+    .crq-done .swal2-title { font-size: 18px; font-weight: 800; color: #1a1220; }
+    .crq-done .swal2-html-container { font-size: 13.5px; color: #64748b; }
+    .crq-done .swal2-timer-progress-bar { background: #dc2626; }
     .crq-popup .swal2-actions { gap: 8px; margin: 12px 0 0 !important; }
     .crq-btn { margin: 0 !important; padding: 10px 20px !important; border: 0 !important; border-radius: 999px !important; font: 700 14px Montserrat, Arial, sans-serif !important; box-shadow: none !important; transition: transform .15s ease, filter .15s ease !important; }
     .crq-btn:hover { transform: translateY(-1px); }
@@ -92,7 +104,7 @@ const TYPES = {
  * SweetAlert options for "Cancel this request?". The answers mean the same as before:
  * confirm = cancel the request, cancel = keep it.
  */
-export const cancelConfirmOptions = (requestType, agentName) => {
+export const cancelConfirmOptions = (requestType, agentName, { place = '', withReason = false, reasons = [] } = {}) => {
   ensureCancelRequestStyles()
   const t = TYPES[requestType] || TYPES.owner_data
   const who = agentName ? esc(agentName) : 'the agent'
@@ -111,9 +123,26 @@ export const cancelConfirmOptions = (requestType, agentName) => {
           </g>
         </svg>
       </div>
-      <span class="crq-chip" style="--crq:${t.color};--crq-soft:${t.soft}"><i>${t.icon}</i>${t.name} request</span>
+      <span class="crq-chip" style="--crq:${t.color};--crq-soft:${t.soft}"><i>${t.icon}</i>${t.name} request${place ? ` · ${esc(place)}` : ''}</span>
       <p class="crq-title">Cancel this request?</p>
-      <p class="crq-text">Your request will be taken back from ${who}. You can send it again at any time.</p>`,
+      <p class="crq-text">Your request will be taken back from ${who}. You can send it again at any time.</p>
+      ${withReason && reasons.length ? `<div class="crq-reasons" role="group" aria-label="Quick reasons">${reasons.map((r) => `<button type="button" data-reason="${esc(r)}">${esc(r)}</button>`).join('')}</div>` : ''}`,
+    ...(withReason ? {
+      input: 'textarea',
+      inputPlaceholder: 'Reason (optional): why are you cancelling?',
+      inputAttributes: { maxlength: '255', 'aria-label': 'Reason (optional)' },
+      didOpen: (popup) => {
+        const box = popup.querySelector('.swal2-textarea')
+        popup.querySelectorAll('.crq-reasons button').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            if (!box) return
+            box.value = btn.dataset.reason || ''
+            popup.querySelectorAll('.crq-reasons button').forEach((b) => b.classList.toggle('is-on', b === btn))
+            box.focus()
+          })
+        })
+      },
+    } : {}),
     showCancelButton: true,
     confirmButtonText: 'Yes, cancel it',
     cancelButtonText: 'Keep request',
@@ -134,4 +163,26 @@ export const VIEWING_CANCEL_REASONS = [
   'Time no longer works',
   'Client found another unit',
   'Booked by mistake',
+]
+
+/** SweetAlert options for the short "Cancelled" note after a cancel succeeds. */
+export const cancelDoneOptions = (text = 'Request cancelled successfully') => {
+  ensureCancelRequestStyles()
+  return {
+    icon: 'success',
+    title: 'Request cancelled',
+    text,
+    timer: 1600,
+    timerProgressBar: true,
+    showConfirmButton: false,
+    customClass: { popup: 'crq-done' },
+  }
+}
+
+/** Quick reasons for cancelling any request from My Orders. */
+export const ORDER_CANCEL_REASONS = [
+  'No longer needed',
+  'Client changed plans',
+  'Sent by mistake',
+  'Found another unit',
 ]
