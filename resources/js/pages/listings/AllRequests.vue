@@ -436,6 +436,7 @@ import ProfilePopup from '@/components/kanban/shared/ProfilePopup.vue'
 import MobileStatusFilter from '@/components/shared/MobileStatusFilter.vue'
 import { pageWindow } from '@/utils/pageWindow'
 import { useSlidingTabs } from '@/composables/useSlidingTabs'
+import { cancelConfirmOptions, cancelDoneOptions } from '@/utils/cancelRequestUi'
 import { compactPrice, initials, requestTypeIcon, sizeLabel, tileStyle, timeAgo, viewingInfo, waitingInfo } from '@/utils/requestsUi'
 import '../../../css/requests-smart.css'
 
@@ -747,16 +748,9 @@ async function refreshOrders() {
 }
 
 async function cancelOrder(orderId,request_type) {
-    const result = await Swal.fire({
-        title: 'Cancel Request?',
-        text: 'Are you sure you want to cancel this request?',
-        icon: 'question',
-        showCancelButton: true,
-        confirmButtonColor: '#d33',
-        cancelButtonColor: '#3085d6',
-        confirmButtonText: 'Yes, cancel it!',
-        cancelButtonText: 'Keep Request'
-    })
+    // Same answers as before (confirm = cancel); only the look changed.
+    const order = orders.value.find((o) => o.listing?.id === orderId || o.id === orderId)
+    const result = await Swal.fire(cancelConfirmOptions(request_type, order?.listing?.agent, { place: order?.property_title || '' }))
 
     if (!result.isConfirmed) return
 
@@ -766,12 +760,7 @@ async function cancelOrder(orderId,request_type) {
 })
         
         if (response.data.status) {
-            Swal.fire({
-                title: 'Cancelled!',
-                text: 'Request cancelled successfully',
-                icon: 'success',
-                confirmButtonColor: 'var(--color-primary)'
-            })
+            Swal.fire(cancelDoneOptions())
             await fetchMyOrders() 
         } else {
             throw new Error(response.data.message || 'Failed to cancel request')

@@ -602,6 +602,7 @@ import MobileStatusFilter from '@/components/shared/MobileStatusFilter.vue'
 import { pageWindow } from '@/utils/pageWindow'
 import { useSlidingTabs } from '@/composables/useSlidingTabs'
 import ViewingSlotPicker from '@/components/shared/ViewingSlotPicker.vue'
+import { cancelConfirmOptions, cancelDoneOptions } from '@/utils/cancelRequestUi'
 import { compactPrice, initials, requestTypeIcon, sizeLabel, tileStyle, timeAgo, viewingInfo, waitingInfo } from '@/utils/requestsUi'
 import '../../../css/requests-smart.css'
 
@@ -680,16 +681,9 @@ function editViewingTime(request) {
     showTimeEditModal.value = true
 }
 async function cancelRequest(id, requestType) {
-    const result = await Swal.fire({
-        title: 'Are you sure?',
-        text: "Do you really want to cancel this request?",
-        icon: 'warning',
-        showCancelButton: true,
-        confirmButtonColor: 'var(--color-primary)',
-        cancelButtonColor: '#6c757d',
-        confirmButtonText: 'Yes, cancel it',
-        cancelButtonText: 'No'
-    })
+    // Same answers as before (confirm = cancel); only the look changed.
+    const request = requests.value.find((r) => r.listing?.id === id && r.request_type === requestType)
+    const result = await Swal.fire(cancelConfirmOptions(requestType, request?.listing?.agent, { place: request?.property_title || '' }))
 
     if (!result.isConfirmed) return
 
@@ -699,12 +693,7 @@ async function cancelRequest(id, requestType) {
         })
 
         if (response.data.status) {
-            Swal.fire({
-                title: 'Success!',
-                text: 'Request cancelled successfully',
-                icon: 'success',
-                confirmButtonColor: 'var(--color-primary)'
-            })
+            Swal.fire(cancelDoneOptions())
 
             await fetchMyRequests()
         } else {
