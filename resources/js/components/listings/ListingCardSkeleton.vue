@@ -10,6 +10,10 @@
         <span class="lcs__bone"></span>
         <span v-if="!mobile" class="lcs__bone"></span>
       </div>
+      <div v-if="!mobile" class="lcs__agent">
+        <span class="lcs__bone"></span>
+        <div class="lcs__bone lcs__line"></div>
+      </div>
     </div>
   </div>
 </template>
@@ -83,6 +87,22 @@ defineProps({
   width: 54px;
   height: 18px;
   border-radius: 999px;
+}
+.lcs__agent {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+.lcs__agent span {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  flex: none;
+}
+.lcs__agent .lcs__line {
+  width: 40%;
+  margin: 0;
 }
 @keyframes lcsShimmer {
   to { transform: translateX(100%); }

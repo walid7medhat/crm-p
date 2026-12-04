@@ -27,7 +27,7 @@
       <template v-if="isLoading">
         <span class="visually-hidden" role="status" aria-live="polite">Loading properties</span>
         <div
-          v-for="n in (isMobileViewport ? 4 : 6)"
+          v-for="n in (isMobileViewport ? 4 : 8)"
           :key="`skeleton-${n}`"
           :class="'col-12 col-md-6 col-xl-4 col-xxl-4 custom-1600'"
         >

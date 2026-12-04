@@ -19,29 +19,38 @@
             <span class="property-compare-mark__box" aria-hidden="true"></span>
             {{ compareSelected ? 'Selected' : 'Select' }}
           </span>
-          <img
-            :src="currentPhoto"
-            :alt="property.title"
-            class="w-100 object-fit-cover"
-            :class="dimInactive
-              ? { 'inactive-image': !property.is_active }
-              : { 'converted-image': property.status === 'converted' }"
-            loading="lazy"
-            @load="handleImageLoad"
-            @error="handleImageError"
-          />
+          <!-- Photo strip: slides sideways to the chosen photo. -->
+          <div class="photo-track" :style="photoIndex ? { transform: `translateX(-${photoIndex * 100}%)` } : null">
+            <img
+              v-for="(src, i) in photos"
+              :key="src"
+              :src="src"
+              :alt="i === 0 ? property.title : ''"
+              class="w-100 object-fit-cover"
+              :class="[
+                dimInactive
+                  ? { 'inactive-image': !property.is_active }
+                  : { 'converted-image': property.status === 'converted' },
+                { 'is-current': i === photoIndex, loaded: loadedPhotos.includes(src) },
+              ]"
+              :loading="i === 0 ? 'lazy' : 'eager'"
+              draggable="false"
+              @load="handleImageLoad(src)"
+              @error="handleImageError"
+            />
+          </div>
 
-          <template v-if="photos.length > 1">
-            <button type="button" class="photo-nav photo-nav--prev" aria-label="Previous photo" @click.stop.prevent="stepPhoto(-1)">
-              <i class="ri-arrow-left-s-line" aria-hidden="true"></i>
+          <template v-if="photoTotal > 1">
+            <button type="button" class="photo-nav photo-nav--prev" :class="{ 'is-loading': photosLoading }" aria-label="Previous photo" @click.stop.prevent="stepPhoto(-1)">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
             </button>
-            <button type="button" class="photo-nav photo-nav--next" aria-label="Next photo" @click.stop.prevent="stepPhoto(1)">
-              <i class="ri-arrow-right-s-line" aria-hidden="true"></i>
+            <button type="button" class="photo-nav photo-nav--next" :class="{ 'is-loading': photosLoading }" aria-label="Next photo" @click.stop.prevent="stepPhoto(1)">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
             </button>
-            <span v-if="photos.length <= 6" class="photo-dots" aria-hidden="true">
-              <i v-for="(src, i) in photos" :key="src" :class="{ 'is-on': i === photoIndex }"></i>
+            <span v-if="photoTotal <= 6" class="photo-dots" aria-hidden="true">
+              <i v-for="n in photoTotal" :key="n" :class="{ 'is-on': n - 1 === photoIndex }"></i>
             </span>
-            <span v-else class="photo-count" aria-hidden="true">{{ photoIndex + 1 }}/{{ photos.length }}</span>
+            <span v-else class="photo-count" aria-hidden="true">{{ photoIndex + 1 }}/{{ photoTotal }}</span>
           </template>
 
           <div class="status-badges">
@@ -173,6 +182,7 @@ import api from '@/plugins/axios';
 import { listingPurpose } from '@/composables/propertyCompareSelection';
 import { isListingSaved, loadSavedListingIds, rememberSavedListing } from '@/composables/savedListings';
 import { playSaveFx } from '@/utils/listingFx';
+import { fetchListingPhotos, listingPhotoTotal, mergeListingPhotos } from '@/utils/listingPhotos';
 import { hidesBedsBaths } from '@/composables/listingPropertyType';
 import {
   listingNeedsPaymentBreakdownHighlight,
@@ -207,6 +217,9 @@ export default {
       sqftIcon: '/assets/icons/area-size.svg',
       saved: false,
       photoIndex: 0,
+      extraPhotos: null,
+      photosLoading: false,
+      loadedPhotos: [],
       saving: false,
     };
   },
@@ -215,6 +228,8 @@ export default {
       immediate: true,
       handler() {
         this.photoIndex = 0;
+        this.extraPhotos = null;
+        this.loadedPhotos = [];
         this.syncSaved();
       },
     },
@@ -232,15 +247,14 @@ export default {
       return DEFAULT_IMAGES[Math.floor(Math.random() * DEFAULT_IMAGES.length)];
     },
     // Main photo first, then the gallery (up to 10), browsed with the arrows.
+    // The grid sends only the main photo; the gallery loads on the first arrow click.
     photos() {
-      const p = this.property;
-      const srcOf = (item) => (typeof item === 'string' ? item : (item?.image_url || item?.url || ''));
-      const list = [srcOf(p.main_image), ...(Array.isArray(p.gallery_images) ? p.gallery_images.map(srcOf) : [])];
-      const unique = [...new Set(list.filter(Boolean))].slice(0, 10);
-      return unique.length ? unique : [this.imageSrc];
+      const list = mergeListingPhotos(this.property, this.extraPhotos || []);
+      return list.length ? list : [this.imageSrc];
     },
-    currentPhoto() {
-      return this.photos[this.photoIndex] || this.photos[0];
+    photoTotal() {
+      if (this.extraPhotos) return this.photos.length;
+      return Math.max(listingPhotoTotal(this.property), this.photos.length);
     },
     rejected() {
       const p = this.property;
@@ -265,12 +279,28 @@ export default {
     listingPurpose,
     hidesBedsBaths,
     canQuickEditPaymentBreakdown,
-    stepPhoto(step) {
+    async stepPhoto(step) {
+      if (!this.extraPhotos && this.photoTotal > this.photos.length) {
+        if (this.photosLoading) return;
+        this.photosLoading = true;
+        try {
+          this.extraPhotos = await fetchListingPhotos(this.property.id);
+        } catch {
+          this.extraPhotos = [];
+        } finally {
+          this.photosLoading = false;
+        }
+      }
       const total = this.photos.length;
+      if (total < 2) return;
       this.photoIndex = (this.photoIndex + step + total) % total;
+      // Warm up the next photo so the following click is instant.
+      const ahead = this.photos[(this.photoIndex + step + total) % total];
+      if (ahead) new Image().src = ahead;
     },
-    handleImageLoad(event) {
-      event.target.classList.add('loaded');
+    // Kept in data (not a class added by hand) so Vue keeps it when it re-renders the strip.
+    handleImageLoad(src) {
+      if (!this.loadedPhotos.includes(src)) this.loadedPhotos.push(src);
     },
     handleImageError(event) {
       event.target.src = DEFAULT_IMAGES[0];
@@ -366,6 +396,7 @@ export default {
 
 <style scoped>
 .property-image {
+  position: relative;
   border-radius: 18px 18px 0 0;
   overflow: hidden;
   border: none;
@@ -417,7 +448,7 @@ export default {
   box-shadow: 0 14px 28px -16px rgba(80, 30, 110, 0.35);
 }
 
-.property-card:hover .property-image img {
+.property-card:hover .property-image img.is-current {
   transform: scale(1.03);
 }
 
@@ -442,56 +473,81 @@ export default {
   left: 10px;
 }
 
-/* Photo arrows: shown on hover (or keyboard focus); they wrap around. */
+/* Photo strip + "glass" arrows: frosted circles slide in from the edges on hover. */
+.photo-track {
+  display: flex;
+  transition: transform 0.45s cubic-bezier(0.3, 0.9, 0.3, 1);
+  will-change: transform;
+}
+
+.photo-track img {
+  flex: 0 0 100%;
+  -webkit-user-drag: none;
+}
+
 .photo-nav {
   position: absolute;
   top: 50%;
   z-index: 3;
-  width: 32px;
-  height: 32px;
-  margin-top: -16px;
-  border: 0;
+  width: 36px;
+  height: 36px;
+  margin-top: -18px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.35);
   border-radius: 50%;
   display: grid;
   place-items: center;
-  background: rgba(255, 255, 255, 0.92);
-  color: #1c1730;
-  font-size: 20px;
-  line-height: 1;
-  box-shadow: 0 4px 12px rgba(20, 10, 40, 0.18);
+  color: #fff;
+  background: rgba(20, 12, 28, 0.38);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
   cursor: pointer;
   opacity: 0;
-  transform: scale(0.85);
-  transition: opacity 0.18s ease, transform 0.18s ease, background-color 0.18s ease;
+  transition: opacity 0.25s ease, transform 0.3s cubic-bezier(0.3, 1.4, 0.5, 1), background-color 0.2s ease;
 }
 
 .photo-nav--prev {
   left: 10px;
+  transform: translateX(-14px);
 }
 
 .photo-nav--next {
   right: 10px;
+  transform: translateX(14px);
 }
 
 .property-image:hover .photo-nav,
 .photo-nav:focus-visible {
   opacity: 1;
-  transform: scale(1);
+  transform: none;
 }
 
 .photo-nav:hover {
-  background: #fff;
-  color: var(--color-primary, #733e87);
+  background: rgba(20, 12, 28, 0.6);
 }
 
 .photo-nav:active {
   transform: scale(0.92);
 }
 
+.photo-nav svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+.photo-nav.is-loading svg {
+  animation: photoNavWait 0.8s ease-in-out infinite;
+}
+
+@keyframes photoNavWait {
+  50% { opacity: 0.3; }
+}
+
 .photo-dots {
   position: absolute;
   left: 50%;
-  bottom: 14px;
+  bottom: 16px;
   z-index: 2;
   display: flex;
   gap: 4px;
@@ -502,15 +558,15 @@ export default {
 .photo-dots i {
   width: 6px;
   height: 6px;
-  border-radius: 50%;
+  border-radius: 3px;
   background: rgba(255, 255, 255, 0.6);
-  box-shadow: 0 0 3px rgba(0, 0, 0, 0.35);
-  transition: transform 0.2s ease, background-color 0.2s ease;
+  box-shadow: 0 0 3px rgba(0, 0, 0, 0.3);
+  transition: width 0.25s ease, background-color 0.25s ease;
 }
 
 .photo-dots i.is-on {
+  width: 16px;
   background: #fff;
-  transform: scale(1.35);
 }
 
 .photo-count {
@@ -536,7 +592,8 @@ export default {
 
 @media (prefers-reduced-motion: reduce) {
   .photo-nav,
-  .photo-dots i {
+  .photo-dots i,
+  .photo-track {
     transition: none;
   }
 }

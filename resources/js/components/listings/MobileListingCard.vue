@@ -13,27 +13,43 @@
             <span class="property-compare-mark__box" aria-hidden="true"></span>
             {{ isCompareSelected(property.id) ? 'Selected' : 'Select' }}
           </span>
-          <div ref="slidesEl" class="ml-card__slides" @scroll.passive="onSlidesScroll">
-            <img
-              v-for="(src, i) in photos"
-              :key="src"
-              :src="src"
-              :alt="i === 0 ? (property.title || 'Property') : ''"
-              class="ml-card__image"
-              :class="{ 'is-current': i === photoIndex }"
-              loading="lazy"
-              draggable="false"
-              @error="onImageError($event, i)"
-            />
+          <div
+            ref="slidesEl"
+            class="ml-card__slides"
+            @scroll.passive="onSlidesScroll"
+            @touchstart.passive="loadMorePhotos"
+            @pointerdown.passive="loadMorePhotos"
+          >
+            <template v-for="n in photoTotal" :key="n">
+              <img
+                v-if="photos[n - 1]"
+                :src="photos[n - 1]"
+                :alt="n === 1 ? (property.title || 'Property') : ''"
+                class="ml-card__image"
+                :class="{ 'is-current': n - 1 === photoIndex }"
+                loading="lazy"
+                draggable="false"
+                @error="onImageError(n - 1)"
+              />
+              <span v-else class="ml-card__slide-wait" aria-hidden="true"></span>
+            </template>
           </div>
           <span v-if="property.listing_status" class="ml-card__photo-purpose">
             {{ property.listing_status === 'sale' ? 'For Sale' : 'For Rent' }}
           </span>
-          <span v-if="photos.length > 1 && photos.length <= 5" class="ml-card__dots" aria-hidden="true">
-            <i v-for="(src, i) in photos" :key="src" :class="{ 'is-on': i === photoIndex }"></i>
+          <template v-if="photoTotal > 1">
+            <button type="button" class="ml-card__nav ml-card__nav--prev" aria-label="Previous photo" @click.stop.prevent="stepPhoto(-1)">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            </button>
+            <button type="button" class="ml-card__nav ml-card__nav--next" aria-label="Next photo" @click.stop.prevent="stepPhoto(1)">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            </button>
+          </template>
+          <span v-if="photoTotal > 1 && photoTotal <= 5" class="ml-card__dots" aria-hidden="true">
+            <i v-for="n in photoTotal" :key="n" :class="{ 'is-on': n - 1 === photoIndex }"></i>
           </span>
-          <span v-else-if="photos.length > 5" class="ml-card__photo-count">
-            <i class="ri-camera-line" aria-hidden="true"></i>{{ photoIndex + 1 }}/{{ photos.length }}
+          <span v-else-if="photoTotal > 5" class="ml-card__photo-count">
+            <i class="ri-camera-line" aria-hidden="true"></i>{{ photoIndex + 1 }}/{{ photoTotal }}
           </span>
         </div>
         <div class="ml-card__body">
@@ -99,6 +115,7 @@ import { openPropertyDetailsFromClick } from '@/composables/usePropertyDetailsMo
 import { listingPurpose, usePropertyCompareSelection } from '@/composables/propertyCompareSelection'
 import { isListingSaved, loadSavedListingIds, rememberSavedListing } from '@/composables/savedListings'
 import { playSaveFx } from '@/utils/listingFx'
+import { fetchListingPhotos, listingPhotoTotal, mergeListingPhotos } from '@/utils/listingPhotos'
 
 const props = defineProps({
   property: { type: Object, required: true },
@@ -157,17 +174,33 @@ function onCardClick(event) {
   toggleListing(props.property)
 }
 
-const imageSrcOf = (item) => (typeof item === 'string' ? item : (item?.image_url || item?.url || ''))
-
 // Main photo first, then the gallery, swiped through on the card (up to 10).
+// The grid sends only the main photo and a count: empty slides stand in for the
+// rest, and the photos load the first time the strip is touched.
 // A photo that fails to load is dropped; with none left, the fallback shows.
 const brokenPhotos = ref([])
+const extraPhotos = ref(null)
 const photos = computed(() => {
-  const p = props.property
-  const list = [imageSrcOf(p.main_image), ...(Array.isArray(p.gallery_images) ? p.gallery_images.map(imageSrcOf) : [])]
-  const unique = [...new Set(list.filter(Boolean))].filter((src) => !brokenPhotos.value.includes(src)).slice(0, 10)
-  return unique.length ? unique : [props.fallbackImage]
+  const list = mergeListingPhotos(props.property, extraPhotos.value || []).filter((src) => !brokenPhotos.value.includes(src))
+  return list.length ? list : [props.fallbackImage]
 })
+const photoTotal = computed(() => {
+  if (extraPhotos.value) return photos.value.length
+  return Math.max(listingPhotoTotal(props.property) - brokenPhotos.value.length, photos.value.length)
+})
+let photosRequested = false
+async function loadMorePhotos() {
+  if (photosRequested || extraPhotos.value || photoTotal.value <= photos.value.length) return
+  photosRequested = true
+  const id = props.property.id
+  let gallery = []
+  try {
+    gallery = await fetchListingPhotos(id)
+  } catch {
+    gallery = []
+  }
+  if (props.property.id === id) extraPhotos.value = gallery
+}
 
 const slidesEl = ref(null)
 const photoIndex = ref(0)
@@ -177,12 +210,25 @@ function onSlidesScroll() {
   scrollFrame = requestAnimationFrame(() => {
     scrollFrame = 0
     const el = slidesEl.value
-    if (el?.clientWidth) photoIndex.value = Math.min(photos.value.length - 1, Math.max(0, Math.round(el.scrollLeft / el.clientWidth)))
+    if (el?.clientWidth) photoIndex.value = Math.min(photoTotal.value - 1, Math.max(0, Math.round(el.scrollLeft / el.clientWidth)))
   })
 }
+// Arrow taps scroll the strip; the scroll handler then updates the dots.
+function stepPhoto(step) {
+  loadMorePhotos()
+  const el = slidesEl.value
+  const total = photoTotal.value
+  if (!el?.clientWidth || total < 2) return
+  const next = (photoIndex.value + step + total) % total
+  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  el.scrollTo({ left: next * el.clientWidth, behavior: reduce ? 'auto' : 'smooth' })
+}
+
 watch(() => props.property?.id, () => {
   photoIndex.value = 0
   brokenPhotos.value = []
+  extraPhotos.value = null
+  photosRequested = false
   if (slidesEl.value) slidesEl.value.scrollLeft = 0
 })
 
@@ -268,7 +314,7 @@ const listedDate = computed(() => {
   }
 })
 
-function onImageError(event, index) {
+function onImageError(index) {
   const src = photos.value[index]
   if (src && src !== props.fallbackImage) brokenPhotos.value = [...brokenPhotos.value, src]
 }
@@ -348,6 +394,65 @@ function onImageError(event, index) {
   scroll-snap-align: center;
   scroll-snap-stop: always;
   -webkit-user-drag: none;
+}
+.ml-card__slide-wait {
+  flex: 0 0 100%;
+  height: 100%;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+  background: linear-gradient(110deg, #e7e2ec 30%, #f4f1f7 50%, #e7e2ec 70%) 0 0 / 300% 100%;
+}
+/* Glass arrows, small enough for the thumbnail. Always shown on touch screens. */
+.ml-card__nav {
+  position: absolute;
+  top: 50%;
+  z-index: 3;
+  width: 24px;
+  height: 24px;
+  margin-top: -12px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: rgba(20, 12, 28, 0.38);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.25s ease, transform 0.3s cubic-bezier(0.3, 1.4, 0.5, 1), background-color 0.2s ease;
+}
+.ml-card__nav--prev {
+  left: 4px;
+  transform: translateX(-8px);
+}
+.ml-card__nav--next {
+  right: 4px;
+  transform: translateX(8px);
+}
+.ml-card__image-wrap:hover .ml-card__nav,
+.ml-card__nav:focus-visible {
+  opacity: 1;
+  transform: none;
+}
+.ml-card__nav:active {
+  background: rgba(20, 12, 28, 0.6);
+  transform: scale(0.9);
+}
+.ml-card__nav svg {
+  display: block;
+  width: 12px;
+  height: 12px;
+}
+@media (hover: none) {
+  .ml-card__nav {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ml-card__nav { transition: none; }
 }
 .ml-card__dots {
   position: absolute;

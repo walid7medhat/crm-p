@@ -168,7 +168,7 @@ export const flyToCompare = (fromImg, toEl) => new Promise((resolve) => {
 /** The visible photo of a listing card for `id` (desktop or mobile card). */
 export const findListingCardImage = (id) => {
   const selector = [
-    `.property-card-link[href="/property-details/${id}"] .property-image img`,
+    `.property-card-link[href="/property-details/${id}"] .property-image img.is-current`,
     `.ml-card__link[href="/property-details/${id}"] .ml-card__image.is-current`,
   ].join(', ');
   return [...document.querySelectorAll(selector)].find((node) => node.offsetParent !== null) || null;

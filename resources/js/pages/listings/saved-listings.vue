@@ -13,7 +13,7 @@
 
     <div v-if="loading" class="row g-3">
       <span class="visually-hidden" role="status">Loading your saved listings</span>
-      <div v-for="n in 4" :key="n" class="col-12 col-md-6 col-lg-4 col-xl-3">
+      <div v-for="n in 8" :key="n" class="col-12 col-md-6 col-lg-4 col-xl-3">
         <ListingCardSkeleton />
       </div>
     </div>
