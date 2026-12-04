@@ -525,7 +525,7 @@
         </span>
       </div>
 
-      <div class="navbar-header-right">
+      <div class="navbar-header-right" :class="{ 'navbar-header-right--icons': isKanbanRoute }">
         <UaeNationalDayBadge />
         <BranchViewSwitch v-if="isDashboardHome" class="navbar-branch-view navbar-branch-view--right" />
         <OiaSmartSearchLaunch
@@ -652,41 +652,23 @@
             </Teleport>
         </div>
 
-        <!-- Super admin: show only leads that have a duplicate (phone or email, any branch) -->
-        <button
-            v-if="showDuplicatesToggle"
-            type="button"
-            class="dup-only-toggle"
-            :class="{ 'is-active': duplicatesOnly }"
-            :aria-pressed="duplicatesOnly ? 'true' : 'false'"
-            @click.stop="toggleDuplicatesOnly"
-        >
-            <iconify-icon icon="lucide:copy" aria-hidden="true" />
-            <span>Duplicates</span>
-            <iconify-icon v-if="duplicatesOnly" icon="lucide:x" class="dup-only-toggle__x" aria-hidden="true" />
-        </button>
-
-        <!-- Super admin: show only leads with the Blacklisted label (match a blacklisted lead) -->
-        <button
-            v-if="showDuplicatesToggle"
-            type="button"
-            class="dup-only-toggle dup-only-toggle--blacklist"
-            :class="{ 'is-active': blacklistOnly }"
-            :aria-pressed="blacklistOnly ? 'true' : 'false'"
-            @click.stop="toggleBlacklistOnly"
-        >
-            <iconify-icon icon="lucide:ban" aria-hidden="true" />
-            <span>Blacklisted</span>
-            <iconify-icon v-if="blacklistOnly" icon="lucide:x" class="dup-only-toggle__x" aria-hidden="true" />
-        </button>
+        <!-- Desktop Duplicates / Blacklisted toggles live in the board's filter bar (FLAGS group). -->
 
         <!-- Create New Button -->
-        <button v-if="isLeadRoute && activeKanbanTab !== 'lead-pool' && !isAccountant" class="btn-create-new btn-primary d-flex align-items-center" @click="handleKanbanCreateNew">
+        <button
+            v-if="isLeadRoute && activeKanbanTab !== 'lead-pool' && !isAccountant"
+            type="button"
+            class="btn-create-new btn-primary d-flex align-items-center"
+            @click="handleKanbanCreateNew"
+        >
             <span class="btn-create-new-text">Create New</span>
             <iconify-icon icon="lucide:plus" width="18" height="18" class="btn-create-new-icon flex-shrink-0" aria-hidden="true"></iconify-icon>
         </button>
-          <button 
+          <button
               v-if="isCustomAdmin"
+              type="button"
+              aria-label="Settings"
+              title="Settings"
               @click="openSettingsHub"
               class="action-icon-btn d-flex align-items-center justify-content-center radius-circle border"
               style="width: 34px; height: 34px;"
@@ -2027,6 +2009,14 @@ const blacklistOnly = computed(() => !!lastQuery.value?.has_blacklist);
 const toggleDuplicatesOnly = () => toggleQueryFlag('has_duplicate', 'duplicatesOnly');
 const toggleBlacklistOnly = () => toggleQueryFlag('has_blacklist', 'blacklistOnly');
 
+/** Board FLAGS chips (leads.vue) ask the navbar to flip a flag; the query lives here. */
+function onLeadFlagToggle(event) {
+    if (!showDuplicatesToggle.value) return;
+    const flag = event?.detail?.flag;
+    if (flag === 'has_duplicate') toggleDuplicatesOnly();
+    else if (flag === 'has_blacklist') toggleBlacklistOnly();
+}
+
 const toggleQueryFlag = (key, liveKey) => {
     const nextQuery = lastQuery.value ? { ...lastQuery.value } : {};
     const turningOn = !nextQuery[key];
@@ -2925,6 +2915,8 @@ onMounted(() => {
   window.addEventListener('marketing-tab-change', onMarketingTabChangeFromPage)
   window.addEventListener('kanban-url-filter-applied', onKanbanUrlFilterApplied)
   window.addEventListener('kanban-open-search', onKanbanOpenSearchEvent)
+  window.removeEventListener('kanban-lead-flag-toggle', onLeadFlagToggle)
+  window.addEventListener('kanban-lead-flag-toggle', onLeadFlagToggle)
   loadStoredDealType()
 
   // Disable the nav search input the instant another modal (Create Lead/Deal, Add
@@ -3011,6 +3003,7 @@ onUnmounted(() => {
   window.removeEventListener('marketing-tab-change', onMarketingTabChangeFromPage)
   window.removeEventListener('kanban-url-filter-applied', onKanbanUrlFilterApplied)
   window.removeEventListener('kanban-open-search', onKanbanOpenSearchEvent)
+  window.removeEventListener('kanban-lead-flag-toggle', onLeadFlagToggle)
   if (searchDebounceTimer.value) {
     clearTimeout(searchDebounceTimer.value);
     searchDebounceTimer.value = null;
@@ -4806,6 +4799,16 @@ const showBackButton = computed(() => {
 .btn-create-new-icon {
   color: #ffffff;
   font-size: 16px;
+}
+
+/* Leads nav: icon-only controls */
+.navbar-header-right--icons :deep(.op-entry__label) {
+  display: none;
+}
+
+.navbar-header-right--icons :deep(.op-entry) {
+  width: 34px;
+  padding: 0;
 }
 
 /* Search Modal */

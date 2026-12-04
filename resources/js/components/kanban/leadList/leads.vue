@@ -91,7 +91,10 @@
                 v-if="!kanbanIsMobile"
                 :metrics="leadAnalyticsMetrics"
                 :active-filter="activeShortcutFilter"
+                :show-flags="canUseFlagFilters"
+                :flags="{ duplicates: liveDuplicatesOnly, blacklist: liveBlacklistOnly }"
                 @toggle-filter="onShortcutFilterToggle"
+                @toggle-flag="onFlagToggle"
             />
             <Teleport v-else-if="mobileSearchChipsHost" to="#lead-search-mobile-chips">
                 <LeadAnalyticsShortcuts
@@ -108,10 +111,11 @@
                     role="tab"
                     :aria-selected="boardView === 'kanban'"
                     :class="{ 'is-active': boardView === 'kanban' }"
+                    aria-label="Kanban view"
+                    title="Kanban"
                     @click="setBoardView('kanban')"
                 >
                     <iconify-icon icon="lucide:columns-3" aria-hidden="true" />
-                    <span class="board-view-switch__label">Kanban</span>
                 </button>
                 <button
                     type="button"
@@ -119,10 +123,11 @@
                     role="tab"
                     :aria-selected="boardView === 'list'"
                     :class="{ 'is-active': boardView === 'list' }"
+                    aria-label="List view"
+                    title="List"
                     @click="setBoardView('list')"
                 >
                     <iconify-icon icon="lucide:list" aria-hidden="true" />
-                    <span class="board-view-switch__label">List</span>
                 </button>
             </div>
         </div>
@@ -2623,6 +2628,16 @@ function restoreBoardFromSearchSnapshot() {
 const liveDuplicatesOnly = ref(false)
 /** Super-admin Blacklisted toggle — same instant hide, on has_service_duplicate. */
 const liveBlacklistOnly = ref(false)
+
+/** FLAGS chips: same audience as the API (User::canUseDuplicateFilters). */
+const canUseFlagFilters = computed(() =>
+    !!user.value && (user.value.roles?.includes('super_admin') || Number(user.value.id) === 30)
+)
+
+/** The navbar owns the search query; ask it to flip the flag (it re-runs the search). */
+function onFlagToggle(flag) {
+    window.dispatchEvent(new CustomEvent('kanban-lead-flag-toggle', { detail: { flag } }))
+}
 
 function syncLiveTextFromQuery(q) {
     if (!q || typeof q !== 'object') {
@@ -11046,6 +11061,13 @@ const fetchRevertNotifications = async () => {
 
 .board-view-switch__btn iconify-icon {
     font-size: 15px;
+}
+
+/* Icon-only Kanban / List switch */
+.board-view-switch__btn {
+    width: 34px;
+    padding: 0;
+    justify-content: center;
 }
 
 .board-view-switch__btn.is-active {

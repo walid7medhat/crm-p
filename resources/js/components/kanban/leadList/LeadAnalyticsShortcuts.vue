@@ -48,6 +48,27 @@
         </div>
       </div>
 
+      <!-- Super admin: Duplicates / Blacklisted board flags (state owned by the navbar query). -->
+      <div v-if="showFlags && !isMobileTemp" class="lfs-segment lfs-segment--flags">
+        <span class="lfs-divider" aria-hidden="true" />
+        <span class="lfs-segment__label">FLAGS</span>
+        <div class="lfs-pills">
+          <button
+            v-for="flag in flagChips"
+            :key="flag.key"
+            type="button"
+            class="lfs-pill lfs-pill--flag"
+            :class="[`lfs-pill--${flag.tone}`, { 'is-active': !!flags[flag.stateKey] }]"
+            :aria-pressed="!!flags[flag.stateKey]"
+            :title="flag.hint"
+            @click="emit('toggle-flag', flag.key)"
+          >
+            <iconify-icon :icon="flag.icon" class="lfs-pill__icon" width="14" height="14" aria-hidden="true" />
+            <span class="lfs-pill__label">{{ flag.label }}</span>
+          </button>
+        </div>
+      </div>
+
       <div v-if="activeFilter && !isMobileTemp" class="lfs-active-banner">
         <span class="lfs-active-banner__text">
           Filtering:
@@ -84,9 +105,24 @@ const props = defineProps({
     type: String,
     default: 'default',
   },
+  /** Show the FLAGS group (super admin / user 30 only). */
+  showFlags: {
+    type: Boolean,
+    default: false,
+  },
+  /** `{ duplicates: bool, blacklist: bool }` — which flags are on. */
+  flags: {
+    type: Object,
+    default: () => ({}),
+  },
 })
 
-const emit = defineEmits(['toggle-filter'])
+const emit = defineEmits(['toggle-filter', 'toggle-flag'])
+
+const flagChips = [
+  { key: 'has_duplicate', stateKey: 'duplicates', label: 'Duplicates', tone: 'duplicates', icon: 'lucide:copy', hint: 'Show only leads with a duplicate' },
+  { key: 'has_blacklist', stateKey: 'blacklist', label: 'Blacklisted', tone: 'blacklist', icon: 'lucide:ban', hint: 'Show only blacklisted leads' },
+]
 
 const isMobileTemp = computed(() => props.variant === 'mobile-temp')
 
@@ -292,6 +328,30 @@ function onChipClick(key) {
 
 .lfs-pill--no-answer {
   --pill-accent: #ef4444;
+}
+
+.lfs-pill--duplicates {
+  --pill-accent: var(--color-primary);
+}
+
+.lfs-pill--blacklist {
+  --pill-accent: #b66262;
+}
+
+/* Flags: tinted pill like the mockup, filled when on */
+.lfs-pill--flag {
+  border-color: color-mix(in srgb, var(--pill-accent) 45%, #e5e7eb);
+  background: color-mix(in srgb, var(--pill-accent) 7%, #ffffff);
+}
+
+.lfs-pill.lfs-pill--flag.is-active {
+  background: var(--pill-accent) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--pill-accent) 20%, transparent);
+}
+
+.lfs-pill.lfs-pill--flag.is-active .lfs-pill__icon,
+.lfs-pill.lfs-pill--flag.is-active .lfs-pill__label {
+  color: #ffffff !important;
 }
 
 .lfs-pill:hover {

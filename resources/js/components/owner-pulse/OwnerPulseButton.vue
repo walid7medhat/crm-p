@@ -49,17 +49,22 @@ const badge = computed(() => (pendingCount.value > 99 ? '99+' : String(pendingCo
   line-height: 1;
 }
 
+/* Same corner badge as the notification bell */
 .op-entry__badge {
-  min-width: 16px;
-  height: 16px;
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 15px;
+  height: 15px;
   padding: 0 4px;
+  border: 2px solid #fff;
   border-radius: 999px;
-  background: var(--color-primary, #733e87);
-  color: var(--color-on-primary, #fff);
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 16px;
-  text-align: center;
+  background: #ef4444;
+  color: #fff;
+  font-size: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 @media (max-width: 767px) {
@@ -70,12 +75,6 @@ const badge = computed(() => (pendingCount.value > 99 ? '99+' : String(pendingCo
 
   .op-entry__label {
     display: none;
-  }
-
-  .op-entry__badge {
-    position: absolute;
-    top: -4px;
-    right: -4px;
   }
 }
 </style>
