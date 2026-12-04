@@ -6730,6 +6730,72 @@ const buildMobileOfferPdf = async (currentUser) => {
   return pdf;
 };
 
+// "Offer ready": the loader's businessman gives a thumbs up, briefcase in hand.
+const OFFER_READY_STYLE_ID = 'offer-ready-styles-v1';
+const ensureOfferReadyStyles = () => {
+  if (document.getElementById(OFFER_READY_STYLE_ID)) return;
+  const style = document.createElement('style');
+  style.id = OFFER_READY_STYLE_ID;
+  style.textContent = `
+    .or-art { display: block; width: 132px; height: 112px; margin: 0 auto 6px; overflow: visible; }
+    .or-man { transform-box: view-box; transform-origin: 60px 104px; animation: orIn .5s cubic-bezier(.3,1.4,.5,1) both; }
+    .or-thumb { transform-box: view-box; transform-origin: 46px 42px; animation: orThumb 1.8s ease-in-out .5s infinite; }
+    .or-spark { transform-box: fill-box; transform-origin: center; animation: orSpark 1.8s ease-in-out infinite; }
+    .or-spark--2 { animation-delay: .6s; }
+    .or-spark--3 { animation-delay: 1.2s; }
+    .or-title { margin: 0 0 4px; font-size: 19px; font-weight: 800; color: #0B0736; text-align: center; }
+    .or-meta { margin: 0 0 16px; font-size: 13.5px; color: #64748b; text-align: center; line-height: 1.5; }
+    .or-meta b { color: #334155; }
+    @keyframes orIn { from { transform: translateY(14px) scale(.85); opacity: 0; } to { transform: none; opacity: 1; } }
+    @keyframes orThumb { 0%, 60%, 100% { transform: rotate(0); } 20% { transform: rotate(-12deg); } 40% { transform: rotate(4deg); } }
+    @keyframes orSpark { 0%, 100% { transform: scale(.4); opacity: 0; } 50% { transform: scale(1); opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { .or-man, .or-thumb, .or-spark { animation: none; } .or-spark { opacity: 1; } }
+  `;
+  document.head.appendChild(style);
+};
+
+const OFFER_READY_ART = `
+  <svg class="or-art" viewBox="0 0 120 104" aria-hidden="true">
+    <ellipse cx="60" cy="100" rx="30" ry="3.6" fill="rgba(15,23,42,.12)"/>
+    <path class="or-spark" d="M98 20l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="#d4a72c"/>
+    <path class="or-spark or-spark--2" d="M22 30l1.4 3.4 3.4 1.4-3.4 1.4-1.4 3.4-1.4-3.4-3.4-1.4 3.4-1.4z" fill="#d4a72c"/>
+    <path class="or-spark or-spark--3" d="M90 52l1.2 2.8 2.8 1.2-2.8 1.2-1.2 2.8-1.2-2.8-2.8-1.2 2.8-1.2z" fill="#733E87"/>
+    <g class="or-man">
+      <g transform="translate(24 2) scale(1.5)">
+        <defs><linearGradient id="orSuit" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#2d3350"/><stop offset=".5" stop-color="#1f2335"/><stop offset="1" stop-color="#141726"/></linearGradient></defs>
+        <path d="M14.2 40h4.3l.4 22h-4.3z" fill="#20243a"/><path d="M13.6 61.6h5.3v3.6h-6.6q-.6-3.6 1.3-3.6z" fill="#0c0c12"/>
+        <path d="M20.4 40h4.3l-.4 22H20z" fill="#1b1e2e"/><path d="M20 61.6h5.3q1.9 0 1.3 3.6H20z" fill="#0c0c12"/>
+        <path d="M27.6 19.4q2.6 1 3 4.6l.6 13.4h-3.2l-1.2-12z" fill="#1a1e30"/>
+        <circle cx="29.7" cy="38.6" r="1.6" fill="#e8b98f"/>
+        <path d="M27.8 39.6q2-3 4 0" stroke="#3a2210" stroke-width="1" fill="none"/>
+        <rect x="24.6" y="39.6" width="10.4" height="8" rx="1.3" fill="#7a4521"/><rect x="24.6" y="39.6" width="10.4" height="2.4" rx="1" fill="#8d5329"/>
+        <rect x="26.2" y="41.4" width="1.6" height="1.3" rx=".3" fill="#d4a72c"/><rect x="31.8" y="41.4" width="1.6" height="1.3" rx=".3" fill="#d4a72c"/>
+        <path d="M11.4 19q0-5.6 8.6-5.6t8.6 5.6v22.4q-8.6 2-17.2 0z" fill="url(#orSuit)"/>
+        <path d="M17.4 13.6 20 23.5l2.6-9.9z" fill="#fff"/>
+        <path d="M19.2 16h1.6l.7 8.4-1.5 1.8-1.5-1.8z" fill="#733E87"/>
+        <path d="M18.6 20.6h2.8" stroke="#d4a72c" stroke-width=".8"/>
+        <path d="M17.4 13.6 20 23.5l-3.7-4.4 1.8-.8-2.8-2.2zM22.6 13.6 20 23.5l3.7-4.4-1.8-.8 2.8-2.2z" fill="#151827"/>
+        <path d="M20 23.5v17.6" stroke="#151827" stroke-width=".5"/>
+        <circle cx="20.9" cy="28.5" r=".55" fill="#3b405c"/><circle cx="20.9" cy="32.5" r=".55" fill="#3b405c"/>
+        <path d="M18.4 12.2h3.2v2h-3.2z" fill="#e8b98f"/>
+        <ellipse cx="15.5" cy="7.9" rx="1" ry="1.5" fill="#d9a57c"/><ellipse cx="24.5" cy="7.9" rx="1" ry="1.5" fill="#d9a57c"/>
+        <ellipse cx="20" cy="7.4" rx="4.6" ry="5.4" fill="#e8b98f"/>
+        <path d="M15.2 7.4q-.6-6.6 5-6.6 5.2 0 4.8 5.6-.8-2.4-2.6-3-1.4 1.6-7.2 4z" fill="#22160d"/>
+        <path d="M16.6 5.6l2 .2M21.6 5.8l2-.3" stroke="#22160d" stroke-width=".7" stroke-linecap="round"/>
+        <path d="M17.2 7.6q.5-.6 1 0M21.8 7.6q.5-.6 1 0" stroke="#1e1b2e" stroke-width=".7" fill="none" stroke-linecap="round"/>
+        <path d="M17.4 9.8q2.6 2.2 5.2 0" stroke="#8a4a38" stroke-width=".8" fill="#fff" stroke-linecap="round"/>
+      </g>
+      <g class="or-thumb">
+        <path d="M44 32q-6-2-8-10l-1-6 5-1.6 1.8 6q1.4 4 5.2 5.6z" fill="#262b42"/>
+        <path d="M34.6 15.6l5.4-1.8" stroke="#f5f5f7" stroke-width="2" stroke-linecap="round"/>
+        <rect x="32.4" y="6.4" width="8.6" height="8" rx="2.6" fill="#e8b98f"/>
+        <path d="M35.4 6.8V1.6q0-1.6 1.5-1.6t1.5 1.6v5.2" fill="#e8b98f"/>
+        <path d="M33.6 9.4h6M33.6 11.6h6" stroke="#c98f66" stroke-width=".7" stroke-linecap="round"/>
+        <circle cx="40.6" cy="15.8" r=".9" fill="#d4a72c"/>
+      </g>
+    </g>
+  </svg>`;
+
 const MOBILE_OFFER_PANEL_ID = 'mobile-offer-panel';
 
 const closeMobileOfferPanel = () => {
@@ -6774,19 +6840,7 @@ const showMobileOfferBusy = (text) => {
   ensureOfferLoadingStyles();
   renderMobileOfferPanel(`
     <div class="offer-loader" style="border-radius:14px;margin:-6px -2px 0;border:1px solid rgba(var(--color-primary-rgb), 0.12);">
-      <div class="offer-loader__mark" aria-hidden="true">
-        <div class="offer-loader__ring"></div>
-        <div class="offer-loader__core">
-          <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M7 3.5h7.5L19 8v12.5a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1Z" stroke="currentColor" stroke-width="1.5"/>
-            <path d="M14.5 3.5V8H19" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
-            <path d="M9 12h6M9 15.5h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-          </svg>
-        </div>
-      </div>
-      <div class="offer-loader__label">Sales Offer</div>
-      <p id="mobile-offer-status-text" class="offer-loader__status">${escapeOfferHtml(text)}</p>
-      <div class="offer-loader__line"></div>
+      ${buildOfferLoaderScene('mobile-offer-status-text', text)}
     </div>
   `);
 };
@@ -6826,10 +6880,11 @@ const showMobileOfferReady = ({ blob, filename, offerNumber, creatorName }) => {
   const shareBtn = !isIos && canShareFile
     ? `<button type="button" id="mobile-offer-share" style="${mobileOfferButtonStyle(false)};margin-top:10px;">Share PDF</button>`
     : '';
+  ensureOfferReadyStyles();
   const root = renderMobileOfferPanel(`
-    <p style="margin:0 0 8px;font-size:18px;font-weight:700;color:#0B0736;">Offer ready</p>
-    <p style="margin:0 0 4px;font-size:14px;color:#334155;"><strong>Offer number:</strong> ${escapeOfferHtml(offerNumber)}</p>
-    <p style="margin:0 0 16px;font-size:14px;color:#334155;"><strong>Created by:</strong> ${escapeOfferHtml(creatorName || 'You')}</p>
+    ${OFFER_READY_ART}
+    <p class="or-title">Your offer is ready!</p>
+    <p class="or-meta">Offer <b>${escapeOfferHtml(offerNumber)}</b> · by ${escapeOfferHtml(creatorName || 'You')}</p>
     <button type="button" id="mobile-offer-download" style="${mobileOfferButtonStyle(true)}">Download PDF</button>
     ${shareBtn}
     <button type="button" id="mobile-offer-close" style="${mobileOfferButtonStyle(false)}">Close</button>
@@ -7181,7 +7236,7 @@ const ensureOfferLoadingStyles = () => {
   }
   style.textContent = `
     .offer-loading-popup.swal2-popup {
-      width: min(320px, 88vw) !important;
+      width: min(340px, 90vw) !important;
       padding: 0 !important;
       border-radius: 14px !important;
       background: #ffffff !important;
@@ -7200,39 +7255,75 @@ const ensureOfferLoadingStyles = () => {
       align-items: center;
       text-align: center;
       font-family: Montserrat, Arial, Helvetica, sans-serif;
-      padding: 28px 22px 24px;
+      padding: 22px 22px 22px;
       background: #ffffff;
       color: var(--color-primary);
     }
-    .offer-loader__mark {
-      position: relative;
-      width: 56px;
-      height: 56px;
-      margin: 0 0 16px;
-    }
-    .offer-loader__ring {
-      position: absolute;
-      inset: 0;
-      border-radius: 50%;
-      border: 2px solid rgba(var(--color-primary-rgb), 0.12);
-      border-top-color: var(--color-primary);
-      animation: offerLoaderSpin 0.9s linear infinite;
-    }
-    .offer-loader__core {
-      position: absolute;
-      inset: 10px;
-      border-radius: 50%;
-      background: rgba(var(--color-primary-rgb), 0.08);
-      border: 1px solid rgba(var(--color-primary-rgb), 0.16);
-      display: grid;
-      place-items: center;
-      color: var(--color-primary);
-    }
-    .offer-loader__core svg {
-      width: 18px;
-      height: 18px;
-      display: block;
-    }
+    /* "Toaster House": the sales-agent house strains, then POPs the offer out of
+       its chimney. Only transform + opacity animate, so it runs on the GPU
+       compositor and never slows the PDF build on the main thread. */
+    .offer-loader .ol-scene { position: relative; width: 170px; height: 110px; margin: 0 0 12px; }
+    .offer-loader .ol-scene * { position: absolute; display: block; }
+    .offer-loader .ol-scene svg { left: 0; top: 0; width: 100%; height: 100%; }
+    .offer-loader .ol-ground { left: 0; right: 0; top: 94px; height: 2px; border-radius: 2px; background: rgba(var(--color-primary-rgb), 0.15); }
+    .offer-loader .ol-shadow { left: 68px; top: 92px; width: 64px; height: 6px; border-radius: 50%; background: rgba(15, 23, 42, 0.1); }
+    .offer-loader .ol-fly { left: 102px; top: 28px; width: 22px; height: 28px; animation: olFlyX 6s linear infinite; will-change: transform; }
+    .offer-loader .ol-pdf { left: 0; top: 0; width: 22px; height: 28px; border-radius: 3px; background: #fff; border: 1.5px solid var(--color-primary); box-shadow: 0 3px 8px rgba(15, 23, 42, 0.18); opacity: 0; animation: olFlyY 6s infinite; will-change: transform, opacity; }
+    .offer-loader .ol-pdf b { left: 2px; top: 2px; right: 2px; height: 7px; border-radius: 2px; background: var(--color-primary); color: #fff; font-size: 5px; font-weight: 900; line-height: 7px; letter-spacing: 0.3px; text-align: center; }
+    .offer-loader .ol-pdf i { left: 3px; height: 1.5px; border-radius: 2px; background: rgba(var(--color-primary-rgb), 0.3); }
+    .offer-loader .ol-pdf i:nth-of-type(1) { top: 12px; width: 13px; }
+    .offer-loader .ol-pdf i:nth-of-type(2) { top: 16px; width: 9px; }
+    .offer-loader .ol-pdf i:nth-of-type(3) { top: 20px; width: 11px; }
+    .offer-loader .ol-seal { left: 10px; top: 15px; width: 14px; height: 14px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #f8dc7a, #d4a72c 60%, #a87d14); color: #fff; font-size: 8px; line-height: 14px; text-align: center; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.25); opacity: 0; animation: olSeal 6s ease-out infinite; }
+    .offer-loader .ol-house { left: 70px; top: 26px; width: 60px; height: 68px; transform-origin: 50% 100%; animation: olHouse 6s ease-in-out infinite; will-change: transform; }
+    .offer-loader .ol-chim { left: 38px; top: 4px; width: 10px; height: 18px; border-radius: 2px 2px 0 0; background: #5a2f6b; }
+    .offer-loader .ol-chim::before { content: ""; position: absolute; left: -2px; top: 0; width: 14px; height: 4px; border-radius: 2px; background: #4a2559; }
+    .offer-loader .ol-roof { left: 0; top: 6px; width: 60px; height: 26px; }
+    .offer-loader .ol-body { left: 6px; top: 30px; width: 48px; height: 38px; border-radius: 4px; background: var(--color-primary); }
+    .offer-loader .ol-eye { top: 5px; width: 13px; height: 13px; border-radius: 4px; background: #fff; overflow: hidden; }
+    .offer-loader .ol-eye--l { left: 7px; animation: olBlink 6s infinite; }
+    .offer-loader .ol-eye--r { left: 28px; animation: olWink 6s infinite; }
+    .offer-loader .ol-pupil { left: 4px; top: 5px; width: 5px; height: 5px; border-radius: 50%; background: #1e1b2e; animation: olLook 6s ease-in-out infinite; }
+    .offer-loader .ol-cheek { top: 19px; width: 6px; height: 3px; border-radius: 50%; background: #ff8fab; opacity: 0.6; }
+    .offer-loader .ol-cheek--l { left: 5px; }
+    .offer-loader .ol-cheek--r { left: 37px; }
+    .offer-loader .ol-mouth { left: 19px; top: 20px; width: 10px; height: 5px; border-radius: 0 0 6px 6px; background: #2a1533; transform-origin: 50% 0; animation: olMouth 6s ease-in-out infinite; }
+    .offer-loader .ol-tie { left: 20px; top: 27px; width: 8px; height: 11px; }
+    .offer-loader .ol-sweat { left: 62px; top: 34px; width: 6px; height: 8px; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background: #7dd3fc; opacity: 0; animation: olSweat 6s ease-in infinite; }
+    .offer-loader .ol-sweat--2 { left: 132px; top: 40px; animation-delay: 0.25s; }
+    .offer-loader .ol-puff { left: 104px; top: 22px; width: 10px; height: 10px; border-radius: 50%; background: #e2e8f0; opacity: 0; animation: olPuff 6s ease-out infinite; }
+    .offer-loader .ol-puff--2 { left: 112px; top: 18px; width: 7px; height: 7px; animation-delay: 0.05s; }
+    .offer-loader .ol-pop { left: 82px; top: -2px; font-size: 12px; font-weight: 900; letter-spacing: 0.5px; color: #d4a72c; text-shadow: 0 1px 0 #8a6510; opacity: 0; animation: olPop 6s ease-out infinite; }
+    .offer-loader .ol-spark { width: 9px; height: 9px; color: #d4a72c; opacity: 0; animation: olSpark 6s ease-out infinite; }
+    .offer-loader .ol-spark--1 { left: 16px; top: 2px; }
+    .offer-loader .ol-spark--2 { left: 54px; top: 6px; animation-delay: 0.08s; }
+    .offer-loader .ol-spark--3 { left: 42px; top: -10px; animation-delay: 0.16s; }
+    .offer-loader .ol-bubble { left: 0; top: 0; padding: 3px 7px; border-radius: 9px; background: #fff; border: 1.5px solid var(--color-primary); color: var(--color-primary); font-size: 9px; font-weight: 800; line-height: 12px; white-space: nowrap; transform-origin: 25% 100%; opacity: 0; animation: olBubble 6s ease-out infinite; }
+    .offer-loader .ol-bubble::after { content: ""; position: absolute; left: 20px; bottom: -5px; width: 7px; height: 7px; background: #fff; border-right: 1.5px solid var(--color-primary); border-bottom: 1.5px solid var(--color-primary); transform: rotate(45deg); }
+    .offer-loader .ol-agent-shadow { left: 2px; top: 92px; width: 44px; height: 5px; border-radius: 50%; background: rgba(15, 23, 42, 0.12); }
+    .offer-loader .ol-agent { left: 6px; top: 28px; width: 36px; height: 66px; transform-origin: 55% 100%; animation: olAgent 6s ease-in-out infinite; will-change: transform; }
+    .offer-loader .ol-agent svg { overflow: visible; }
+    .offer-loader .ol-arm { left: 23.5px; top: 14px; width: 5px; height: 19px; border-radius: 2.5px; background: linear-gradient(90deg, #262b42, #181b2b); transform-origin: 50% 2.5px; animation: olArm 6s ease-in-out infinite, olArmHide 6s linear infinite; will-change: transform; }
+    .offer-loader .ol-warm { left: 29.5px; top: 42px; width: 5px; height: 19px; border-radius: 2.5px; background: linear-gradient(90deg, #262b42, #181b2b); transform-origin: 50% 2.5px; opacity: 0; animation: olWrite 6s ease-in-out infinite; will-change: transform, opacity; }
+    .offer-loader .ol-warm::before { content: ""; position: absolute; left: 0; bottom: 0; width: 5px; height: 2.5px; background: #fff; border-bottom: 1px solid #d4a72c; }
+    .offer-loader .ol-warm::after { content: ""; position: absolute; left: -0.5px; bottom: -4px; width: 6px; height: 5.5px; border-radius: 45%; background: #e8b98f; }
+    .offer-loader .ol-arm::before { content: ""; position: absolute; left: 0; bottom: 0; width: 5px; height: 2.5px; background: #fff; border-bottom: 1px solid #d4a72c; }
+    .offer-loader .ol-arm::after { content: ""; position: absolute; left: -0.5px; bottom: -4px; width: 6px; height: 5.5px; border-radius: 45%; background: #e8b98f; }
+    .offer-loader .ol-msg { left: -4px; right: -4px; top: -6px; padding: 4px 6px; border-radius: 999px; background: linear-gradient(90deg, #5a2f6b, #733E87); color: #fff; font-size: 8.5px; font-weight: 800; line-height: 12px; letter-spacing: 0; white-space: nowrap; text-align: center; box-shadow: 0 4px 10px rgba(90, 47, 107, 0.3); opacity: 0; animation: olMsg 6s ease-out infinite; }
+    .offer-loader .ol-msg b { display: inline; position: static; color: #f3cf5a; }
+    .offer-loader .ol-larm { left: 9.4px; top: 15.6px; width: 4.8px; height: 20px; border-radius: 2.4px; background: #2a2f48; transform-origin: 50% 2px; transform: rotate(5deg); animation: olLArm 6s ease-in-out infinite; will-change: transform; }
+    .offer-loader .ol-larm::before { content: ""; position: absolute; left: 0; bottom: 0; width: 4.8px; height: 2px; background: #fff; }
+    .offer-loader .ol-larm::after { content: ""; position: absolute; left: -0.4px; bottom: -4.4px; width: 5.6px; height: 5.4px; border-radius: 45%; background: #e8b98f; }
+    .offer-loader .ol-pen { left: 3.6px; bottom: -8.5px; width: 1.5px; height: 7px; border-radius: 1px; background: linear-gradient(#f3cf5a, #a87d14); transform: rotate(18deg); }
+    .offer-loader .ol-lid { left: 0; top: -6px; width: 15px; height: 9px; border-radius: 1.6px 1.6px 0 0; background: #8d5329; box-shadow: inset 0 0 0 1px #5c3216; transform-origin: 50% 100%; transform: scaleY(0); animation: olLid 6s ease-in-out infinite; }
+    .offer-loader .ol-paper { left: 2px; top: 1.3px; width: 11px; height: 6.4px; border-radius: 0.6px; background: #fff linear-gradient(#cbd5e1, #cbd5e1) 1.5px 1.4px / 7px 0.7px no-repeat; }
+    .offer-loader .ol-sig { left: 1.5px; top: 4.2px; width: 7.5px; height: 1px; border-radius: 1px; background: #733E87; transform-origin: 0 50%; transform: scaleX(0); animation: olSig 6s linear infinite; }
+    .offer-loader .ol-leg { top: 39.5px; width: 8px; height: 26px; transform-origin: 50% 1px; will-change: transform; }
+    .offer-loader .ol-leg svg { overflow: visible; }
+    .offer-loader .ol-leg--l { left: 12px; animation: olLegL 6s ease-in-out infinite; }
+    .offer-loader .ol-leg--r { left: 19.5px; animation: olLegR 6s ease-in-out infinite; }
+    .offer-loader .ol-case { left: 8.2px; top: 65.2px; width: 15px; height: 14px; transform-origin: 50% 90%; animation: olCase 6s ease-in-out infinite; will-change: transform, opacity; }
+    .offer-loader .ol-agent-eyes { left: 0; top: 0; width: 36px; height: 66px; animation: olAgentBlink 6s infinite; transform-origin: 20px 7px; }
     .offer-loader__label {
       margin: 0 0 6px;
       font-size: 12px;
@@ -7245,39 +7336,344 @@ const ensureOfferLoadingStyles = () => {
       margin: 0;
       min-height: 16px;
       font-size: 12px;
-      font-weight: 400;
-      color: #64748b;
+      font-weight: 500;
+      color: #475569;
       line-height: 1.35;
     }
-    .offer-loader__line {
-      width: 40px;
+    .offer-loader__quips {
+      position: relative;
+      width: 100%;
+      height: 16px;
+      margin: 4px 0 0;
+      font-size: 11px;
+      font-style: italic;
+      color: #94a3b8;
+      line-height: 16px;
+    }
+    .offer-loader__quips span {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      animation: olQuip 14.4s ease-in-out infinite;
+    }
+    .offer-loader__quips span:nth-child(2) { animation-delay: 2.4s; }
+    .offer-loader__quips span:nth-child(3) { animation-delay: 4.8s; }
+    .offer-loader__quips span:nth-child(4) { animation-delay: 7.2s; }
+    .offer-loader__quips span:nth-child(5) { animation-delay: 9.6s; }
+    .offer-loader__quips span:nth-child(6) { animation-delay: 12s; }
+    .offer-loader__bar {
+      position: relative;
+      width: 120px;
       height: 3px;
       margin: 14px 0 0;
       border-radius: 999px;
-      background: var(--gradient-primary);
+      overflow: hidden;
+      background: rgba(var(--color-primary-rgb), 0.1);
     }
-    @keyframes offerLoaderSpin {
-      to { transform: rotate(360deg); }
+    .offer-loader__bar span {
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 45%;
+      border-radius: 999px;
+      background: var(--gradient-primary);
+      animation: olBar 1.1s ease-in-out infinite;
+      will-change: transform;
+    }
+    @keyframes olHouse {
+      0% { transform: translateX(0) scale(1); }
+      3% { transform: translateX(-1px) scale(1.01, 0.98); }
+      6% { transform: translateX(1px) scale(1.02, 0.96); }
+      9% { transform: translateX(-1.5px) scale(1.03, 0.94); }
+      12% { transform: translateX(1.5px) scale(1.05, 0.92); }
+      15% { transform: translateX(-2px) scale(1.07, 0.89); }
+      18% { transform: translateX(2px) scale(1.08, 0.86); }
+      20% { transform: translateX(0) scale(0.92, 1.14); }
+      23% { transform: translateX(0) scale(1.03, 0.97); }
+      26%, 100% { transform: translateX(0) scale(1); }
+    }
+    @keyframes olFlyX {
+      0%, 19% { transform: translateX(0); }
+      36%, 40% { transform: translateX(-74px); }
+      44%, 100% { transform: translateX(-69px); }
+    }
+    @keyframes olFlyY {
+      0%, 19% { transform: translateY(0) rotate(0) scale(1); opacity: 0; animation-timing-function: ease-out; }
+      20% { transform: translateY(-6px) rotate(-40deg) scale(1); opacity: 1; animation-timing-function: ease-out; }
+      28% { transform: translateY(-40px) rotate(-200deg) scale(1); animation-timing-function: ease-in; }
+      36% { transform: translateY(-27px) rotate(-360deg) scale(1); animation-timing-function: ease-out; }
+      38% { transform: translateY(-23px) rotate(-360deg) scale(1); }
+      40% { transform: translateY(-27px) rotate(-360deg) scale(1); }
+      44% { transform: translateY(1px) rotate(-360deg) scale(1.15); opacity: 1; }
+      48% { transform: translateY(-1px) rotate(-360deg) scale(1.3); opacity: 1; }
+      55% { transform: translateY(6px) rotate(-360deg) scale(2.8); opacity: 0; }
+      100% { transform: translateY(6px) rotate(-360deg) scale(2.8); opacity: 0; }
+    }
+    @keyframes olSeal {
+      0%, 37% { transform: scale(0) rotate(-90deg); opacity: 0; }
+      39% { transform: scale(1.4) rotate(8deg); opacity: 1; }
+      41%, 100% { transform: scale(1) rotate(0); opacity: 1; }
+    }
+    @keyframes olLook {
+      0%, 18% { transform: translate(0, 1px); }
+      20% { transform: translate(1px, -4px); }
+      28% { transform: translate(-2px, -5px); }
+      36%, 56% { transform: translate(-4px, 0); }
+      62%, 80% { transform: translate(-4px, 2px); }
+      86%, 96% { transform: translate(-1px, 1px); }
+      100% { transform: translate(0, 1px); }
+    }
+    @keyframes olBlink {
+      0%, 9% { transform: scaleY(1); }
+      10% { transform: scaleY(0.1); }
+      11%, 100% { transform: scaleY(1); }
+    }
+    @keyframes olWink {
+      0%, 9% { transform: scaleY(1); }
+      10% { transform: scaleY(0.1); }
+      11%, 87% { transform: scaleY(1); }
+      88.5%, 91.5% { transform: scaleY(0.12); }
+      93%, 100% { transform: scaleY(1); }
+    }
+    @keyframes olMouth {
+      0%, 18% { transform: scale(1, 0.5); }
+      20% { transform: scale(0.8, 2); }
+      28% { transform: scale(0.8, 1.8); }
+      34%, 96% { transform: scale(1.4, 1.2); }
+      100% { transform: scale(1, 0.5); }
+    }
+    @keyframes olSweat {
+      0%, 4% { transform: translateY(0) scale(0.3); opacity: 0; }
+      7% { transform: translateY(0) scale(1); opacity: 1; }
+      18%, 100% { transform: translateY(16px) scale(1); opacity: 0; }
+    }
+    @keyframes olPuff {
+      0%, 19% { transform: scale(0.2); opacity: 0; }
+      21% { transform: scale(1); opacity: 1; }
+      30%, 100% { transform: scale(2) translate(4px, -8px); opacity: 0; }
+    }
+    @keyframes olPop {
+      0%, 19% { transform: rotate(-14deg) scale(0); opacity: 0; }
+      22% { transform: rotate(-14deg) scale(1.4); opacity: 1; }
+      25% { transform: rotate(-10deg) scale(1); opacity: 1; }
+      32%, 100% { transform: rotate(-10deg) scale(1) translateY(-4px); opacity: 0; }
+    }
+    @keyframes olSpark {
+      0%, 34% { transform: scale(0) rotate(0); opacity: 0; }
+      38% { transform: scale(1.2) rotate(45deg); opacity: 1; }
+      46%, 100% { transform: scale(0) rotate(90deg); opacity: 0; }
+    }
+    @keyframes olBubble {
+      0%, 43% { transform: scale(0); opacity: 0; }
+      46% { transform: scale(1.12); opacity: 1; }
+      48%, 58% { transform: scale(1); opacity: 1; }
+      61%, 100% { transform: scale(1); opacity: 0; }
+    }
+    @keyframes olAgent {
+      0%, 20% { transform: translate(0, 0) rotate(0) scale(1, 1); }
+      24% { transform: translate(0, 0) rotate(-2deg) scale(1, 1); }
+      29% { transform: translate(0, 0) rotate(0) scale(1.03, 0.95); }
+      33% { transform: translate(0, 0) rotate(0) scale(0.98, 1.03); }
+      36% { transform: translate(0, 0) rotate(0) scale(1, 1); }
+      37.5% { transform: translate(0, 0) rotate(0) scale(1.03, 0.96); }
+      40% { transform: translate(0, 0) rotate(0) scale(1, 1); }
+      46%, 54% { transform: translate(0, 0) rotate(2deg) scale(1, 1); }
+      56%, 63% { transform: translate(0, 0) rotate(0) scale(1, 1); }
+      66%, 76% { transform: translate(0, 0) rotate(0) scale(1, 1); }
+      79%, 86% { transform: translate(0, 0) rotate(0) scale(1, 1); }
+      88% { transform: translate(0, 1.4px) rotate(0) scale(1, 0.975); }
+      90.5%, 100% { transform: translate(0, 0) rotate(0) scale(1, 1); }
+    }
+    @keyframes olArm {
+      0% { transform: rotate(-12deg) scaleY(1); }
+      5%, 17% { transform: rotate(-72deg) scaleY(1); }
+      11% { transform: rotate(-64deg) scaleY(1); }
+      20% { transform: rotate(-30deg) scaleY(1); }
+      29% { transform: rotate(-40deg) scaleY(1); }
+      33% { transform: rotate(-125deg) scaleY(1); }
+      36% { transform: rotate(-160deg) scaleY(1); }
+      38% { transform: rotate(-152deg) scaleY(1); }
+      40% { transform: rotate(-160deg) scaleY(1); }
+      44%, 54% { transform: rotate(-100deg) scaleY(0.62); }
+      57%, 62% { transform: rotate(-12deg) scaleY(1); }
+      64% { transform: rotate(0) scaleY(0.67); }
+      65.5% { transform: rotate(-8deg) scaleY(0.62); }
+      67% { transform: rotate(7deg) scaleY(0.72); }
+      68.5% { transform: rotate(-7deg) scaleY(0.62); }
+      70% { transform: rotate(8deg) scaleY(0.7); }
+      71.5% { transform: rotate(-6deg) scaleY(0.63); }
+      73% { transform: rotate(7deg) scaleY(0.71); }
+      74.5% { transform: rotate(-5deg) scaleY(0.64); }
+      76% { transform: rotate(4deg) scaleY(0.68); }
+      77.5% { transform: rotate(-28deg) scaleY(0.8); }
+      80%, 100% { transform: rotate(-12deg) scaleY(1); }
+    }
+    @keyframes olLArm {
+      0%, 56% { transform: rotate(5deg); }
+      60%, 79% { transform: rotate(-40deg); }
+      80.5% { transform: rotate(-36deg); }
+      86%, 100% { transform: rotate(5deg); }
+    }
+    @keyframes olPen {
+      0%, 62.4% { opacity: 1; }
+      62.5%, 79.5% { opacity: 0; }
+      79.6%, 100% { opacity: 1; }
+    }
+    @keyframes olArmHide {
+      0%, 62.4% { opacity: 1; }
+      62.5%, 79.5% { opacity: 0; }
+      79.6%, 100% { opacity: 1; }
+    }
+    @keyframes olWrite {
+      0%, 62.4% { transform: rotate(0) scaleY(0.67); opacity: 0; }
+      62.5% { transform: rotate(-12deg) scaleY(1); opacity: 1; }
+      64% { transform: rotate(0) scaleY(0.67); }
+      65.5% { transform: rotate(-8deg) scaleY(0.62); }
+      67% { transform: rotate(7deg) scaleY(0.72); }
+      68.5% { transform: rotate(-7deg) scaleY(0.62); }
+      70% { transform: rotate(8deg) scaleY(0.7); }
+      71.5% { transform: rotate(-6deg) scaleY(0.63); }
+      73% { transform: rotate(7deg) scaleY(0.71); }
+      74.5% { transform: rotate(-5deg) scaleY(0.64); }
+      76% { transform: rotate(4deg) scaleY(0.68); }
+      77.5% { transform: rotate(-28deg) scaleY(0.8); opacity: 1; }
+      79.5% { transform: rotate(-12deg) scaleY(1); opacity: 1; }
+      79.6%, 100% { transform: rotate(-12deg) scaleY(1); opacity: 0; }
+    }
+    @keyframes olLid {
+      0%, 59.5% { transform: scaleY(0); }
+      62.5%, 78.5% { transform: scaleY(1); }
+      79.6%, 100% { transform: scaleY(0); }
+    }
+    @keyframes olSig {
+      0%, 64% { transform: scaleX(0); }
+      76%, 79% { transform: scaleX(1); }
+      79.6%, 100% { transform: scaleX(0); }
+    }
+    @keyframes olMsg {
+      0%, 88% { transform: translateY(4px) scale(0.6); opacity: 0; }
+      90% { transform: translateY(0) scale(1.08); opacity: 1; }
+      91.5%, 97% { transform: translateY(0) scale(1); opacity: 1; }
+      99.5%, 100% { transform: translateY(-3px) scale(1); opacity: 0; }
+    }
+    @keyframes olLegL {
+      0%, 100% { transform: rotate(0); }
+    }
+    @keyframes olLegR {
+      0%, 100% { transform: rotate(0); }
+    }
+    @keyframes olAgentBlink {
+      0%, 30% { transform: scaleY(1); }
+      31% { transform: scaleY(0.1); }
+      32%, 84% { transform: scaleY(1); }
+      85% { transform: scaleY(0.1); }
+      86%, 100% { transform: scaleY(1); }
+    }
+    @keyframes olCase {
+      0%, 56% { transform: translate(0, 0) scale(1, 1); }
+      60%, 79% { transform: translate(16.2px, -5.2px) scale(1, 1); }
+      80% { transform: translate(16.2px, -5.2px) scale(1.1, 0.88); }
+      81.5% { transform: translate(16.2px, -5.2px) scale(1, 1); }
+      86%, 100% { transform: translate(0, 0) scale(1, 1); }
+    }
+    @keyframes olQuip {
+      0% { transform: translateY(5px); opacity: 0; }
+      2%, 15% { transform: translateY(0); opacity: 1; }
+      17%, 100% { transform: translateY(-5px); opacity: 0; }
+    }
+    @keyframes olBar {
+      0% { transform: translateX(-100%); }
+      100% { transform: translateX(230%); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .offer-loader .ol-scene *, .offer-loader .ol-arm::after, .offer-loader__quips span, .offer-loader__bar span { animation: none !important; }
+      .offer-loader__quips span:first-child { opacity: 1; }
+      .offer-loader .ol-msg { opacity: 1; }
+      .offer-loader__bar span { transform: translateX(60%); }
     }
   `;
 };
 
-const buildOfferLoadingHtml = (status = 'Preparing document…') => `
-  <div class="offer-loader">
-    <div class="offer-loader__mark" aria-hidden="true">
-      <div class="offer-loader__ring"></div>
-      <div class="offer-loader__core">
-        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <path d="M7 3.5h7.5L19 8v12.5a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1Z" stroke="currentColor" stroke-width="1.5"/>
-          <path d="M14.5 3.5V8H19" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
-          <path d="M9 12h6M9 15.5h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-        </svg>
-      </div>
-    </div>
-    <div class="offer-loader__label">Sales Offer</div>
-    <p id="offer-loading-status" class="offer-loader__status">${escapeOfferHtml(status)}</p>
-    <div class="offer-loader__line"></div>
+const OFFER_LOADER_QUIPS = [
+  'Polishing the price tag…',
+  'Staging the living room…',
+  'Putting the best view on page one…',
+  'Our house is closing the deal…',
+  'Crunching the numbers, gently…',
+  'Getting ready to wow your client…',
+];
+
+const OFFER_LOADER_STAR = '<svg viewBox="0 0 10 10"><path d="M5 0l1.2 3.8L10 5 6.2 6.2 5 10 3.8 6.2 0 5l3.8-1.2Z" fill="currentColor"/></svg>';
+
+// Shared by the desktop popup and the mobile bottom panel; statusId is the
+// node the progress callbacks write into.
+const buildOfferLoaderScene = (statusId, status) => `
+  <div class="ol-scene" aria-hidden="true">
+    <span class="ol-ground"></span>
+    <span class="ol-shadow"></span>
+    <span class="ol-house">
+      <span class="ol-chim"></span>
+      <span class="ol-roof"><svg viewBox="0 0 60 26"><path d="M30 1 59 25H1Z" fill="#5a2f6b" stroke="#5a2f6b" stroke-width="2" stroke-linejoin="round"/></svg></span>
+      <span class="ol-body">
+        <span class="ol-eye ol-eye--l"><span class="ol-pupil"></span></span>
+        <span class="ol-eye ol-eye--r"><span class="ol-pupil"></span></span>
+        <span class="ol-cheek ol-cheek--l"></span>
+        <span class="ol-cheek ol-cheek--r"></span>
+        <span class="ol-mouth"></span>
+        <span class="ol-tie"><svg viewBox="0 0 8 11"><path d="M2 0h4L5 2.2H3Z" fill="#a87d14"/><path d="M3 2.2h2l1.6 6.3L4 11 1.4 8.5Z" fill="#d4a72c"/></svg></span>
+      </span>
+    </span>
+    <span class="ol-agent-shadow"></span>
+    <span class="ol-agent">
+      <span class="ol-leg ol-leg--r"><svg viewBox="19.5 39.5 8 26"><path d="M20.4 40h4.3l-.4 22H20z" fill="#1b1e2e"/><path d="M22.4 41.5v19" stroke="#2c3148" stroke-width=".5"/><path d="M20 61.6h5.3q1.9 0 1.3 3.6H20z" fill="#0c0c12"/><path d="M21 63.2h3.6" stroke="#4a4a5c" stroke-width=".6" stroke-linecap="round"/></svg></span>
+      <span class="ol-leg ol-leg--l"><svg viewBox="12 39.5 8 26"><path d="M14.2 40h4.3l.4 22h-4.3z" fill="#20243a"/><path d="M16.6 41.5v19" stroke="#2c3148" stroke-width=".5"/><path d="M13.6 61.6h5.3v3.6h-6.6q-.6-3.6 1.3-3.6z" fill="#0c0c12"/><path d="M13.3 63.2h3.6" stroke="#4a4a5c" stroke-width=".6" stroke-linecap="round"/></svg></span>
+      <svg viewBox="0 0 36 66">
+        <defs><linearGradient id="olSuit" x1="0" x2="1" y1="0" y2="0"><stop offset="0" stop-color="#2d3350"/><stop offset=".5" stop-color="#1f2335"/><stop offset="1" stop-color="#141726"/></linearGradient></defs>
+        <path d="M11.4 19q0-5.6 8.6-5.6t8.6 5.6v22.4q-8.6 2-17.2 0z" fill="url(#olSuit)"/>
+        <path d="M12.4 18.4q1.6-3.4 5-4.2" stroke="#454c70" stroke-width=".7" fill="none" stroke-linecap="round"/>
+        <path d="M11.6 38.6q8.4 1.8 16.8 0" stroke="#11131f" stroke-width=".8" fill="none"/>
+        <path d="M17.4 13.6 20 23.5l2.6-9.9z" fill="#fff"/>
+        <path d="M19.2 16h1.6l.7 8.4-1.5 1.8-1.5-1.8z" fill="#733E87"/>
+        <path d="M18.6 20.6h2.8" stroke="#d4a72c" stroke-width=".8"/>
+        <path d="M17.4 13.6 20 23.5l-3.7-4.4 1.8-.8-2.8-2.2zM22.6 13.6 20 23.5l3.7-4.4-1.8-.8 2.8-2.2z" fill="#151827"/>
+        <path d="M20 23.5v17.6" stroke="#151827" stroke-width=".5"/>
+        <circle cx="20.9" cy="28.5" r=".55" fill="#3b405c"/><circle cx="20.9" cy="32.5" r=".55" fill="#3b405c"/>
+        <path d="M13.8 19.2h3.2l-.4 1.5h-2.4z" fill="#d4a72c"/>
+        <path d="M14.2 19.2l.8-1.6.9 1.6M15.6 19.2l.7-1.4.7 1.4" fill="#733E87"/>
+        <path d="M18.4 12.2h3.2v2h-3.2z" fill="#e8b98f"/>
+        <ellipse cx="15.5" cy="7.9" rx="1" ry="1.5" fill="#d9a57c"/><ellipse cx="24.5" cy="7.9" rx="1" ry="1.5" fill="#d9a57c"/>
+        <ellipse cx="20" cy="7.4" rx="4.6" ry="5.4" fill="#e8b98f"/>
+        <path d="M16.2 9.6q3.8 4.4 7.6 0q-1 3.2-3.8 3.2t-3.8-3.2z" fill="#d9a57c" opacity=".6"/>
+        <path d="M15.2 7.4q-.6-6.6 5-6.6 5.2 0 4.8 5.6-.8-2.4-2.6-3-1.4 1.6-7.2 4z" fill="#22160d"/>
+        <path d="M24.8 6.6q.4 1.2.1 2.6" stroke="#22160d" stroke-width=".9"/>
+        <path d="M16.6 5.6l2 .2M21.6 5.8l2-.3" stroke="#22160d" stroke-width=".7" stroke-linecap="round"/>
+        <path d="M17.8 10.1q2.2 1.5 4.4 0" stroke="#8a4a38" stroke-width=".8" fill="none" stroke-linecap="round"/>
+      </svg>
+      <span class="ol-agent-eyes"><svg viewBox="0 0 36 66"><circle cx="17.7" cy="7.2" r=".75" fill="#1e1b2e"/><circle cx="22.4" cy="7.2" r=".75" fill="#1e1b2e"/></svg></span>
+      <span class="ol-larm"></span>
+      <span class="ol-arm"></span>
+    </span>
+    <span class="ol-fly"><span class="ol-pdf"><b>OFFER</b><i></i><i></i><i></i><span class="ol-seal">★</span></span></span>
+    <span class="ol-case"><svg viewBox="0 0 15 14"><path d="M4.4 3.4q0-3 3.1-3t3.1 3" stroke="#3a2210" stroke-width="1.1" fill="none"/><rect x="0" y="3" width="15" height="11" rx="1.6" fill="#7a4521"/><rect x="0" y="3" width="15" height="3.2" rx="1.2" fill="#8d5329"/><path d="M0 8.4h15" stroke="#5c3216" stroke-width=".6"/><rect x="2.4" y="5.4" width="2.2" height="1.8" rx=".4" fill="#d4a72c"/><rect x="10.4" y="5.4" width="2.2" height="1.8" rx=".4" fill="#d4a72c"/></svg><span class="ol-lid"><span class="ol-paper"><span class="ol-sig"></span></span></span></span>
+    <span class="ol-warm"><span class="ol-pen"></span></span>
+    <span class="ol-sweat"></span>
+    <span class="ol-sweat ol-sweat--2"></span>
+    <span class="ol-puff"></span>
+    <span class="ol-puff ol-puff--2"></span>
+    <span class="ol-pop">POP!</span>
+    <span class="ol-spark ol-spark--1">${OFFER_LOADER_STAR}</span>
+    <span class="ol-spark ol-spark--2">${OFFER_LOADER_STAR}</span>
+    <span class="ol-spark ol-spark--3">${OFFER_LOADER_STAR}</span>
+    <span class="ol-bubble">Here's your offer!</span>
+    <span class="ol-msg"><b>✓</b> Deal! Your offer is on its way</span>
   </div>
+  <div class="offer-loader__label">Sales Offer</div>
+  <p id="${statusId}" class="offer-loader__status">${escapeOfferHtml(status)}</p>
+  <div class="offer-loader__quips">${OFFER_LOADER_QUIPS.map((quip) => `<span>${quip}</span>`).join('')}</div>
+  <div class="offer-loader__bar"><span></span></div>
+`;
+
+const buildOfferLoadingHtml = (status = 'Preparing document…') => `
+  <div class="offer-loader">${buildOfferLoaderScene('offer-loading-status', status)}</div>
 `;
 
 const showOfferLoading = (status = 'Preparing document…') => {
@@ -7372,17 +7768,31 @@ const generatePDF = async () => {
       document.body.removeChild(link);
       setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
 
+      ensureOfferReadyStyles();
       Swal.fire({
-        icon: 'success',
-        title: 'Offer Generated!',
         html: `
-          <div style="text-align: left;">
-            <p><strong>Offer Number:</strong> ${escapeOfferHtml(offerNumber)}</p>
-            <p><strong>Created By:</strong> ${escapeOfferHtml(currentUser?.name || 'You')}</p>
-            <p><strong>Date:</strong> ${escapeOfferHtml(new Date().toLocaleString())}</p>
-          </div>
+          ${OFFER_READY_ART}
+          <p class="or-title">Your offer is ready!</p>
+          <p class="or-meta" style="margin-bottom:4px;">Offer <b>${escapeOfferHtml(offerNumber)}</b> · by ${escapeOfferHtml(currentUser?.name || 'You')}</p>
+          <p class="or-meta">${escapeOfferHtml(new Date().toLocaleString())} · Saved to your downloads</p>
         `,
-        confirmButtonColor: 'var(--color-primary)'
+        confirmButtonText: 'Done',
+        confirmButtonColor: 'var(--color-primary)',
+        showDenyButton: true,
+        denyButtonText: 'Download again',
+        denyButtonColor: '#64748b',
+        reverseButtons: true,
+        preDeny: () => {
+          const againUrl = URL.createObjectURL(pdfBlob);
+          const again = document.createElement('a');
+          again.href = againUrl;
+          again.download = filename;
+          document.body.appendChild(again);
+          again.click();
+          again.remove();
+          setTimeout(() => URL.revokeObjectURL(againUrl), 60000);
+          return false;
+        },
       });
     }
 

@@ -19,9 +19,30 @@
             variant="mobile"
             @click="openVoiceSearch"
           />
+          <button
+            type="button"
+            class="bayut-filters-btn"
+            :class="{ active: mobileActiveFilterCount > 0 }"
+            @click="showMobileFilterSheet = true"
+          >
+            <i class="ri-equalizer-line" aria-hidden="true"></i>
+            <span>Filters</span>
+            <span v-if="mobileActiveFilterCount > 0" class="bayut-filters-btn__count">{{ mobileActiveFilterCount }}</span>
+          </button>
         </div>
 
         <div class="bayut-filter-chips">
+          <button
+            v-if="showCityTabs"
+            type="button"
+            class="bayut-chip bayut-chip--location"
+            :class="{ active: activeCity && activeCity !== 'all' }"
+            @click="openMobileChipSheet('city')"
+          >
+            <svg class="bayut-pin" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-6.1-6.5-11.2A6.5 6.5 0 0 1 12 3.3a6.5 6.5 0 0 1 6.5 6.5C18.5 14.9 12 21 12 21z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="9.8" r="2.3" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+            {{ activeCityLabel }}
+            <i class="ri-arrow-down-s-line" aria-hidden="true"></i>
+          </button>
           <button
             type="button"
             class="bayut-chip"
@@ -40,69 +61,62 @@
             {{ mobilePropertyTypeChipLabel }}
             <i class="ri-arrow-down-s-line" aria-hidden="true"></i>
           </button>
-          <button type="button" class="bayut-chip" :class="{ active: mobileActiveFilterCount > 0 }" @click="showMobileFilterSheet = true">
-            Advanced Filter
-            <i class="ri-equalizer-line" aria-hidden="true"></i>
-            <span v-if="mobileActiveFilterCount > 0" class="bayut-filter-count">{{ mobileActiveFilterCount }}</span>
-          </button>
-        </div>
-
-        <div v-if="showStatusTabs" class="bayut-status-tabs">
-          <button type="button" class="bayut-status-tab" :class="{ active: activeStatus === 'all' }" @click="emitStatusChange('all')">
-            <i class="ri-list-check"></i>
-            <span>All</span>
-            <em v-if="activeStatus === 'all'">{{ formattedResultCount }}</em>
-          </button>
-          <button type="button" class="bayut-status-tab" :class="{ active: activeStatus === 'active' }" @click="emitStatusChange('active')">
-            <i class="ri-checkbox-circle-line"></i>
-            <span>Active</span>
-            <em v-if="activeStatus === 'active'">{{ formattedResultCount }}</em>
-          </button>
-          <button type="button" class="bayut-status-tab" :class="{ active: activeStatus === 'inactive' }" @click="emitStatusChange('inactive')">
-            <i class="ri-close-circle-line"></i>
-            <span>Inactive</span>
-            <em v-if="activeStatus === 'inactive'">{{ formattedResultCount }}</em>
-          </button>
-          <button type="button" class="bayut-status-tab" :class="{ active: activeStatus === 'sold' }" @click="emitStatusChange('sold')">
-            <i class="ri-checkbox-circle-fill"></i>
-            <span>Sold</span>
-            <em v-if="activeStatus === 'sold'">{{ formattedResultCount }}</em>
-          </button>
-          <button type="button" class="bayut-status-tab" :class="{ active: activeStatus === 'rented' }" @click="emitStatusChange('rented')">
-            <i class="ri-home-gear-line"></i>
-            <span>Rented</span>
-            <em v-if="activeStatus === 'rented'">{{ formattedResultCount }}</em>
-          </button>
-          <button type="button" class="bayut-status-tab" :class="{ active: activeStatus === 'draft' }" @click="emitStatusChange('draft')">
-            <i class="fa fa-pencil-alt"></i>
-            <span>Draft</span>
-            <em v-if="activeStatus === 'draft'">{{ formattedResultCount }}</em>
-          </button>
-          <button v-if="showRejectedTab" type="button" class="bayut-status-tab" :class="{ active: activeStatus === 'rejected' }" @click="emitStatusChange('rejected')">
-            <i class="ri-close-circle-line"></i>
-            <span>Rejected</span>
-            <em v-if="activeStatus === 'rejected'">{{ formattedResultCount }}</em>
-          </button>
-        </div>
-
-        <div v-if="showCityTabs" class="bayut-status-tabs">
           <button
-            v-for="tab in cityTabs"
-            :key="'m-city-' + tab.value"
             type="button"
-            class="bayut-status-tab"
-            :class="{ active: activeCity === tab.value }"
-            @click="emitCityChange(tab.value)"
+            class="bayut-chip"
+            :class="{ active: priceFrom > 0 || priceTo < 10000000 }"
+            @click="openMobileChipSheet('price')"
           >
-            <i :class="tab.icon"></i>
-            <span>{{ tab.label }}</span>
+            Price
+            <i class="ri-arrow-down-s-line" aria-hidden="true"></i>
+          </button>
+          <button
+            type="button"
+            class="bayut-chip"
+            :class="{ active: selectedBeds.length > 0 || selectedBaths.length > 0 }"
+            @click="openMobileChipSheet('beds')"
+          >
+            Beds
+            <i class="ri-arrow-down-s-line" aria-hidden="true"></i>
           </button>
         </div>
 
-        <div class="bayut-results-header">
-          <h6 class="listing-headline__title">{{ dynamicHeadline }}</h6>
-          <button type="button" class="bayut-sort-btn bayut-sort-btn--icon" aria-label="Sort listings" @click="openMobileSortSheet">
-            <i class="ri-list-unordered"></i>
+        <!-- Status: pill chips with a colored dot; the selected one shows its count. -->
+        <div v-if="showStatusTabs" class="bayut-status-chips" role="tablist" aria-label="Listing status">
+          <button
+            v-for="chip in mobileStatusChips"
+            :key="'m-status-' + chip.value"
+            type="button"
+            role="tab"
+            class="bayut-status-chip"
+            :class="{ active: activeStatus === chip.value }"
+            :aria-selected="activeStatus === chip.value"
+            @click="emitStatusChange(chip.value)"
+          >
+            <span class="bayut-status-chip__dot" :class="'is-' + chip.value" aria-hidden="true"></span>
+            {{ chip.label }}
+            <b v-if="activeStatus === chip.value">{{ formattedResultCount }}</b>
+          </button>
+        </div>
+
+        <div class="bayut-results-header bayut-results-bar">
+          <p class="bayut-results-bar__count">
+            <b>{{ formattedResultCount }}</b> {{ resultsHeadlineTail }}
+          </p>
+          <button
+            v-if="compareAvailable"
+            type="button"
+            class="bayut-compare-btn"
+            :class="{ active: compareMode }"
+            :aria-pressed="compareMode"
+            @click="toggleMobileCompare"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7h11l-3-3M17 17H6l3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            {{ compareMode ? 'Comparing' : 'Compare' }}
+          </button>
+          <button type="button" class="bayut-sort-chip" aria-label="Sort listings" @click="openMobileSortSheet">
+            <i class="ri-arrow-up-down-line" aria-hidden="true"></i>
+            Sort
           </button>
         </div>
       </div>
@@ -973,7 +987,19 @@
             </button>
           </div>
           <div class="bayut-sheet__body">
-            <template v-if="mobileChipSheet === 'purpose'">
+            <template v-if="mobileChipSheet === 'city'">
+              <div class="bayut-pill-grid">
+                <button
+                  v-for="tab in cityTabs"
+                  :key="'chip-city-' + tab.value"
+                  type="button"
+                  class="bayut-pill"
+                  :class="{ active: activeCity === tab.value }"
+                  @click="selectMobileCity(tab.value)"
+                >{{ tab.label }}</button>
+              </div>
+            </template>
+            <template v-else-if="mobileChipSheet === 'purpose'">
               <div class="bayut-pill-grid">
                 <button
                   v-for="opt in typeOptions"
@@ -1103,6 +1129,7 @@ import { useRoute } from 'vue-router';
 import api from '@/plugins/axios';
 import VoiceSearchButton from '@/components/voice-search/VoiceSearchButton.vue';
 import VoiceSearchModal from '@/components/voice-search/VoiceSearchModal.vue';
+import { canUsePropertyCompare, startPropertyCompare, usePropertyCompareSelection } from '@/composables/propertyCompareSelection';
 
 export default {
   name: "FixedSearchBar",
@@ -1938,6 +1965,10 @@ const propertyTypeButtonLabel = computed(() => {
     };
 
     const resetMobileChipSheet = () => {
+      if (mobileChipSheet.value === 'city') {
+        emitCityChange('all');
+        return;
+      }
       if (mobileChipSheet.value === 'purpose') selectedSaleRent.value = 'All';
       if (mobileChipSheet.value === 'type') {
         selectedPropertyTypes.value = [];
@@ -1954,6 +1985,10 @@ const propertyTypeButtonLabel = computed(() => {
     };
 
     const applyMobileChipSheet = () => {
+      if (mobileChipSheet.value === 'city') {
+        closeMobileChipSheet();
+        return;
+      }
       if (mobileChipSheet.value === 'price') handlePriceChange();
       else handleFilterChange(mobileChipSheet.value === 'purpose');
       closeMobileChipSheet();
@@ -2182,7 +2217,7 @@ const featuresButtonLabel = computed(() => {
     });
 
     const mobileChipSheetTitle = computed(() => {
-      const titles = { purpose: 'Purpose', type: 'Property Type', beds: 'Beds & Baths', price: 'Price Range' };
+      const titles = { city: 'Location', purpose: 'Purpose', type: 'Property Type', beds: 'Beds & Baths', price: 'Price Range' };
       return titles[mobileChipSheet.value] || 'Filters';
     });
 
@@ -2349,6 +2384,39 @@ const featuresButtonLabel = computed(() => {
     ];
     const emitCityChange = (city) => {
       emit('city-changed', city);
+    };
+
+    // Mobile: the city tabs live in one "location" chip that opens a small sheet.
+    const activeCityLabel = computed(() => {
+      if (!props.activeCity || props.activeCity === 'all') return 'All UAE';
+      return cityTabs.find((tab) => tab.value === props.activeCity)?.label || 'All UAE';
+    });
+    const selectMobileCity = (city) => {
+      emitCityChange(city);
+      closeMobileChipSheet();
+    };
+
+    const mobileStatusChips = computed(() => [
+      { value: 'all', label: 'All' },
+      { value: 'active', label: 'Active' },
+      { value: 'inactive', label: 'Inactive' },
+      { value: 'sold', label: 'Sold' },
+      { value: 'rented', label: 'Rented' },
+      { value: 'draft', label: 'Draft' },
+      ...(props.showRejectedTab ? [{ value: 'rejected', label: 'Rejected' }] : []),
+    ]);
+
+    // "Properties in UAE" -> "properties in UAE", shown after the count.
+    const resultsHeadlineTail = computed(() => {
+      const text = dynamicHeadline.value || 'Properties in UAE';
+      return text.charAt(0).toLowerCase() + text.slice(1);
+    });
+
+    const { compareMode, cancelCompare } = usePropertyCompareSelection();
+    const compareAvailable = canUsePropertyCompare();
+    const toggleMobileCompare = () => {
+      if (compareMode.value) cancelCompare();
+      else startPropertyCompare();
     };
 
     const setQuickSort = (sortValue) => {
@@ -2997,6 +3065,13 @@ const featuresButtonLabel = computed(() => {
       emitStatusChange,
       cityTabs,
       emitCityChange,
+      activeCityLabel,
+      selectMobileCity,
+      mobileStatusChips,
+      resultsHeadlineTail,
+      compareAvailable,
+      compareMode,
+      toggleMobileCompare,
       setQuickSort,
       toggleHotDeal,
       toggleMobileQuickSale,

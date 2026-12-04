@@ -20,7 +20,7 @@
             {{ compareSelected ? 'Selected' : 'Select' }}
           </span>
           <img
-            :src="imageSrc"
+            :src="currentPhoto"
             :alt="property.title"
             class="w-100 object-fit-cover"
             :class="dimInactive
@@ -30,6 +30,19 @@
             @load="handleImageLoad"
             @error="handleImageError"
           />
+
+          <template v-if="photos.length > 1">
+            <button type="button" class="photo-nav photo-nav--prev" aria-label="Previous photo" @click.stop.prevent="stepPhoto(-1)">
+              <i class="ri-arrow-left-s-line" aria-hidden="true"></i>
+            </button>
+            <button type="button" class="photo-nav photo-nav--next" aria-label="Next photo" @click.stop.prevent="stepPhoto(1)">
+              <i class="ri-arrow-right-s-line" aria-hidden="true"></i>
+            </button>
+            <span v-if="photos.length <= 6" class="photo-dots" aria-hidden="true">
+              <i v-for="(src, i) in photos" :key="src" :class="{ 'is-on': i === photoIndex }"></i>
+            </span>
+            <span v-else class="photo-count" aria-hidden="true">{{ photoIndex + 1 }}/{{ photos.length }}</span>
+          </template>
 
           <div class="status-badges">
             <span v-if="property.status === 'converted'" class="badge-sold">
@@ -71,6 +84,7 @@
           </div>
 
           <button
+            ref="heart"
             type="button"
             class="card-heart"
             :class="{ 'is-saved': saved }"
@@ -158,6 +172,7 @@
 import api from '@/plugins/axios';
 import { listingPurpose } from '@/composables/propertyCompareSelection';
 import { isListingSaved, loadSavedListingIds, rememberSavedListing } from '@/composables/savedListings';
+import { playSaveFx } from '@/utils/listingFx';
 import { hidesBedsBaths } from '@/composables/listingPropertyType';
 import {
   listingNeedsPaymentBreakdownHighlight,
@@ -191,6 +206,7 @@ export default {
       bathIcon: '/assets/icons/bathroom-icon.svg',
       sqftIcon: '/assets/icons/area-size.svg',
       saved: false,
+      photoIndex: 0,
       saving: false,
     };
   },
@@ -198,6 +214,7 @@ export default {
     'property.id': {
       immediate: true,
       handler() {
+        this.photoIndex = 0;
         this.syncSaved();
       },
     },
@@ -213,6 +230,17 @@ export default {
         return firstImage.image_url || firstImage.url || firstImage;
       }
       return DEFAULT_IMAGES[Math.floor(Math.random() * DEFAULT_IMAGES.length)];
+    },
+    // Main photo first, then the gallery (up to 10), browsed with the arrows.
+    photos() {
+      const p = this.property;
+      const srcOf = (item) => (typeof item === 'string' ? item : (item?.image_url || item?.url || ''));
+      const list = [srcOf(p.main_image), ...(Array.isArray(p.gallery_images) ? p.gallery_images.map(srcOf) : [])];
+      const unique = [...new Set(list.filter(Boolean))].slice(0, 10);
+      return unique.length ? unique : [this.imageSrc];
+    },
+    currentPhoto() {
+      return this.photos[this.photoIndex] || this.photos[0];
     },
     rejected() {
       const p = this.property;
@@ -237,6 +265,10 @@ export default {
     listingPurpose,
     hidesBedsBaths,
     canQuickEditPaymentBreakdown,
+    stepPhoto(step) {
+      const total = this.photos.length;
+      this.photoIndex = (this.photoIndex + step + total) % total;
+    },
     handleImageLoad(event) {
       event.target.classList.add('loaded');
     },
@@ -313,6 +345,9 @@ export default {
         const response = await api.post(`/listings/saved/${this.property.id}`);
         this.saved = !!response?.data?.data?.saved;
         rememberSavedListing(this.property.id, this.saved);
+        playSaveFx(this.$refs.heart, this.saved, {
+          onView: this.savedPage ? null : () => this.$router.push('/saved-listings'),
+        });
         if (this.savedPage && !this.saved) this.$emit('unsaved', this.property);
       } finally {
         this.saving = false;
@@ -405,6 +440,105 @@ export default {
 
 .listing-purpose {
   left: 10px;
+}
+
+/* Photo arrows: shown on hover (or keyboard focus); they wrap around. */
+.photo-nav {
+  position: absolute;
+  top: 50%;
+  z-index: 3;
+  width: 32px;
+  height: 32px;
+  margin-top: -16px;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.92);
+  color: #1c1730;
+  font-size: 20px;
+  line-height: 1;
+  box-shadow: 0 4px 12px rgba(20, 10, 40, 0.18);
+  cursor: pointer;
+  opacity: 0;
+  transform: scale(0.85);
+  transition: opacity 0.18s ease, transform 0.18s ease, background-color 0.18s ease;
+}
+
+.photo-nav--prev {
+  left: 10px;
+}
+
+.photo-nav--next {
+  right: 10px;
+}
+
+.property-image:hover .photo-nav,
+.photo-nav:focus-visible {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.photo-nav:hover {
+  background: #fff;
+  color: var(--color-primary, #733e87);
+}
+
+.photo-nav:active {
+  transform: scale(0.92);
+}
+
+.photo-dots {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  z-index: 2;
+  display: flex;
+  gap: 4px;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.photo-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.6);
+  box-shadow: 0 0 3px rgba(0, 0, 0, 0.35);
+  transition: transform 0.2s ease, background-color 0.2s ease;
+}
+
+.photo-dots i.is-on {
+  background: #fff;
+  transform: scale(1.35);
+}
+
+.photo-count {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 2;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(26, 18, 32, 0.6);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+@media (hover: none) {
+  .photo-nav {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .photo-nav,
+  .photo-dots i {
+    transition: none;
+  }
 }
 
 .property-content {

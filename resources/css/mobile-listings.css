@@ -1796,3 +1796,180 @@
     z-index: 11100 !important;
   }
 }
+
+/* ── Mobile listings refresh: filters button, location chip, status chips, results bar ── */
+@media (max-width: 768px) {
+  .bayut-filters-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+    height: 48px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--color-primary);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .bayut-filters-btn i {
+    font-size: 16px;
+  }
+
+  .bayut-filters-btn__count {
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: #fff;
+    color: var(--color-primary);
+    font-size: 11px;
+    font-weight: 800;
+    line-height: 18px;
+    text-align: center;
+  }
+
+  .bayut-filter-chips .bayut-chip--location {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+    background: var(--color-primary-soft, rgba(var(--color-primary-rgb), 0.06));
+  }
+
+  .bayut-pin {
+    width: 14px;
+    height: 14px;
+    flex: 0 0 auto;
+    display: block;
+  }
+
+  .bayut-status-chips {
+    display: flex;
+    gap: 6px;
+    padding: 0 0 10px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .bayut-status-chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  .bayut-status-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+    min-height: 36px;
+    padding: 0 12px;
+    border: 1px solid #e7e2ee;
+    border-radius: 999px;
+    background: #fff;
+    color: #3f3a4d;
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+  }
+
+  .bayut-status-chip b {
+    margin-right: -6px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: #fff;
+    color: var(--color-primary);
+    font-size: 11px;
+    font-weight: 800;
+  }
+
+  .bayut-status-chip.active {
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+    color: #fff;
+    box-shadow: 0 4px 10px rgba(var(--color-primary-rgb), 0.25);
+  }
+
+  .bayut-status-chip__dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex: 0 0 auto;
+    background: #a78bbd;
+  }
+
+  .bayut-status-chip.active .bayut-status-chip__dot {
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.7);
+  }
+
+  .bayut-status-chip__dot.is-active { background: #22c55e; }
+  .bayut-status-chip__dot.is-inactive { background: #94a3b8; }
+  .bayut-status-chip__dot.is-sold { background: #ef4444; }
+  .bayut-status-chip__dot.is-rented { background: #0ea5e9; }
+  .bayut-status-chip__dot.is-draft { background: #f59e0b; }
+  .bayut-status-chip__dot.is-rejected { background: #be123c; }
+
+  .bayut-results-bar {
+    gap: 8px;
+  }
+
+  .bayut-results-bar__count {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-size: 12.5px;
+    color: #64748b;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .bayut-results-bar__count b {
+    color: #1e1b2e;
+    font-size: 13.5px;
+    font-weight: 800;
+  }
+
+  .bayut-compare-btn,
+  .bayut-sort-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex: 0 0 auto;
+    min-height: 34px;
+    padding: 0 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .bayut-compare-btn {
+    border: 1px solid var(--color-primary);
+    background: rgba(var(--color-primary-rgb), 0.06);
+    color: var(--color-primary);
+  }
+
+  .bayut-compare-btn svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .bayut-compare-btn.active {
+    background: var(--color-primary);
+    color: #fff;
+  }
+
+  .bayut-sort-chip {
+    border: 1px solid #e7e2ee;
+    background: #fff;
+    color: #3f3a4d;
+  }
+
+  .bayut-sort-chip i {
+    font-size: 14px;
+    color: #94a3b8;
+  }
+}

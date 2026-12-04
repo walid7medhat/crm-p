@@ -21,15 +21,16 @@
     <!-- Properties Grid -->
     <div class="row gx-4  p-4">
       <!-- Loading State -->
-      <div v-if="isLoading" class="col-12">
-        <div class="crm-page-loader" role="status" aria-live="polite" aria-busy="true">
-          <div class="crm-page-loader__ring" aria-hidden="true">
-            <span class="crm-page-loader__arc" />
-          </div>
-          <p class="crm-page-loader__title">Loading properties</p>
-          <p class="crm-page-loader__sub">Fetching the latest listings…</p>
+      <template v-if="isLoading">
+        <span class="visually-hidden" role="status" aria-live="polite">Loading properties</span>
+        <div
+          v-for="n in (isMobileViewport ? 4 : 6)"
+          :key="`skeleton-${n}`"
+          :class="isMobileViewport ? 'col-12' : 'col-12 col-md-6 col-xl-4 col-xxl-4 custom-1600'"
+        >
+          <ListingCardSkeleton :mobile="isMobileViewport" />
         </div>
-      </div>
+      </template>
 
       <!-- Empty State -->
       <div v-else-if="properties.length === 0" class="col-12 text-center py-5">
@@ -131,6 +132,7 @@ import { useRoute, useRouter } from 'vue-router'; // ✅ إضافة useRoute/use
 import SearchBar from "./SearchBar.vue";
 import MobileListingCard from '@/components/listings/MobileListingCard.vue';
 import PropertyListingCard from '@/components/listings/PropertyListingCard.vue';
+import ListingCardSkeleton from '@/components/listings/ListingCardSkeleton.vue';
 import { useMobileNavigation } from '@/composables/useMobileNavigation.js';
 import api from "@/plugins/axios";
 import Breadcrumb from '@/components/breadcrumb/Breadcrumb.vue';
@@ -151,7 +153,7 @@ import {
 
 export default {
   name: 'AllListings',
-  components: { SearchBar, Breadcrumb, ListingPaymentBreakdownQuickModal, MobileListingCard, PropertyListingCard },
+  components: { SearchBar, Breadcrumb, ListingPaymentBreakdownQuickModal, MobileListingCard, PropertyListingCard, ListingCardSkeleton },
   setup() {
     const { isMobileViewport } = useMobileNavigation();
             const property1 = "/assets/images/a.jpeg";
