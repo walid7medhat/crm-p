@@ -136,6 +136,8 @@
           <button
             type="button"
             class="property-actions-menu__cancel"
+            title="Cancel request"
+            aria-label="Cancel request"
             @click="emit('cancel-viewing')"
             :disabled="cancellingSpecificRequest"
           >
@@ -146,16 +148,22 @@
 
       <div v-else-if="requestStatus?.viewing_status === 'pending'" class="property-actions-menu__status property-actions-menu__status--pending">
         <div class="property-actions-menu__status-row">
-          <div>
-            <div><i class="ri-time-line text-warning"></i> <span class="text-warning">Viewing Pending</span></div>
-            <small v-if="requestStatus?.viewing_details" class="property-actions-menu__meta">
-              {{ formatDate(requestStatus.viewing_details.date) }} {{ formatTime(requestStatus.viewing_details.time) }}
-            </small>
+          <div class="pam-pending">
+            <span class="pam-pending__icon" aria-hidden="true"><i class="ri-time-line"></i></span>
+            <span class="pam-pending__text">
+              <b>Viewing <span class="pam-pending__tag">Pending</span></b>
+              <span class="pam-track" aria-label="Sent, delivered, waiting for reply"><i class="is-done">✓</i><em></em><i class="is-done">✓</i><em></em><i class="is-wait"></i><small>Waiting for reply</small></span>
+              <small v-if="requestStatus?.viewing_details" class="property-actions-menu__meta">
+                <i class="ri-calendar-line" aria-hidden="true"></i> {{ formatDate(requestStatus.viewing_details.date) }} {{ formatTime(requestStatus.viewing_details.time) }}
+              </small>
+            </span>
           </div>
           
           <button
             type="button"
             class="property-actions-menu__cancel"
+            title="Cancel request"
+            aria-label="Cancel request"
             @click="emit('cancel-request', 'viewing')"
             :disabled="cancellingRequest"
           >
@@ -184,10 +192,18 @@
 
       <div v-else-if="requestStatus?.unit_number_status === 'pending'" class="property-actions-menu__status property-actions-menu__status--pending">
         <div class="property-actions-menu__status-row">
-          <div><i class="ri-time-line text-warning"></i> <span class="text-warning">Unit Number Pending</span></div>
+          <div class="pam-pending">
+            <span class="pam-pending__icon" aria-hidden="true"><i class="ri-time-line"></i></span>
+            <span class="pam-pending__text">
+              <b>Unit number <span class="pam-pending__tag">Pending</span></b>
+              <span class="pam-track" aria-label="Sent, delivered, waiting for reply"><i class="is-done">✓</i><em></em><i class="is-done">✓</i><em></em><i class="is-wait"></i><small>Waiting for reply</small></span>
+            </span>
+          </div>
           <button
             type="button"
             class="property-actions-menu__cancel"
+            title="Cancel request"
+            aria-label="Cancel request"
             @click="emit('cancel-request', 'unit_number')"
             :disabled="cancellingRequest"
           >
@@ -216,10 +232,18 @@
 
       <div v-else-if="requestStatus?.owner_info_status === 'pending'" class="property-actions-menu__status property-actions-menu__status--pending">
         <div class="property-actions-menu__status-row">
-          <div><i class="ri-time-line text-warning"></i> <span class="text-warning">Owner Info Pending</span></div>
+          <div class="pam-pending">
+            <span class="pam-pending__icon" aria-hidden="true"><i class="ri-time-line"></i></span>
+            <span class="pam-pending__text">
+              <b>Owner info <span class="pam-pending__tag">Pending</span></b>
+              <span class="pam-track" aria-label="Sent, delivered, waiting for reply"><i class="is-done">✓</i><em></em><i class="is-done">✓</i><em></em><i class="is-wait"></i><small>Waiting for reply</small></span>
+            </span>
+          </div>
           <button
             type="button"
             class="property-actions-menu__cancel"
+            title="Cancel request"
+            aria-label="Cancel request"
             @click="emit('cancel-request', 'owner_data')"
             :disabled="cancellingRequest"
           >
@@ -468,5 +492,80 @@ const emit = defineEmits([
     min-width: 18px;
     font-size: 17px;
   }
+}
+
+/* Pending request: clock badge, name and a tiny Sent > Delivered > Waiting tracker */
+.property-actions-menu__status--pending {
+  background: linear-gradient(90deg, #fffaf0, #fff) !important;
+  box-shadow: inset 3px 0 0 #f59e0b;
+  animation: pamIn 0.4s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.property-actions-menu__status--pending .property-actions-menu__status-row { align-items: center; }
+.pam-pending { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.pam-pending__icon {
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: #fef3c7;
+  color: #d97706;
+  font-size: 18px;
+}
+.pam-pending__icon i { display: inline-block; animation: pamTick 4s steps(12) infinite; }
+.pam-pending__text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pam-pending__text b { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; color: #1c1730; }
+.pam-pending__tag { padding: 1px 8px; border-radius: 999px; background: #fef3c7; color: #b45309; font-size: 11px; font-weight: 800; }
+.pam-track { display: inline-flex; align-items: center; gap: 3px; }
+.pam-track i {
+  position: relative;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #16a34a;
+  color: #fff;
+  font-size: 8px;
+  font-style: normal;
+  font-weight: 800;
+}
+.pam-track em { width: 9px; height: 2px; border-radius: 1px; background: #16a34a; }
+.pam-track em:nth-of-type(2) { background: linear-gradient(90deg, #16a34a, #d4a72c); }
+.pam-track i.is-wait { background: #fff; border: 2px solid #d4a72c; }
+.pam-track i.is-wait::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 2px solid #d4a72c;
+  animation: pamRing 1.6s ease-out infinite;
+}
+.pam-track small { margin-left: 6px; font-size: 11.5px; font-weight: 600; color: #b45309; }
+.property-actions-menu__status--pending .property-actions-menu__meta { display: flex; align-items: center; gap: 4px; color: #64748b; opacity: 1; }
+.property-actions-menu--dropdown .property-actions-menu__status--pending .property-actions-menu__cancel,
+.property-actions-menu--sheet .property-actions-menu__status--pending .property-actions-menu__cancel {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #fee2e2;
+  color: #b91c1c;
+  font-size: 15px;
+  transition: background-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
+}
+.property-actions-menu--dropdown .property-actions-menu__status--pending .property-actions-menu__cancel:hover:not(:disabled),
+.property-actions-menu--sheet .property-actions-menu__status--pending .property-actions-menu__cancel:hover:not(:disabled) {
+  background: #dc2626;
+  color: #fff;
+  transform: rotate(90deg);
+}
+@keyframes pamTick { to { transform: rotate(360deg); } }
+@keyframes pamRing { from { transform: scale(0.8); opacity: 0.9; } to { transform: scale(1.5); opacity: 0; } }
+@keyframes pamIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .property-actions-menu__status--pending,
+  .pam-pending__icon i,
+  .pam-track i.is-wait::after { animation: none; }
 }
 </style>

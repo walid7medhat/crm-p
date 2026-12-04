@@ -1,17 +1,19 @@
 <template>
-  <div class="pending-approvals-container">
+  <div class="pending-approvals-container requests-smart">
     <!-- Stats Header -->
     <div class="stats-header mb-4">
       <div class="row">
         <div class="col-md-4">
-          <div class="stat-card">
-            <h4>{{ totalPending }}</h4>
+          <div class="stat-card req-stat req-stat--pending">
+            <span class="req-stat__icon" aria-hidden="true"><i class="ri-time-line"></i></span>
+            <h4 :key="totalPending">{{ totalPending }}</h4>
             <p>Pending Approvals</p>
           </div>
         </div>
         <div class="col-md-4">
-          <div class="stat-card">
-            <h4>{{ approvedToday }}</h4>
+          <div class="stat-card req-stat req-stat--ok">
+            <span class="req-stat__icon" aria-hidden="true"><i class="ri-checkbox-circle-line"></i></span>
+            <h4 :key="approvedToday">{{ approvedToday }}</h4>
             <p>Approved Today</p>
           </div>
         </div>
@@ -69,7 +71,7 @@
           </v-select>
         </div>
         <div class="col-md-2">
-          <button @click="batchApprove" class="btn btn-success w-100" :disabled="selectedListings.length === 0">
+          <button @click="batchApprove" class="btn btn-success w-100 req-batch" :class="{ 'is-ready': selectedListings.length > 0 }" :disabled="selectedListings.length === 0">
             <i class="ri-checkbox-line"></i> Approve Selected ({{ selectedListings.length }})
           </button>
         </div>
@@ -77,16 +79,23 @@
     </div>
 
     <!-- Loading State -->
-    <div v-if="loading" class="text-center py-5">
-      <div class="spinner-border text-primary" role="status">
-        <span class="visually-hidden">Loading...</span>
+    <div v-if="loading" role="status">
+      <span class="visually-hidden">Loading pending approvals...</span>
+      <div class="req-skeleton" aria-hidden="true">
+        <div v-for="n in 6" :key="n" class="req-skeleton__row">
+          <span class="req-bone" style="width: 18px; height: 18px; flex: none"></span>
+          <span class="req-bone" style="width: 60px; height: 60px; border-radius: 12px; flex: none"></span>
+          <span class="req-bone" :style="{ width: (18 + (n % 3) * 6) + '%' }"></span>
+          <span class="req-bone req-bone--chip"></span>
+          <span class="req-bone" style="width: 12%"></span>
+          <span class="req-bone req-bone--chip"></span>
+        </div>
       </div>
-      <p class="mt-3">Loading pending approvals...</p>
     </div>
 
     <!-- Table -->
     <div v-else class="table-responsive">
-      <table class="table table-hover">
+      <table class="table table-hover req-cards">
         <thead>
           <tr>
             <th width="50">
@@ -103,68 +112,87 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="listing in listings" :key="listing.id">
-            <td>
-              <input type="checkbox" v-model="selectedListings" :value="listing.id" />
+          <tr v-for="(listing, rowIndex) in listings" :key="listing.id" class="req-row" :class="{ 'is-picked': selectedListings.includes(listing.id) }" :style="{ '--row-i': rowIndex }">
+            <td data-label="" class="req-cell-check">
+              <input type="checkbox" class="req-check" v-model="selectedListings" :value="listing.id" />
             </td>
-            <td>
-              <img 
-                :src="listing.main_image || '/default-image.jpg'" 
-                class="listing-thumbnail"
-                style="width: 60px; height: 60px; object-fit: cover; border-radius: 8px;"
-              />
+            <td data-label="" class="req-cell-thumb">
+              <span class="req-tile req-tile--thumb" :style="tileStyle(listing.area || listing.reference_number)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 11 12 4l9 7v9H3z"/><path d="M10 20v-6h4v6"/></svg>
+                <img v-if="listing.main_image" :src="listing.main_image" class="req-tile__img" alt="" loading="lazy" @error="$event.target.style.display = 'none'" />
+                <span v-if="listing.total_images > 1" class="req-tile__count"><i class="ri-image-line" aria-hidden="true"></i>{{ listing.total_images }}</span>
+              </span>
             </td>
-            <td>
-              <div><strong>{{ listing.reference_number || 'N/A' }}</strong></div>
-              <div class="small text-muted">{{ listing.area || 'No area' }}</div>
+            <td data-label="" class="req-cell-prop">
+              <div class="req-prop__text">
+                <span class="req-ref">#{{ listing.reference_number || 'N/A' }}</span>
+                <div class="req-prop__meta">{{ listing.area || 'No area' }}</div>
+              </div>
             </td>
-            <td>{{ listing.property_type || 'N/A' }}</td>
-            <td>
-              <strong>AED {{ formatPrice(listing.price) }}</strong>
-              <div class="small">({{ listing.listing_status }})</div>
+            <td data-label="Type"><span class="req-chip">{{ listing.property_type || 'N/A' }}</span></td>
+            <td data-label="Price">
+              <strong class="req-price">AED {{ formatPrice(listing.price) }}</strong>
+              <div class="small req-purpose" :class="`is-${listing.listing_status}`">{{ listing.listing_status }}</div>
             </td>
-            <td>
-              <div v-if="listing.agent">
-                <div>{{ listing.agent.name }}</div>
-                <div class="small text-muted">{{ listing.agent.email }}</div>
+            <td data-label="Agent">
+              <div v-if="listing.agent" class="req-person">
+                <span class="req-ini req-ini--lg">{{ initials(listing.agent.name) }}</span>
+                <span class="req-person__text">
+                  <span>{{ listing.agent.name }}</span>
+                  <span class="small text-muted">{{ listing.agent.email }}</span>
+                </span>
               </div>
               <span v-else class="text-muted">Unassigned</span>
             </td>
-            <td>
+            <td data-label="Added by">
               <div>{{ listing.added_by?.name || 'N/A' }}</div>
               <div class="small text-muted">{{ formatDate(listing.created_at) }}</div>
             </td>
-            <td>{{ formatDate(listing.created_at) }}</td>
-            <td>
-              <div class="btn-group">
+            <td data-label="Created">
+              {{ formatDate(listing.created_at) }}
+              <div class="mt-1"><span class="req-wait" :class="`is-${waitingInfo(listing.created_at).level}`"><i :class="waitingInfo(listing.created_at).level === 'stale' ? 'ri-alarm-warning-line' : 'ri-time-line'" aria-hidden="true"></i>Waiting {{ waitingInfo(listing.created_at).label }}</span></div>
+            </td>
+            <td data-label="" class="req-cell-actions">
+              <div class="req-icon-acts">
                 <button 
                   @click="viewListing(listing.id)" 
-                  class="btn btn-sm btn-info"
+                  class="req-icon-act req-icon-act--view"
                   title="View Details"
+                  aria-label="View details"
                 >
                   <i class="ri-eye-line"></i>
                 </button>
                 <button 
                   @click="approveSingle(listing.id)" 
-                  class="btn btn-sm btn-success"
+                  class="req-icon-act req-icon-act--ok"
+                  :class="{ 'is-busy': approvingIds.includes(listing.id) }"
                   title="Approve"
+                  aria-label="Approve"
                   :disabled="approvingIds.includes(listing.id)"
                 >
                   <i class="ri-check-line"></i>
                 </button>
                 <button 
                   @click="openRejectModal(listing)" 
-                  class="btn btn-sm btn-danger"
-                  title="Reject">
+                  class="req-icon-act req-icon-act--no"
+                  title="Reject"
+                  aria-label="Reject">
                   <i class="ri-close-line"></i>
                 </button>
               </div>
             </td>
           </tr>
-          <tr v-if="listings.length === 0 && !loading">
+          <tr v-if="listings.length === 0 && !loading" class="req-empty-row">
             <td colspan="9" class="text-center py-5">
-              <i class="ri-inbox-line" style="font-size: 48px; color: #ccc;"></i>
-              <p class="mt-3">No pending approvals found</p>
+              <svg class="req-empty-art" viewBox="0 0 110 90" aria-hidden="true">
+                <ellipse cx="55" cy="84" rx="34" ry="4" fill="#efe8f4" />
+                <path d="M18 46 30 18h50l12 28v26a6 6 0 0 1-6 6H24a6 6 0 0 1-6-6z" fill="#f4eef8" stroke="var(--color-primary, #733e87)" stroke-width="3" stroke-linejoin="round" />
+                <path d="M18 46h22l5 9h20l5-9h22" fill="none" stroke="var(--color-primary, #733e87)" stroke-width="3" stroke-linejoin="round" />
+                <path class="req-empty-spark" d="M92 10l1.6 4 4 1.6-4 1.6-1.6 4-1.6-4-4-1.6 4-1.6z" fill="#d4a72c" />
+                <path class="req-empty-spark" style="animation-delay:.8s" d="M14 22l1.2 3 3 1.2-3 1.2-1.2 3-1.2-3-3-1.2 3-1.2z" fill="#d4a72c" />
+              </svg>
+              <p class="mt-3 fw-bold mb-1">No pending approvals found</p>
+              <p class="text-muted small mb-0">All caught up. New listings waiting for approval will show up here.</p>
             </td>
           </tr>
         </tbody>
@@ -174,9 +202,9 @@
     <!-- Pagination -->
     <div class="pagination-wrapper mt-4" v-if="pagination && pagination.last_page > 1">
       <nav>
-        <ul class="pagination justify-content-center">
+        <ul class="pagination justify-content-center req-pager">
           <li class="page-item" :class="{ disabled: pagination.current_page === 1 }">
-            <button class="page-link" @click="changePage(pagination.current_page - 1)">Previous</button>
+            <button class="page-link req-pager__step" @click="changePage(pagination.current_page - 1)" aria-label="Previous page"><i class="ri-arrow-left-s-line" aria-hidden="true"></i><span>Previous</span></button>
           </li>
           <li 
             v-for="page in visiblePages" 
@@ -187,7 +215,7 @@
             <button class="page-link" @click="changePage(page)">{{ page }}</button>
           </li>
           <li class="page-item" :class="{ disabled: pagination.current_page === pagination.last_page }">
-            <button class="page-link" @click="changePage(pagination.current_page + 1)">Next</button>
+            <button class="page-link req-pager__step" @click="changePage(pagination.current_page + 1)" aria-label="Next page"><span>Next</span><i class="ri-arrow-right-s-line" aria-hidden="true"></i></button>
           </li>
         </ul>
       </nav>
@@ -195,8 +223,9 @@
 
     <!-- Reject Modal -->
     <div v-if="showRejectModal" class="modal-overlay" @click="showRejectModal = false">
-      <div class="modal-content" @click.stop style="max-width: 500px;">
+      <div class="modal-content req-modal req-modal--reject" @click.stop style="max-width: 500px;">
         <div class="modal-header">
+          <span class="req-modal__badge" aria-hidden="true"><i class="ri-close-line"></i></span>
           <h5>Reject Listing</h5>
           <button class="modal-close" @click="showRejectModal = false">×</button>
         </div>
@@ -212,9 +241,9 @@
           </div>
         </div>
         <div class="modal-footer">
-          <button class="btn btn-secondary" @click="showRejectModal = false">Cancel</button>
+          <button class="btn req-modal__cancel" @click="showRejectModal = false">Cancel</button>
           <button 
-            class="btn btn-danger" 
+            class="btn req-modal__confirm" 
             @click="confirmReject"
             :disabled="!rejectReason.trim() || rejecting"
           >
@@ -233,6 +262,8 @@ import Swal from 'sweetalert2';
 import { openPropertyDetails } from '@/composables/usePropertyDetailsModal';
 import vSelect from 'vue-select';
 import 'vue-select/dist/vue-select.css';
+import { initials, tileStyle, waitingInfo } from '@/utils/requestsUi';
+import '../../../css/requests-smart.css';
 
 // Match the start of any word in the name (so "ah" finds "Ahmed", not "Mohamed"), or anywhere in the email
 const agentFilterBy = (agent, label, search) => {

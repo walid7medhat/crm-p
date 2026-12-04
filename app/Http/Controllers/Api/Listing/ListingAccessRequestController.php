@@ -1188,6 +1188,8 @@ public function setUserVacationMode(Request $request, User $user)
         return [
             'listing.area',
             'listing.agent',
+            // Row photo (hero or first gallery image) without a query per row.
+            'listing.firstGalleryImage:id,imageable_id,imageable_type,image_path,order',
             'requestedBy',
             'convertedBy',
             'handledBy',

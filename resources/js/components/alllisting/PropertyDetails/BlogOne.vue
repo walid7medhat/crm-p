@@ -1659,11 +1659,11 @@
 </div>
 <!-- Viewing Request Modal -->
 <div v-if="showViewingModal" class="modal-overlay" @click="showViewingModal = false">
-  <div class="modal-content" @click.stop>
+  <div class="modal-content vc-modal vc-modal--schedule" @click.stop>
     <div class="modal-header">
-      <h6 class="text-white">
-        <i class="ri-calendar-line me-2"></i>
-        Schedule Property Viewing
+      <h6>
+        <span class="vc-badge" aria-hidden="true"><i class="ri-calendar-event-line"></i></span>
+        Schedule a viewing
       </h6>
       <button class="modal-close" @click="showViewingModal = false">
         <i class="ri-close-line"></i>
@@ -1671,26 +1671,13 @@
     </div>
     
     <div class="modal-body">
-      <div class="form-group">
-        <label class="form-label">Viewing Date *</label>
-        <input 
-          type="date" 
-          v-model="viewingRequest.date"
-          :min="today"
-          class="form-control"
-          required
-        />
-      </div>
-      
-      <div class="form-group">
-        <label class="form-label">Viewing Time *</label>
-        <select v-model="viewingRequest.time" class="form-control" required>
-          <option value="">Select Time</option>
-          <option v-for="timeSlot in timeSlots" :key="timeSlot.value" :value="timeSlot.value">
-            {{ timeSlot.label }}
-          </option>
-        </select>
-      </div>
+      <ViewingSlotPicker
+        v-model:date="viewingRequest.date"
+        v-model:time="viewingRequest.time"
+        :min="today"
+        :slots="timeSlots"
+        note="the agent will confirm"
+      />
       
      
       
@@ -1716,11 +1703,11 @@
 
 <!-- Cancel Reason Modal -->
 <div v-if="showCancelViewingModal" class="modal-overlay">
-  <div class="modal-content" @click.stop>
+  <div class="modal-content vc-modal" @click.stop>
     <div class="modal-header">
-      <h6 class="text-white">
-        <i class="ri-calendar-cancel-line me-2"></i>
-        Cancel Viewing Request
+      <h6>
+        <span class="vc-badge" aria-hidden="true"><i class="ri-calendar-close-line"></i></span>
+        Cancel viewing request?
       </h6>
       <button class="modal-close"  @click="closeCancelReasonModal" :disabled="cancellingSpecificRequest">
         <i class="ri-close-line"></i>
@@ -1728,13 +1715,26 @@
     </div>
       
     <div class="modal-body">
-      <div class="alert alert-info mb-3">
-        <i class="ri-information-line me-2"></i>
-        <span>Please provide a reason for cancelling the viewing request</span>
+      <div v-if="requestStatus?.viewing_details" class="vc-ticket">
+        <span class="vc-ticket__icon" aria-hidden="true"><i class="ri-calendar-event-line"></i></span>
+        <span>
+          <b>{{ formatDate(requestStatus.viewing_details.date) }}</b>
+          <span>{{ formatTime(requestStatus.viewing_details.time) }}</span>
+        </span>
       </div>
-      
+
       <div class="form-group">
-        <label class="form-label">Cancellation Reason <span class="text-danger">*</span></label>
+        <label class="form-label">Why are you cancelling? <span class="text-danger">*</span></label>
+        <div class="vc-reasons">
+          <button
+            v-for="reason in VIEWING_CANCEL_REASONS"
+            :key="reason"
+            type="button"
+            :class="{ 'is-on': cancelReason === reason }"
+            :disabled="cancellingSpecificRequest"
+            @click="cancelReason = reason"
+          >{{ reason }}</button>
+        </div>
         <textarea 
           v-model="cancelReason"
           class="form-control"
@@ -1745,25 +1745,15 @@
           required
           :class="{ 'is-invalid': cancelReason.length === 0 && cancellingSpecificRequest }"
         ></textarea>
-        <div class="char-counter mt-1">
-          {{ cancelReason.length }}/255 characters
+        <div class="vc-count">
+          <span class="vc-count__bar" aria-hidden="true"><i :style="{ transform: `scaleX(${Math.min(1, cancelReason.length / 255)})` }"></i></span>
+          {{ cancelReason.length }}/255
         </div>
         <div v-if="cancelReason.length === 0 && cancellingSpecificRequest" class="invalid-feedback">
           Please provide a cancellation reason
         </div>
       </div>
       
-      <div v-if="requestStatus?.viewing_details" class="viewing-details mt-3">
-        <h6 class="mb-2">Viewing Details:</h6>
-        <div class="viewing-details-item">
-          <i class="ri-calendar-event-line"></i>
-          <span>Date: {{ formatDate(requestStatus.viewing_details.date) }}</span>
-        </div>
-        <div class="viewing-details-item">
-          <i class="ri-time-line"></i>
-          <span>Time: {{ formatTime(requestStatus.viewing_details.time) }}</span>
-        </div>
-      </div>
     </div>
     
     <div class="modal-footer">
@@ -1772,7 +1762,7 @@
         @click="closeCancelReasonModal"
         :disabled="cancellingSpecificRequest"
       >
-        Cancel
+        Keep viewing
       </button>
       <button 
         class="btn-modal btn-modal-danger" 
@@ -2031,6 +2021,9 @@ import ListingPartyStep from './ListingPartyStep.vue';
 import { LISTING_FEATURE_LABELS } from '@/config/listingFeatures';
 import { isBuildingType } from '@/composables/listingBuilding';
 import { useBrand } from '@/composables/useBrand';
+import { hideRequestSending, playRequestSentFx, showRequestSending } from '@/utils/requestSentFx';
+import { cancelConfirmOptions, ensureCancelRequestStyles, VIEWING_CANCEL_REASONS } from '@/utils/cancelRequestUi';
+import ViewingSlotPicker from '@/components/shared/ViewingSlotPicker.vue';
 
   const starIcon = '/assets/images/star.png';
 
@@ -2038,6 +2031,7 @@ import { useBrand } from '@/composables/useBrand';
 export default {
   name: "PropertyDetails",
    components: {
+    ViewingSlotPicker,
     vSelect,
     PaymentDetailsSection,
     ListingPartyStep,
@@ -2727,6 +2721,7 @@ const openViewingModal = () => {
     time: '',
  
   };
+  ensureCancelRequestStyles();
   showViewingModal.value = true;
   closeActionsDropdown();
 };
@@ -2734,6 +2729,7 @@ const openViewingModal = () => {
 const submitViewingRequest = async () => {
   try {
     submittingViewing.value = true;
+    showRequestSending('viewing');
     
     const response = await api.post(`/listings/access-requests/${property.value.id}/request`, {
       request_type: 'viewing',
@@ -2746,6 +2742,12 @@ const submitViewingRequest = async () => {
     
     if (response.data.status) {
       proxy.$showNotification('Viewing request submitted successfully!', 'success');
+      playRequestSentFx('viewing', {
+        agent: property.value?.agent?.name,
+        place: property.value?.area?.area_title || property.value?.area?.title || property.value?.title,
+        when: [viewingRequest.value.date, viewingRequest.value.time].filter(Boolean).join(' '),
+        listingId: property.value?.id,
+      });
       
       await fetchRequestStatus();
       
@@ -2755,6 +2757,7 @@ const submitViewingRequest = async () => {
   } catch (err) {
     handleApiError(err, 'Failed to submit viewing request');
   } finally {
+    hideRequestSending();
     submittingViewing.value = false;
   }
 };
@@ -5243,6 +5246,7 @@ const revertFromConverted = async () => {
     const sendAccessRequest = async (requestType, reason) => {
       try {
         loadingRequest.value = true;
+        showRequestSending(requestType);
         
         const formData = new FormData();
         formData.append('request_type', requestType);
@@ -5261,6 +5265,7 @@ const revertFromConverted = async () => {
             : 'Owner info request sent successfully!';
           
           proxy.$showNotification(message, 'success');
+          playRequestSentFx(requestType, { agent: property.value?.agent?.name });
           await fetchRequestStatus();
         } else {
           throw new Error(response.data.message || 'Failed to send request');
@@ -5268,6 +5273,7 @@ const revertFromConverted = async () => {
       } catch (err) {
         handleApiError(err, 'Failed to send request');
       } finally {
+        hideRequestSending();
         loadingRequest.value = false;
       }
     };
@@ -5275,6 +5281,7 @@ const revertFromConverted = async () => {
     const requestUnitNumber = async () => {
       try {
         loadingRequest.value = true;
+        showRequestSending('unit_number');
         
         const response = await api.post(`/listings/access-requests/${property.value.id}/request`, {
           request_type: 'unit_number',
@@ -5283,6 +5290,7 @@ const revertFromConverted = async () => {
         
         if (response.data.status) {
           proxy.$showNotification('Unit number request sent successfully!', 'success');
+          playRequestSentFx('unit_number', { agent: property.value?.agent?.name });
           
           requestStatus.value.unit_number_status = 'pending';
           requestStatus.value.unit_number_requested_at = new Date().toISOString();
@@ -5294,6 +5302,7 @@ const revertFromConverted = async () => {
       } catch (err) {
         handleApiError(err, 'Failed to send unit number request');
       } finally {
+        hideRequestSending();
         loadingRequest.value = false;
       }
     };
@@ -5301,6 +5310,7 @@ const revertFromConverted = async () => {
     const requestOwnerInfo = async () => {
       try {
         loadingRequest.value = true;
+        showRequestSending('owner_data');
         
         const response = await api.post(`/listings/access-requests/${property.value.id}/request`, {
           request_type: 'owner_data',
@@ -5309,6 +5319,7 @@ const revertFromConverted = async () => {
         
         if (response.data.status) {
           proxy.$showNotification('Owner info request sent successfully!', 'success');
+          playRequestSentFx('owner_data', { agent: property.value?.agent?.name });
           
           requestStatus.value.owner_info_status = 'pending';
           requestStatus.value.owner_info_requested_at = new Date().toISOString();
@@ -5320,6 +5331,7 @@ const revertFromConverted = async () => {
       } catch (err) {
         handleApiError(err, 'Failed to send owner info request');
       } finally {
+        hideRequestSending();
         loadingRequest.value = false;
       }
     };
@@ -5337,17 +5349,9 @@ const cancellingSpecificRequest = ref(false);
     : 'Owner Information';
 
   
-  const result = await Swal.fire({
-    title: 'Cancel Request?',
-    text: `Are you sure you want to cancel your ${requestName} request?`,
-    icon: 'warning',
-    showCancelButton: true,
-    confirmButtonColor: '#dc3545',
-    cancelButtonColor: '#6c757d',
-    confirmButtonText: 'Yes, Cancel Request',
-    cancelButtonText: 'Keep Request',
-    reverseButtons: true
-  });
+  // Same answers as before (confirm = cancel the request); only the look changed.
+  void requestName;
+  const result = await Swal.fire(cancelConfirmOptions(requestType, property.value?.agent?.name));
 
   if (!result.isConfirmed) return;
 
@@ -5385,6 +5389,7 @@ const openCancelModal = (event) => {
     event.stopPropagation();
   }
   
+  ensureCancelRequestStyles();
   setTimeout(() => {
     showCancelViewingModal.value = true;
     cancelRequestType.value = 'viewing';
@@ -10377,6 +10382,7 @@ const getHistoryIcon = (event) => {
       requestOwnerInfo,
       cancelRequest,
       openCancelModal,
+      VIEWING_CANCEL_REASONS,
       refreshRequests,
       copyOwnerModalInfo,
       callOwner,
