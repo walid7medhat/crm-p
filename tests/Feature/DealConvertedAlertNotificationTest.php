@@ -14,7 +14,8 @@ use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Notification;
-use Spatie\Permission\Models\Role;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
 class DealConvertedAlertNotificationTest extends TestCase
@@ -128,7 +129,7 @@ class DealConvertedAlertNotificationTest extends TestCase
         );
     }
 
-    public function test_first_conversion_notifies_configured_super_admins_only(): void
+    public function test_first_conversion_notifies_configured_users_only(): void
     {
         Notification::fake();
         Bus::fake();
@@ -179,7 +180,7 @@ class DealConvertedAlertNotificationTest extends TestCase
         }
     }
 
-    public function test_non_super_admin_configured_user_is_rejected(): void
+    public function test_configured_user_without_super_admin_role_still_receives(): void
     {
         Notification::fake();
         Bus::fake();
@@ -196,15 +197,64 @@ class DealConvertedAlertNotificationTest extends TestCase
 
         Config::set('services.deal_converted_alert.user_ids', [(int) $agent->id]);
 
-        $lead = new Lead(['id' => 55011, 'lead_name' => 'Nope']);
+        $lead = new Lead(['id' => 55011, 'lead_name' => 'Any Role']);
         $lead->exists = true;
         $lead->setRelation('area', null);
         $lead->setRelation('responsiblePerson', null);
 
         app(DealConvertedNotifier::class)->notifyAfterFirstConversion($lead);
 
-        Notification::assertNothingSent();
-        Bus::assertNotDispatched(SendLeadAssignmentWebPush::class);
+        Notification::assertSentTo($agent, DealConvertedAlertNotification::class);
+        Notification::assertSentTimes(DealConvertedAlertNotification::class, 1);
+    }
+
+    public function test_branch_permission_holder_gets_only_own_branch_leads(): void
+    {
+        Notification::fake();
+        Bus::fake();
+        Config::set('services.deal_converted_alert.user_ids', []);
+
+        [$dubaiHolder, $dubaiAgent, $abuDhabiAgent] = $this->requireBranchFixture();
+
+        $notifier = app(DealConvertedNotifier::class);
+
+        // Dubai lead → Dubai holder notified.
+        $dubaiLead = new Lead(['id' => 55020, 'lead_name' => 'Dubai Client']);
+        $dubaiLead->exists = true;
+        $dubaiLead->setRelation('area', null);
+        $dubaiLead->setRelation('responsiblePerson', $dubaiAgent);
+        $notifier->notifyAfterFirstConversion($dubaiLead);
+
+        Notification::assertSentTo($dubaiHolder, DealConvertedAlertNotification::class);
+        Notification::assertSentTimes(DealConvertedAlertNotification::class, 1);
+
+        // Abu Dhabi lead → Dubai holder NOT notified.
+        $abuDhabiLead = new Lead(['id' => 55021, 'lead_name' => 'Abu Dhabi Client']);
+        $abuDhabiLead->exists = true;
+        $abuDhabiLead->setRelation('area', null);
+        $abuDhabiLead->setRelation('responsiblePerson', $abuDhabiAgent);
+        $notifier->notifyAfterFirstConversion($abuDhabiLead);
+
+        Notification::assertSentTimes(DealConvertedAlertNotification::class, 1);
+    }
+
+    public function test_configured_user_with_branch_permission_is_not_notified_twice(): void
+    {
+        Notification::fake();
+        Bus::fake();
+
+        [$dubaiHolder, $dubaiAgent] = $this->requireBranchFixture();
+        Config::set('services.deal_converted_alert.user_ids', [(int) $dubaiHolder->id]);
+
+        $lead = new Lead(['id' => 55022, 'lead_name' => 'Both Paths']);
+        $lead->exists = true;
+        $lead->setRelation('area', null);
+        $lead->setRelation('responsiblePerson', $dubaiAgent);
+
+        app(DealConvertedNotifier::class)->notifyAfterFirstConversion($lead);
+
+        Notification::assertSentTimes(DealConvertedAlertNotification::class, 1);
+        Bus::assertDispatchedTimes(SendLeadAssignmentWebPush::class, 1);
     }
 
     public function test_duplicate_conversion_events_do_not_send_twice(): void
@@ -289,25 +339,56 @@ class DealConvertedAlertNotificationTest extends TestCase
     }
 
     /**
+     * Configured all-branch recipients (1 and 30), forced active. Role is irrelevant.
+     *
      * @return \Illuminate\Support\Collection<int, User>
      */
     private function requireConfiguredSuperAdmins(): \Illuminate\Support\Collection
     {
-        Role::findOrCreate('super_admin');
-
         $recipients = collect();
         foreach ([1, 30] as $userId) {
             $recipient = User::query()->find($userId);
             if (! $recipient) {
                 $this->markTestSkipped("User {$userId} is required for deal converted alert tests.");
             }
-            if ($recipient->status !== 'active' || ! $recipient->hasRole('super_admin')) {
-                $recipient->assignRole('super_admin');
+            if ($recipient->status !== 'active') {
                 $recipient->forceFill(['status' => 'active'])->save();
             }
             $recipients->push($recipient->fresh());
         }
 
         return $recipients;
+    }
+
+    /**
+     * Dubai (#59) permission holder + a Dubai agent + an Abu Dhabi (#25) agent.
+     *
+     * @return array{0: User, 1: User, 2: User}
+     */
+    private function requireBranchFixture(): array
+    {
+        $dubai = User::query()->find(59);
+        $abuDhabi = User::query()->find(25);
+        if (! $dubai || ! $abuDhabi) {
+            $this->markTestSkipped('Branch users #59 (Dubai) and #25 (Abu Dhabi) are required.');
+        }
+
+        Permission::findOrCreate(DealConvertedNotifier::BRANCH_PERMISSION);
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+        $dubai->forceFill(['status' => 'active'])->save();
+        $dubai->givePermissionTo(DealConvertedNotifier::BRANCH_PERMISSION);
+
+        $dubaiAgent = User::query()
+            ->whereIn('id', $dubai->getAllSubordinatesIds())
+            ->where('id', '!=', $dubai->id)
+            ->first() ?? $dubai;
+
+        $abuDhabiAgent = User::query()
+            ->whereIn('id', $abuDhabi->getAllSubordinatesIds())
+            ->where('id', '!=', $abuDhabi->id)
+            ->first() ?? $abuDhabi;
+
+        return [$dubai->fresh(), $dubaiAgent, $abuDhabiAgent];
     }
 }

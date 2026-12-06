@@ -12,11 +12,15 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 /**
- * Sends the Deal Converted OS Web Push alert to configured Super Admins.
+ * Sends the Deal Converted OS Web Push alert to the configured users (all branches)
+ * and to holders of the receive-deal-converted-alert permission (own branch only).
  * Never throws — conversion must succeed even if the alert fails.
  */
 class DealConvertedNotifier
 {
+    /** Own-branch recipients: see branchRecipients(). */
+    public const BRANCH_PERMISSION = 'receive-deal-converted-alert';
+
     public function __construct(
         private readonly DealConvertedPayloadBuilder $payloadBuilder,
     ) {
@@ -39,7 +43,7 @@ class DealConvertedNotifier
                 return;
             }
 
-            $recipients = $this->resolveRecipients();
+            $recipients = $this->resolveRecipients($lead);
             if ($recipients->isEmpty()) {
                 Cache::forget($this->cacheKey($leadId));
 
@@ -120,41 +124,75 @@ class DealConvertedNotifier
     }
 
     /**
-     * Active Super Admins matching the configured user IDs only.
+     * Recipients, unique by user:
+     *  - configured user IDs (DEAL_CONVERTED_ALERT_USER_IDS): every branch, any role;
+     *  - active users with the BRANCH_PERMISSION: only when the lead's responsible
+     *    agent is in the same branch as them (User::getBranchNode()).
      *
      * @return Collection<int, User>
      */
-    public function resolveRecipients(): Collection
+    public function resolveRecipients(?Lead $lead = null): Collection
     {
+        $accepted = collect();
+
         $userIds = $this->configuredUserIds();
-        if ($userIds === []) {
+        if ($userIds !== []) {
+            $users = User::query()
+                ->whereIn('id', $userIds)
+                ->where('status', 'active')
+                ->get()
+                ->keyBy('id');
+
+            foreach ($userIds as $userId) {
+                $user = $users->get($userId);
+                if (! $user) {
+                    Log::warning('deal_converted.recipient_rejected', [
+                        'user_id' => $userId,
+                        'reason' => 'missing_or_inactive',
+                    ]);
+
+                    continue;
+                }
+
+                $accepted->put($user->id, $user);
+            }
+        }
+
+        foreach ($this->branchRecipients($lead) as $user) {
+            if (! $accepted->has($user->id)) {
+                $accepted->put($user->id, $user);
+            }
+        }
+
+        return $accepted->values();
+    }
+
+    /**
+     * Active users holding BRANCH_PERMISSION (directly or via a role) whose branch
+     * matches the branch of the lead's responsible agent.
+     *
+     * @return Collection<int, User>
+     */
+    public function branchRecipients(?Lead $lead): Collection
+    {
+        $agent = $lead?->responsiblePerson;
+        $leadBranchId = $agent?->getBranchNode()?->id;
+        if (! $leadBranchId) {
             return collect();
         }
 
-        $users = User::query()
-            ->whereIn('id', $userIds)
-            ->where('status', 'active')
-            ->get()
-            ->keyBy('id');
-
-        $accepted = collect();
-        foreach ($userIds as $userId) {
-            $user = $users->get($userId);
-            if (! $user || ! $user->hasRole('super_admin')) {
-                Log::warning('deal_converted.recipient_rejected', [
-                    'user_id' => $userId,
-                    'exists' => (bool) $user,
-                    'status' => $user?->status,
-                    'has_super_admin' => $user?->hasRole('super_admin'),
-                ]);
-
-                continue;
-            }
-
-            $accepted->push($user);
+        try {
+            $candidates = User::permission(self::BRANCH_PERMISSION)
+                ->where('status', 'active')
+                ->get();
+        } catch (\Throwable) {
+            // Permission row not migrated yet → nobody has it.
+            return collect();
         }
 
-        return $accepted;
+        return $candidates
+            ->filter(fn (User $u) => $u->getBranchNode()?->id === $leadBranchId)
+            ->values();
     }
 
     public function cacheKey(int $leadId): string

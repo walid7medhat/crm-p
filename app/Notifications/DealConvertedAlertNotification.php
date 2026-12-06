@@ -5,7 +5,7 @@ namespace App\Notifications;
 use Illuminate\Notifications\Notification;
 
 /**
- * Deal Converted alert for the configured Super Admin only.
+ * Deal Converted alert — recipients resolved by DealConvertedNotifier.
  *
  * Database history only — the user-visible alert is Web Push (OS banner).
  * Broadcast is intentionally disabled so Echo cannot show a second in-app card.
