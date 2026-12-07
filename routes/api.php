@@ -1236,3 +1236,12 @@ Route::middleware(['jwt.auth', 'role_or_permission:super_admin|marketing'])->pre
     });
 });
 });
+// Agent QR business card: own card for everyone signed in; company settings for admins.
+Route::middleware(['jwt.auth'])->group(function () {
+    Route::get('/qr-card/status', [\App\Http\Controllers\QrCardController::class, 'status']);
+    Route::get('/qr-card/me', [\App\Http\Controllers\QrCardController::class, 'me']);
+});
+Route::middleware(['jwt.auth', 'role:super_admin'])->group(function () {
+    Route::get('/qr-card/settings', [\App\Http\Controllers\QrCardController::class, 'settings']);
+    Route::put('/qr-card/settings', [\App\Http\Controllers\QrCardController::class, 'updateSettings']);
+});

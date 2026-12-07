@@ -1,0 +1,12 @@
+@switch($platform)
+@case('whatsapp')<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 2a10 10 0 00-8.6 15l-1.4 5 5.1-1.3A10 10 0 1012 2zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2s-1 .3-3.4-.7a11.6 11.6 0 01-4.6-4.1 5 5 0 01-1-2.7 3 3 0 011-2.2.9.9 0 01.6-.3h.5c.2 0 .4 0 .6.5l.8 2a.5.5 0 010 .5l-.4.6-.4.4c-.1.2-.3.3-.1.6a8.6 8.6 0 001.6 2 7.8 7.8 0 002.3 1.4c.3.1.5.1.6-.1l.9-1c.2-.3.4-.2.6-.1l1.9.9c.3.1.5.2.5.3a2.4 2.4 0 01-.2 1.3z"/></svg>@break
+@case('instagram')<svg viewBox="0 0 24 24" fill="none" stroke="#d6249f" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="#d6249f"/></svg>@break
+@case('facebook')<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M14 8h3V4h-3a4 4 0 00-4 4v2H8v4h2v8h4v-8h3l1-4h-4V8.5a.5.5 0 01.5-.5z"/></svg>@break
+@case('tiktok')<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M16 3a5 5 0 004 4v3a8 8 0 01-4-1.3V15a6 6 0 11-6-6v3.2A2.8 2.8 0 1013 15V3z"/></svg>@break
+@case('youtube')<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="4" fill="#FF0000"/><path d="M10 9l5 3-5 3z" fill="#fff"/></svg>@break
+@case('linkedin')<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M5 9h3v11H5zM6.5 4a1.75 1.75 0 110 3.5 1.75 1.75 0 010-3.5zM10 9h3v1.6c.5-.9 1.7-1.8 3.4-1.8 3.3 0 3.6 2.2 3.6 5V20h-3v-5.3c0-1.3 0-2.9-1.8-2.9s-2.2 1.4-2.2 2.8V20h-3z"/></svg>@break
+@case('x')<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M17.8 3h3.1l-6.8 7.8L22 21h-6.2l-4.9-6.4L5.3 21H2.2l7.3-8.3L2 3h6.4l4.4 5.8zm-1.1 16.2h1.7L7.4 4.7H5.6z"/></svg>@break
+@case('snapchat')<svg viewBox="0 0 24 24" fill="#fff" stroke="#000" stroke-width="1.3" aria-hidden="true"><path d="M12 3c3 0 5 2.2 5 5v2.3l1.6-.5c.6 0 .9.7.3 1l-1.8.9c.6 2 2 3.3 3.6 3.7-.3.8-1.6 1-2.6 1.2l-.4 1.2c-1.2-.2-2.3.1-3.2.8-.9.6-1.6.9-2.5.9s-1.6-.3-2.5-.9c-.9-.7-2-1-3.2-.8l-.4-1.2c-1-.2-2.3-.4-2.6-1.2 1.6-.4 3-1.7 3.6-3.7l-1.8-.9c-.6-.3-.3-1 .3-1l1.6.5V8c0-2.8 2-5 5-5z"/></svg>@break
+@case('telegram')<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M21.5 4.3L18.4 19c-.2 1-.8 1.3-1.7.8l-4.6-3.4-2.2 2.1c-.2.2-.4.4-.9.4l.3-4.7 8.6-7.8c.4-.3-.1-.5-.6-.2L6.7 12.9 2.2 11.5c-1-.3-1-1 .2-1.5L20.2 3.2c.8-.3 1.6.2 1.3 1.1z"/></svg>@break
+@default<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/></svg>
+@endswitch

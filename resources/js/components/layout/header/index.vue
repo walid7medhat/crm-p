@@ -419,7 +419,18 @@
         <span class="sidebar-user__label">Logged in</span>
         <span class="sidebar-user__name">{{ user.name }}</span>
       </span>
+      <button
+        v-if="qrCardEnabled"
+        type="button"
+        class="sidebar-user__qr"
+        title="Scan QR"
+        aria-label="Scan QR"
+        @click="qrCardOpen = true"
+      >
+        <iconify-icon icon="lucide:qr-code" />
+      </button>
     </div>
+    <MyQrCardModal v-if="qrCardEnabled" v-model="qrCardOpen" />
     </div>
 
     <!-- Mobile: Listings panel slides in front of the main menu -->
@@ -1048,6 +1059,8 @@ import { useLayoutActiveState } from '@/composables/useLayoutActiveState.js';
 import { useRoutePrefetch } from '@/composables/useRoutePrefetch.js';
 import { startNavProgress } from '@/composables/useNavProgress.js';
 import { useBrand } from '@/composables/useBrand.js';
+import MyQrCardModal from '@/components/qr-card/MyQrCardModal.vue';
+import { useQrCardStatus } from '@/composables/useQrCardStatus.js';
 
 const {
   isLuxvant: isLuxvantBrand,
@@ -1132,6 +1145,8 @@ const getUserFromStorage = () => {
 }
 
 const user = ref(getUserFromStorage());
+const qrCardOpen = ref(false);
+const { qrCardEnabled } = useQrCardStatus();
 const sidebarUserInitial = computed(() => {
   const name = String(user.value?.name || '').trim();
   const parts = name.split(/\s+/).filter(Boolean);
@@ -1595,6 +1610,7 @@ const settingsSidebarSections = computed(() => {
     system.push({ path: '/system-overview', label: 'System Map', iconSrc: dashboardIcon.value });
   }
   if (isSuperAdmin.value) {
+    system.push({ path: '/settings/qr-card', label: 'QR Card', icon: 'lucide:qr-code' });
     system.push({ path: '/system-explorer', label: 'System Explorer', icon: 'lucide:map' });
     system.push({ path: '/logs', label: 'Logs', icon: 'lucide:scroll-text' });
     system.push({ path: '/logs/user-history', label: 'User History', icon: 'lucide:user-search' });
@@ -3131,6 +3147,37 @@ aside.sidebar {
   color: #ffffff;
   font-size: 12px;
   font-weight: 700;
+}
+
+.sidebar-user__qr {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  margin-left: auto;
+  border: 0;
+  border-radius: 10px;
+  background: #ffffff;
+  color: var(--brand-primary, #733E87);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.sidebar-user__qr:hover {
+  background: var(--brand-primary, #733E87);
+  color: #ffffff;
+}
+
+.sidebar-user__qr:focus-visible {
+  outline: 2px solid var(--brand-primary, #733E87);
+  outline-offset: 2px;
+}
+
+.sidebar-user--collapsed .sidebar-user__qr {
+  display: none;
 }
 
 .sidebar-user__meta {

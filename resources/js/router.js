@@ -14,6 +14,7 @@ import { isLuxvantBrand } from './composables/useBrand.js'
  */
 const baseRoutes = [
     { path: '/settings/deal-costs', component: () => import('./pages/settings/DealCostSettings.vue'), meta: { requiresAuth: true, requiresAdmin: true } },
+    { path: '/settings/qr-card', component: () => import('./pages/settings/QrCardSettings.vue'), meta: { requiresAuth: true, requiresSuperAdmin: true } },
     { path: '/settings/evaluations', component: () => import('./pages/settings/EvaluationSettings.vue'), meta: { requiresAuth: true, requiresSuperAdmin: true } },
     { path: '/settings/user-duplicates-report', component: () => import('./pages/settings/user-duplicates-report.vue'), meta: { requiresAuth: true, requiresAdmin: true } },
     { path: '/settings/account-emails', component: () => import('./pages/settings/account-emails.vue'), meta: { requiresAuth: true, requiresSuperAdmin: true } },

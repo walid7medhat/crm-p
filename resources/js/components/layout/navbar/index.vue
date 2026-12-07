@@ -886,6 +886,11 @@
                         <span class="profile-quick-menu-label">My profile</span>
                         <iconify-icon icon="lucide:chevron-right" class="profile-quick-menu-chevron" />
                       </router-link>
+                      <button v-if="qrCardEnabled" type="button" class="profile-quick-menu-item" @click="openMyQrCard">
+                        <iconify-icon icon="lucide:qr-code" class="profile-quick-menu-icon" />
+                        <span class="profile-quick-menu-label">Scan QR</span>
+                        <iconify-icon icon="lucide:chevron-right" class="profile-quick-menu-chevron" />
+                      </button>
                       <button type="button" class="profile-quick-menu-item profile-quick-menu-item--logout" @click="logout">
                         <iconify-icon icon="lucide:power" class="profile-quick-menu-icon" />
                         <span class="profile-quick-menu-label">Log out</span>
@@ -927,6 +932,7 @@
         </div>
       </Teleport>
 
+      <MyQrCardModal v-if="qrCardEnabled" v-model="myQrCardOpen" />
     </div>
   </div>
 </template>
@@ -953,6 +959,8 @@ import {
 import { useLayoutActiveState } from '@/composables/useLayoutActiveState.js';
 import { useTheme } from '@/composables/useTheme.js';
 import { useBrand, brandEmailSuffix } from '@/composables/useBrand.js';
+import MyQrCardModal from '@/components/qr-card/MyQrCardModal.vue';
+import { useQrCardStatus } from '@/composables/useQrCardStatus.js';
 import BranchViewSwitch from './BranchViewSwitch.vue';
 import { useMobileNavigation } from '@/composables/useMobileNavigation.js';
 import { setBirthdayBackgroundActive, useBirthdayCelebrationBanner } from '@/composables/useBirthdayCelebrationBanner.js';
@@ -2299,6 +2307,13 @@ function openProfilePanel() {
     return;
   }
   isProfilePanelOpen.value = true;
+}
+
+const myQrCardOpen = ref(false);
+const { qrCardEnabled } = useQrCardStatus();
+function openMyQrCard() {
+  closeProfilePanel();
+  myQrCardOpen.value = true;
 }
 
 function closeProfilePanel() {
