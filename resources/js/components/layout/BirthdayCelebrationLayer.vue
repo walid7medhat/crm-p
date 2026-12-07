@@ -1,7 +1,8 @@
 <template>
   <Teleport to="body">
+  <Transition name="bc-fade">
   <div
-    v-if="visible"
+    v-if="overlayVisible"
     class="birthday-celebration"
     aria-hidden="true"
   >
@@ -34,6 +35,7 @@
       Stop Celebration
     </button>
   </div>
+  </Transition>
   </Teleport>
 </template>
 
@@ -52,10 +54,30 @@ const props = defineProps({
 })
 
 const STORAGE_PREFIX = 'birthday_celebration_stopped_'
+/** PCs set to "reduce motion" still see the full animation, but only this long. */
+const REDUCED_MOTION_AUTO_STOP_MS = 10000
 const hasBirthdayToday = ref(false)
 const birthdayFirstName = ref(null)
 const stopped = ref(false)
+/** Motion finished for this page load (auto-stop) — header greeting stays. */
+const motionDone = ref(false)
 let unsubscribeBirthdays = null
+let autoStopTimer = null
+
+function prefersReducedMotion() {
+  try {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  } catch {
+    return false
+  }
+}
+
+function clearAutoStop() {
+  if (autoStopTimer) {
+    clearTimeout(autoStopTimer)
+    autoStopTimer = null
+  }
+}
 
 // TEMPORARY DEV/TEST — Super Admin force-preview (does not touch birthday API)
 const { forceShow } = useBirthdayCelebrationDevTest()
@@ -91,6 +113,8 @@ const visible = computed(
     (hasBirthdayToday.value || birthdayBackgroundActive.value || forceShow.value) &&
     !stopped.value,
 )
+
+const overlayVisible = computed(() => visible.value && !motionDone.value)
 
 /** Corporate greeting — first name when available; safe fallback for Super Admin test. */
 const greetingTitle = computed(() => {
@@ -192,6 +216,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  clearAutoStop()
   stopPolling()
   setBirthdayBanner({ visible: false })
 })
@@ -211,8 +236,26 @@ watch(
 
 // TEMPORARY DEV/TEST — when Super Admin triggers preview, re-read Stop key
 watch(forceShow, (on) => {
-  if (on) stopped.value = readStopped()
+  if (on) {
+    stopped.value = readStopped()
+    motionDone.value = false // replay the animation on each preview
+  }
 })
+
+// Reduce-motion PCs: play the full animation, then fade it out automatically.
+watch(
+  overlayVisible,
+  (on) => {
+    clearAutoStop()
+    if (on && prefersReducedMotion()) {
+      autoStopTimer = setTimeout(() => {
+        motionDone.value = true
+        autoStopTimer = null
+      }, REDUCED_MOTION_AUTO_STOP_MS)
+    }
+  },
+  { immediate: true },
+)
 
 // Keep the compact header greeting in sync with overlay visibility
 watch(
@@ -378,25 +421,15 @@ watch(
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .birthday-celebration__balloon,
-  .birthday-celebration__confetti,
-  .birthday-celebration__sparkle {
-    animation: none;
-  }
+/*
+ * Reduce-motion PCs get the full animation too (often set by Windows performance
+ * options / Remote Desktop, not by choice); the script fades it out after 10s.
+ */
+.bc-fade-leave-active {
+  transition: opacity 1.2s ease;
+}
 
-  .birthday-celebration__balloon {
-    bottom: 18%;
-    opacity: 0.35;
-  }
-
-  .birthday-celebration__confetti {
-    top: 20%;
-    opacity: 0.35;
-  }
-
-  .birthday-celebration__sparkle {
-    opacity: 0.35;
-  }
+.bc-fade-leave-to {
+  opacity: 0;
 }
 </style>
