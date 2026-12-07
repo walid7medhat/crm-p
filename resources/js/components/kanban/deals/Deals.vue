@@ -324,7 +324,10 @@
                             </div>
                             <span class="text-muted small">Loading more deals...</span>
                           </div>
-                          <div v-else-if="column.hasMoreDeals" :id="`sentinel-${column.stage_id}`" class="sentinel-trigger" style="height: 10px;"></div>
+                          <!-- Kept mounted while a page loads: re-creating it left the
+                               IntersectionObserver watching a detached node, so loading
+                               stopped after the first extra page. -->
+                          <div v-if="column.hasMoreDeals" :id="`sentinel-${column.stage_id}`" class="sentinel-trigger" style="height: 10px;"></div>
                         </div>
                         <div v-if="!column.hasMoreDeals && column.deals.length > 0" class="text-center py-2">
                           <!--<span class="text-muted small">No more deals to load</span>-->
@@ -1256,6 +1259,23 @@ function scheduleSentinelLoad(column) {
     if (sentinelIsNearViewport(column)) {
       loadMoreDealsForColumn(column, false);
     }
+  });
+}
+
+// Mobile backup for the observers (same as the leads board): on any page scroll, look up
+// the visible stage's sentinel fresh and load its next page when it nears the screen.
+let mobileDealScrollRaf = 0;
+function checkMobileDealsLoadMore() {
+  if (!kanbanIsMobile.value || boardView.value !== 'kanban' || loading.value) return;
+  const column = mobileActiveColumn.value;
+  if (!column || !column.hasMoreDeals || column.loadingMore) return;
+  if (sentinelIsNearViewport(column)) loadMoreDealsForColumn(column, false);
+}
+function onMobileDealsScroll() {
+  if (mobileDealScrollRaf || !kanbanIsMobile.value) return;
+  mobileDealScrollRaf = requestAnimationFrame(() => {
+    mobileDealScrollRaf = 0;
+    checkMobileDealsLoadMore();
   });
 }
 
@@ -2756,6 +2776,7 @@ onMounted(async () => {
   });
   window.addEventListener('resize', updateScrollArrows);
   window.addEventListener('echo-ready', initializeDealUpdates);
+  document.addEventListener('scroll', onMobileDealsScroll, { capture: true, passive: true });
   dealEchoInitTimer = setTimeout(() => {
     initializeDealUpdates();
   }, 1000);
@@ -2772,6 +2793,8 @@ onUnmounted(() => {
   stopScroll();
   window.removeEventListener('resize', updateScrollArrows);
   window.removeEventListener('echo-ready', initializeDealUpdates);
+  document.removeEventListener('scroll', onMobileDealsScroll, { capture: true });
+  if (mobileDealScrollRaf) cancelAnimationFrame(mobileDealScrollRaf);
   window.removeEventListener('kanban-deal-type-change', onExternalDealTypeChange);
   window.removeEventListener('kanban-deals-set-board-view', onExternalBoardViewChange);
   cleanup();
