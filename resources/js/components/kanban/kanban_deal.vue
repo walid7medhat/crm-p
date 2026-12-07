@@ -172,7 +172,11 @@ const searchDropdownAnchorRef = ref(null)
 const search = ref(null)
 const searchDebounceTimer = ref(null)
 const SEARCH_DEBOUNCE_MS = 400
-const kanbanIsMobile = ref(false)
+// Read the breakpoint now, not in onMounted: starting at false painted the desktop board
+// on phones for a moment before it switched to the mobile stage layout.
+const kanbanIsMobile = ref(
+    typeof window !== 'undefined' && window.matchMedia('(max-width: 768px)').matches
+)
 const route = useRoute()
 const router = useRouter()
 const { showDealViewModal, dealViewPayload, dealViewAutoEditSection } = useDealViewModal()

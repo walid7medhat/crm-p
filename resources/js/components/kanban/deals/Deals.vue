@@ -13,6 +13,29 @@
 
     <!-- Kanban board with navigation arrows -->
     <div v-show="boardView === 'kanban'" class="kanban-outer" :class="{ 'kanban-outer--mobile': kanbanIsMobile }">
+      <!-- Mobile: one stage at a time, picked from a pill row (same as the leads board). -->
+      <div v-if="kanbanIsMobile && columns.length" class="deal-mobile-head">
+        <div class="deal-mobile-stages" role="tablist" aria-label="Deal stages">
+          <button
+            v-for="col in columns"
+            :key="'deal-stage-pill-' + col.stage_id"
+            type="button"
+            role="tab"
+            class="deal-mobile-stages__pill"
+            :class="{ 'is-active': isActiveMobileStage(col) }"
+            :aria-selected="isActiveMobileStage(col) ? 'true' : 'false'"
+            @click="selectMobileStage(col.stage_id, $event)"
+          >
+            <span class="deal-mobile-stages__dot" :style="{ background: col.color }" aria-hidden="true" />
+            <span class="deal-mobile-stages__name">{{ col.title }}</span>
+            <span class="deal-mobile-stages__count">{{ col.deals_count || 0 }}</span>
+          </button>
+        </div>
+        <div v-if="mobileActiveColumn" class="deal-mobile-summary">
+          <span>{{ mobileActiveColumn.title }} · {{ mobileActiveColumn.deals_count || 0 }} deals</span>
+          <b>{{ stageValueForColumn(mobileActiveColumn) }}</b>
+        </div>
+      </div>
       <div
         ref="kanbanContainerRef"
         class="kanban-container"
@@ -24,7 +47,8 @@
         <KanbanBoardSkeleton
           v-if="loading && columns.length === 0"
           label="Loading deals"
-          :columns="dealSkeletonColumns"
+          :columns="shownDealSkeletonColumns"
+          :class="{ 'deal-skeleton--mobile': kanbanIsMobile }"
         />
         
         <!-- Error state -->
@@ -57,7 +81,12 @@
           :drag-class="'dragging'"
         >
           <template #item="{ element: column }">
-            <div class="kanban-column radius-12 d-flex flex-column" :style="{ '--column-color': column.color }">
+            <!-- Not v-show: Bootstrap's d-flex is display:flex !important and beats it. -->
+            <div
+              class="kanban-column radius-12 d-flex flex-column"
+              :class="{ 'kanban-column--mobile-hidden': !isDealColumnVisibleOnMobile(column) }"
+              :style="{ '--column-color': column.color }"
+            >
               <div class="p-0 overflow-hidden shadow-none border-0 bg-transparent h-100 d-flex flex-column">
                 <div class="card-body p-0 d-flex flex-column h-100">
                   <!-- Column Header with editing capability -->
@@ -121,6 +150,45 @@
                           @touchend="onDealTouchEnd"
                           @touchcancel="onDealTouchCancel"
                         >
+                          <!-- Mobile deal card (same layout family as the mobile lead card). -->
+                          <div v-if="kanbanIsMobile" class="mdeal">
+                            <div class="mdeal__head">
+                              <p class="mdeal__title mb-0" :title="deal.deal_name">{{ deal.deal_name || 'Untitled Deal' }}</p>
+                              <span v-if="Number(deal.deal_total_amount) > 0" class="mdeal__price">{{ formatCompactAed(deal.deal_total_amount) }}</span>
+                            </div>
+                            <p class="mdeal__meta mb-0">
+                              Created {{ formatDealCardCreated(deal.created_at) }}<template v-if="deal.source"> · {{ deal.source }}</template>
+                            </p>
+                            <div v-if="deal.buyer_name" class="mdeal__client">
+                              <span class="mdeal__avatar" aria-hidden="true">{{ dealInitials(deal.buyer_name) }}</span>
+                              <div class="mdeal__client-copy">
+                                <p class="mdeal__client-name mb-0">{{ deal.buyer_name }}</p>
+                                <p class="mdeal__client-role mb-0">Buyer</p>
+                              </div>
+                            </div>
+                            <div class="mdeal__foot">
+                              <span
+                                v-if="hasResponsiblePerson(deal)"
+                                class="mdeal__person"
+                                @click.stop="openPersonProfile(deal, 'responsible', $event)"
+                              >
+                                <img
+                                  v-if="deal.responsible_person?.avatar && !brokenDealAvatars[deal.id]"
+                                  :src="deal.responsible_person.avatar"
+                                  alt=""
+                                  class="mdeal__person-avatar"
+                                  @error="brokenDealAvatars[deal.id] = true"
+                                />
+                                <span v-else class="mdeal__person-avatar mdeal__person-avatar--fallback" aria-hidden="true">
+                                  <iconify-icon icon="lucide:user-round" />
+                                </span>
+                                <span class="mdeal__person-name">{{ deal.responsible_person?.name }}</span>
+                              </span>
+                              <span v-else aria-hidden="true" />
+                              <span class="mdeal__when">{{ formatDealCardAgo(getAssignedTimestamp(deal)) }}</span>
+                            </div>
+                          </div>
+                          <template v-else>
                           <div class="kanban-card-top d-flex align-items-start">
                             <p class="task-title flex-grow-1 mb-0">{{ deal.deal_name || 'Untitled Deal' }}</p>
                           </div>
@@ -245,6 +313,7 @@
                                               </div>
                                           </div>
                           </div>
+                          </template>
                         </div>
                       </template>
                         <template #footer>
@@ -589,6 +658,12 @@ function saveDealStageShells(typeId, stages) {
 const dealSkeletonColumns = computed(() => {
   const shells = readDealStageShells(activeTypeTab.value)
   return shells.length ? shells : 5
+})
+// Mobile shows one stage at a time, so it loads as one full-width column (not a desktop row).
+const shownDealSkeletonColumns = computed(() => {
+  const cols = dealSkeletonColumns.value
+  if (!kanbanIsMobile.value) return cols
+  return Array.isArray(cols) ? cols.slice(0, 1) : 1
 })
 const kanbanContainerRef = ref(null)
 const scrollInterval = ref(null)
@@ -1044,6 +1119,11 @@ function onExternalBoardViewChange(event) {
   setBoardView(next)
 }
 
+// Mobile has no Kanban/List switch (like leads) — always the stage-pill board there.
+watch(kanbanIsMobile, (isMobile) => {
+  if (isMobile && boardView.value !== 'kanban') setBoardView('kanban')
+}, { immediate: true })
+
 const mergedListFilters = computed(() => ({
   ...props.filters,
   ...runtimeFilters.value,
@@ -1316,6 +1396,60 @@ const columns = computed({
   }
 })
 
+// Mobile board: one stage at a time (like leads). null = first stage of the current type.
+const mobileStageId = ref(null)
+// Avatar URLs that failed to load (deleted file etc.) — show the person icon instead.
+const brokenDealAvatars = ref({})
+
+const mobileActiveColumn = computed(() => {
+  const list = columns.value || []
+  return list.find((c) => String(c.stage_id) === String(mobileStageId.value)) || list[0] || null
+})
+
+function isActiveMobileStage(column) {
+  return !!mobileActiveColumn.value && String(column?.stage_id) === String(mobileActiveColumn.value.stage_id)
+}
+
+function isDealColumnVisibleOnMobile(column) {
+  if (!kanbanIsMobile.value) return true
+  return isActiveMobileStage(column)
+}
+
+function selectMobileStage(stageId, event) {
+  mobileStageId.value = stageId
+  const pill = event?.currentTarget
+  if (pill && typeof pill.scrollIntoView === 'function') {
+    pill.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })
+  }
+  // The newly shown stage may already end inside the screen — fill it right away.
+  nextTick(() => {
+    if (mobileActiveColumn.value) scheduleSentinelLoad(mobileActiveColumn.value)
+  })
+}
+
+function dealInitials(name) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean)
+  if (!parts.length) return '?'
+  return parts.slice(0, 2).map((part) => part[0]).join('').toUpperCase()
+}
+
+/** Short stamp for the mobile card footer: "2h ago", "Yesterday", "Dec 4". */
+function formatDealCardAgo(dateString) {
+  if (!dateString) return ''
+  const date = new Date(dateString)
+  if (Number.isNaN(date.getTime())) return ''
+  const minutes = Math.round((Date.now() - date.getTime()) / 60000)
+  if (minutes < 1) return 'Just now'
+  if (minutes < 60) return `${minutes}m ago`
+  const hours = Math.round(minutes / 60)
+  if (hours < 24) return `${hours}h ago`
+  if (hours < 48) return 'Yesterday'
+  const sameYear = date.getFullYear() === new Date().getFullYear()
+  return date.toLocaleDateString('en-US', sameYear
+    ? { month: 'short', day: 'numeric' }
+    : { month: 'short', day: 'numeric', year: 'numeric' })
+}
+
 const mobileStageOptions = computed(() => {
   if (!mobileActionSheet.value.deal) return []
   const currentStageId = mobileActionSheet.value.deal.stage_id || mobileActionSheet.value.column?.stage_id
@@ -1328,6 +1462,7 @@ async function switchTab(tabId) {
   pendingCompleteFields.value = null;
   pendingStageChange.value = null;
   activeTypeTab.value = tabId;
+  mobileStageId.value = null;
   try {
     localStorage.setItem(DEAL_TYPE_KEY, tabId)
   } catch {
@@ -3487,52 +3622,60 @@ font-weight: 700;
     padding: 0 10px;
   }
 
+  /* Mobile = like the leads board: stage pills on top, one stage below, and the PAGE
+     scrolls (no fixed-height box scrolling both ways inside the page). */
   .kanban-outer--mobile {
-    height: calc(100vh - 190px);
+    height: auto !important;
+    min-height: 0;
+    overflow: visible;
+    padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
   }
 
   .kanban-container--mobile {
-    overflow-x: auto !important;
-    overflow-y: auto !important;
-    touch-action: pan-x pan-y;
-    -webkit-overflow-scrolling: touch;
-    overscroll-behavior-x: contain;
-    overscroll-behavior-y: auto;
-    scroll-snap-type: x proximity;
-    scroll-padding-inline: 8px;
-    /* Keep equal left/right spacing on mobile */
-    padding: 8px 8px 16px !important;
-    scrollbar-width: none !important;
-    -ms-overflow-style: none !important;
-  }
-
-  .kanban-container--mobile::-webkit-scrollbar {
-    width: 0;
-    height: 0;
+    overflow: visible !important;
+    height: auto !important;
+    max-height: none !important;
+    touch-action: pan-y;
+    padding: 4px 0 16px !important;
   }
 
   .kanban-container--mobile .kanban-wrapper {
-    width: max-content !important;
-    min-width: max-content !important;
+    width: 100% !important;
+    min-width: 0 !important;
     display: flex !important;
-    flex-direction: row;
+    flex-direction: column !important;
     flex-wrap: nowrap;
-    gap: 10px;
+    gap: 0;
     height: auto !important;
   }
 
   .kanban-container--mobile .kanban-column {
-    flex: 0 0 min(320px, 86vw) !important;
-    width: min(320px, 86vw) !important;
-    min-width: min(320px, 86vw) !important;
-    max-width: min(320px, 86vw) !important;
-    scroll-snap-align: start;
+    flex: 0 0 auto !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
     height: auto !important;
     min-height: 0 !important;
-    border-left: none;
-    border: 1px solid #e5e7eb;
-    border-radius: 10px;
-    padding: 0;
+    /* Same stage frame as the mobile leads board: outlined in a soft tint of the stage
+       colour, a wash of that colour fading to white, and a faint glow. */
+    border: 1px solid #e9d5ff !important;
+    border: 1px solid color-mix(in srgb, var(--column-color, #733E87) 45%, #ffffff) !important;
+    border-radius: 20px !important;
+    overflow: hidden;
+    background: #ffffff !important;
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--column-color, #733E87) 10%, #ffffff) 0%,
+      #ffffff 220px
+    ) !important;
+    box-shadow:
+      0 1px 2px rgba(15, 23, 42, 0.04),
+      0 14px 30px -18px var(--column-color, rgba(115, 62, 135, 0.45)) !important;
+    padding: 10px 8px !important;
+  }
+
+  .kanban-container--mobile .kanban-column::before {
+    display: none !important;
   }
 
   .kanban-container--mobile .kanban-column > div,
@@ -3541,27 +3684,266 @@ font-weight: 700;
     min-height: 0 !important;
   }
 
+  /* Stage name/count/value live in the pills + summary line on mobile. */
   .kanban-container--mobile .column-header {
-    clip-path: none;
-    border-radius: 10px 10px 0 0;
-    min-height: 40px;
-    padding: 8px 10px !important;
-    width: 100%;
+    display: none !important;
   }
 
   .kanban-container--mobile .column-content-scrollable {
-    overflow: visible;
+    overflow: visible !important;
     min-height: 0 !important;
     height: auto !important;
     max-height: none !important;
+    padding: 0 !important;
   }
 
   .kanban-container--mobile .tasks-list {
     min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
   }
 
   .kanban-container--mobile .kanban-card-figma {
-    margin-bottom: 0 !important;
+    position: relative;
+    margin: 0 !important;
+    padding: 12px 12px 12px 15px !important;
+    border: 1px solid var(--color-border, #e8e6ee) !important;
+    border-radius: 16px !important;
+    box-shadow: 0 8px 20px -14px rgba(15, 23, 42, 0.22) !important;
+    overflow: hidden;
+  }
+
+  .kanban-container--mobile .kanban-card-figma::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 3px;
+    background: var(--column-color, var(--color-primary, #733E87));
+    pointer-events: none;
+  }
+
+  /* Mobile: only the stage picked in the pill row is shown. */
+  .kanban-container--mobile .kanban-column.kanban-column--mobile-hidden {
+    display: none !important;
+  }
+
+  .deal-skeleton--mobile {
+    min-height: 0 !important;
+  }
+
+  .deal-skeleton--mobile :deep(.kbs-col) {
+    flex: 1 1 100% !important;
+  }
+
+  .deal-mobile-head {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 2px 0 8px;
+  }
+
+  .deal-mobile-stages {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    /* Room after the last pill so it never sits flush on the screen edge, and a soft
+       fade on the right that hints the row scrolls sideways. */
+    padding: 2px 28px 2px 12px;
+    scroll-padding-inline: 12px 28px;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-x;
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+    mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+  }
+
+  .deal-mobile-stages::-webkit-scrollbar {
+    display: none;
+  }
+
+  .deal-mobile-stages__pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    flex: 0 0 auto;
+    height: 36px;
+    padding: 0 12px 0 10px;
+    border: 1px solid var(--color-border, #e8e6ee);
+    border-radius: 999px;
+    background: var(--color-surface, #ffffff);
+    color: var(--color-text-primary, #171717);
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+
+  .deal-mobile-stages__pill:active {
+    transform: scale(0.97);
+  }
+
+  .deal-mobile-stages__pill.is-active {
+    background: #0f172a;
+    border-color: #0f172a;
+    color: #ffffff;
+  }
+
+  .deal-mobile-stages__dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .deal-mobile-stages__count {
+    color: var(--color-text-secondary, #64748b);
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .deal-mobile-stages__pill.is-active .deal-mobile-stages__count {
+    color: rgba(255, 255, 255, 0.6);
+  }
+
+  .deal-mobile-summary {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    padding: 0 4px 0 12px;
+    font-size: 12px;
+    color: var(--color-text-secondary, #64748b);
+  }
+
+  .deal-mobile-summary b {
+    color: var(--color-text-primary, #171717);
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .mdeal {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .mdeal__head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+  }
+
+  .mdeal__title {
+    font-size: 15px;
+    font-weight: 700;
+    line-height: 1.25;
+    color: var(--color-text-primary, #171717);
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .mdeal__price {
+    flex: none;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--color-primary, #733E87);
+    white-space: nowrap;
+  }
+
+  .mdeal__meta {
+    font-size: 12px;
+    color: var(--color-text-secondary, #64748b);
+  }
+
+  .mdeal__client {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .mdeal__avatar {
+    flex: none;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: var(--color-primary-light, #f1e9f5);
+    color: var(--color-primary, #733E87);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .mdeal__client-copy {
+    min-width: 0;
+  }
+
+  .mdeal__client-name {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--color-text-primary, #171717);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mdeal__client-role {
+    font-size: 12px;
+    color: var(--color-text-secondary, #64748b);
+  }
+
+  .mdeal__foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    border-top: 1px solid var(--color-border, #f0eef3);
+    padding-top: 8px;
+    font-size: 12px;
+    color: var(--color-text-secondary, #64748b);
+  }
+
+  .mdeal__person {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .mdeal__person-avatar {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    object-fit: cover;
+  }
+
+  .mdeal__person-avatar--fallback {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: #e2e8f0;
+    color: #64748b;
+    font-size: 12px;
+  }
+
+  .mdeal__person-name {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .mdeal__when {
+    flex: none;
+    white-space: nowrap;
   }
 
   .kanban-nav-zone {

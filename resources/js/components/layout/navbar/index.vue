@@ -90,37 +90,8 @@
           <div class="kanban-mob-toolbar__actions">
             <UaeNationalDayBadge />
             <OwnerPulseButton />
-            <div
-              v-if="isDealRoute"
-              class="deals-layout-switch deals-layout-switch--mobile"
-              role="tablist"
-              aria-label="Deal layout"
-            >
-              <button
-                type="button"
-                class="deals-layout-switch__btn"
-                role="tab"
-                :aria-selected="dealsBoardView === 'kanban'"
-                :class="{ 'is-active': dealsBoardView === 'kanban' }"
-                title="Kanban"
-                aria-label="Kanban"
-                @click="setDealsBoardView('kanban')"
-              >
-                <iconify-icon icon="lucide:columns-3" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                class="deals-layout-switch__btn"
-                role="tab"
-                :aria-selected="dealsBoardView === 'list'"
-                :class="{ 'is-active': dealsBoardView === 'list' }"
-                title="List"
-                aria-label="List"
-                @click="setDealsBoardView('list')"
-              >
-                <iconify-icon icon="lucide:list" aria-hidden="true" />
-              </button>
-            </div>
+            <!-- No Kanban/List switch on mobile (same as leads): it pushed into the centred
+                 page title. Mobile deals always use the stage-pill board. -->
             <NotificationBell
               ref="notificationBellMob"
               class="kanban-mob-notification"
