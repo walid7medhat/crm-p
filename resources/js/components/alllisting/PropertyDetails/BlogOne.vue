@@ -3415,7 +3415,7 @@ const runPropertyMenuAction = (action) => {
 
     const openAssignAgentModal = async () => {
       try {
-        const response = await api.get('/listings/agents');
+        const response = await api.get('/listings/agents', { params: { for_assign: 1 } });
         if (response.data.status) {
           availableAgents.value = response.data.data;
           showAssignAgentModal.value = true;

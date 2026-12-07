@@ -2906,7 +2906,12 @@ public function assignAgent(Request $request, $id)
                           });
                     })->pluck('id')->toArray();
 
-                    if (!in_array($value, $allowedAgentIds)) {
+                    // Listing-team managers may assign to anyone in their own branch (all offices).
+                    if ($currentUser->hasRole('manager') && $currentUser->listing_team == 1) {
+                        $allowedAgentIds = array_merge($allowedAgentIds, $currentUser->getBranchUserIds());
+                    }
+
+                    if (!in_array((int) $value, array_map('intval', $allowedAgentIds), true)) {
                         $fail('You canNot assign this agent because they are Not under your hierarchy.');
                     }
                 }
@@ -3232,6 +3237,11 @@ public function getAgents(Request $request)
             if($request->has('listings') && !($user->hasRole('manager') && $user->listing_team)){
                 $allowedAgentIds = $user->getAllSubordinatesIds();
                 $agents=$agents->whereIn('id',$allowedAgentIds);
+            }
+            // Assign-agent modal: listing-team managers only see users in their own branch
+            // (same rule assignAgent() enforces), minus themselves.
+            if ($request->boolean('for_assign') && $user->hasRole('manager') && $user->listing_team == 1) {
+                $agents = $agents->whereIn('id', $user->getBranchUserIds())->where('id', '!=', $user->id);
             }
            if(!auth()->user()->hasAnyRole('branch_admin','admin','super_admin') && !(auth()->user()->hasRole('manager') &&  auth()->user()->is_listing_team)){
                 $agents=$agents->where('status','active');
