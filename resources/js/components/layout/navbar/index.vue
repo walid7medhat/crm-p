@@ -68,7 +68,7 @@
             <button
               v-if="!showMobileHeaderBack && !isProjectsRoute && moduleHeaderTabs.length > 1"
               type="button"
-              class="kanban-mob-title-btn"
+              class="kanban-mob-title-btn kanban-mob-title-btn--menu"
               :aria-expanded="kanbanSwitchOpen ? 'true' : 'false'"
               aria-haspopup="menu"
               @click="toggleKanbanSwitch"
@@ -77,6 +77,9 @@
                 <Transition name="mob-nav-title">
                   <span :key="kanbanMobileTitle" class="mob-nav-title">{{ kanbanMobileTitle }}</span>
                 </Transition>
+              </span>
+              <span class="kanban-mob-title-chev" aria-hidden="true">
+                <iconify-icon icon="lucide:chevron-down" />
               </span>
             </button>
             <span v-else class="kanban-mob-title-btn kanban-mob-title-btn--static">
@@ -288,28 +291,8 @@
             </Teleport>
           </div>
         </div>
-        <nav
-          v-if="isDashboardHome && topModuleNavItems.length"
-          class="top-module-nav"
-          aria-label="Dashboard"
-        >
-          <router-link
-            v-for="item in topModuleNavItems"
-            :key="item.id"
-            :to="item.path"
-            custom
-            v-slot="{ navigate, href }"
-          >
-            <a
-              :href="href"
-              class="top-module-btn"
-              :class="{ active: isTopModuleItemActive(item) }"
-              @click="navigate"
-            >
-              {{ item.label }}
-            </a>
-          </router-link>
-        </nav>
+        <!-- No Dashboard / Leads / Listings / Deals pill row on the mobile home header:
+             the bottom nav already links to those pages. -->
       </div>
 
       <template v-else>
@@ -5767,6 +5750,22 @@ body:has(.modal.show, [class*="modal-overlay"], .complete-fields-overlay, .date-
     z-index: 1;
   }
 
+  /* The dropdown pill is wider than a plain title: centred on the screen it ran into the
+     right-hand icons. Keep it in the row instead, centred in the space between the back
+     button and the icons, with a gap on both sides. */
+  .kanban-mob-lead-select-wrap--title:has(.kanban-mob-title-btn--menu) {
+    position: static;
+    transform: none;
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    margin: 0 10px;
+  }
+
+  .kanban-mob-lead-select-wrap--title .kanban-mob-title-btn--menu {
+    max-width: 100%;
+  }
+
   .kanban-mob-lead-select-wrap--title::before,
   .kanban-mob-lead-select-wrap--title::after {
     display: none !important;
@@ -5816,6 +5815,32 @@ body:has(.modal.show, [class*="modal-overlay"], .complete-fields-overlay, .date-
     align-items: center;
     justify-content: center;
     min-width: 0;
+  }
+
+  /* Title that opens the view menu: tinted pill + chevron so it reads as a dropdown. */
+  .kanban-mob-title-btn--menu {
+    gap: 6px;
+    padding: 6px 8px 6px 14px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--color-primary, #6d28d9) 9%, #fff);
+  }
+
+  .kanban-mob-title-chev {
+    flex: 0 0 auto;
+    display: inline-grid;
+    place-items: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #fff;
+    color: var(--color-primary, #6d28d9);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+    font-size: 14px;
+    transition: transform 200ms ease;
+  }
+
+  .kanban-mob-title-btn--menu[aria-expanded='true'] .kanban-mob-title-chev {
+    transform: rotate(180deg);
   }
 
   .mob-nav-title-slot {
@@ -6192,6 +6217,7 @@ body:has(.modal.show, [class*="modal-overlay"], .complete-fields-overlay, .date-
   .sidebar-mobile-toggle,
   .module-tab-select,
   .kanban-mob-title-btn,
+  .kanban-mob-title-chev,
   .mob-nav-title-enter-active,
   .mob-nav-title-leave-active,
   .lead-board-add,

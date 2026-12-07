@@ -110,7 +110,7 @@ class QrCardService
         return [
             'name' => $name,
             'initials' => $initials ?: 'A',
-            'title' => optional(optional($ep)->designation)->name,
+            'title' => $this->jobTitle($user),
             'branch' => optional(optional($ep)->companyBranch)->name,
             'mobile' => $digits ? $this->formatPhone($digits) : null,
             'mobile_digits' => $digits ?: null,
@@ -121,6 +121,39 @@ class QrCardService
             'colors' => $brand['colors'],
             'links_url' => $this->linksUrl($brandKey),
         ];
+    }
+
+    /** Role → job title used when the employee profile has no designation (first match wins). */
+    private const ROLE_TITLES = [
+        'branch_admin' => 'Branch Manager',
+        'manager' => 'Sales Manager',
+        'team_lead' => 'Sales Team Leader',
+        'accountant' => 'Accountant',
+        'hr' => 'HR Specialist',
+        'IT' => 'IT Specialist',
+        'sales' => 'Property Consultant',
+        'listing with project access' => 'Listing Specialist',
+        'project adder' => 'Listing Specialist',
+        'super_admin' => 'Administrator',
+        'admin' => 'Administrator',
+    ];
+
+    /** Job shown under the agent's name: HR designation, else a title from their role. */
+    public function jobTitle(User $user): ?string
+    {
+        $designation = trim((string) optional(optional($user->employeeProfile)->designation)->name);
+        if ($designation !== '') {
+            return $designation;
+        }
+
+        $roles = method_exists($user, 'getRoleNames') ? $user->getRoleNames()->all() : [];
+        foreach (self::ROLE_TITLES as $role => $title) {
+            if (in_array($role, $roles, true)) {
+                return $title;
+            }
+        }
+
+        return null;
     }
 
     /** [icon tile background, brand tint] per platform for the public pages. */
