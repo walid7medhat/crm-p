@@ -3807,6 +3807,30 @@ function onColumnScroll(column, event) {
     }
 }
 
+// Mobile: stage columns grow with their cards and the page scrolls instead, so the
+// column's own @scroll never fires (that left mobile stuck at the first 20 leads).
+// Load the next page when a visible column's bottom comes near the viewport.
+let mobilePageScrollRaf = 0
+function checkMobileColumnsLoadMore() {
+    if (!kanbanIsMobile.value || boardView.value !== 'kanban') return
+    const limit = window.innerHeight + 400
+    for (const column of columns.value) {
+        if (!isColumnVisibleOnMobile(column)) continue
+        const pagination = stagePagination.value[column.status]
+        if (!pagination?.hasMorePages || loadingMoreLeads.value[column.status]) continue
+        const el = columnScrollEls.get(column.status)
+        if (!el || !el.offsetParent) continue
+        if (el.getBoundingClientRect().bottom <= limit) fetchMoreLeadsFromApi(column.status)
+    }
+}
+function onMobilePageScroll() {
+    if (mobilePageScrollRaf || !kanbanIsMobile.value) return
+    mobilePageScrollRaf = requestAnimationFrame(() => {
+        mobilePageScrollRaf = 0
+        checkMobileColumnsLoadMore()
+    })
+}
+
 // Fetch responsible persons
 async function fetchResponsiblePersons() {
     try {
@@ -4644,6 +4668,7 @@ onMounted(async () => {
     window.addEventListener('kanban-lead-live-filter', onKanbanLeadLiveFilter)
     window.addEventListener('lead-deleted', onLeadDeletedFromModal)
     document.addEventListener('visibilitychange', onBoardVisibilityChange)
+    document.addEventListener('scroll', onMobilePageScroll, { capture: true, passive: true })
     initializeLeadUpdates()
      const leadIdFromUrl = route.query.lead
     if (leadIdFromUrl) {
@@ -4674,6 +4699,8 @@ onUnmounted(() => {
     window.removeEventListener('kanban-lead-live-filter', onKanbanLeadLiveFilter)
     window.removeEventListener('lead-deleted', onLeadDeletedFromModal)
     document.removeEventListener('visibilitychange', onBoardVisibilityChange)
+    document.removeEventListener('scroll', onMobilePageScroll, { capture: true })
+    if (mobilePageScrollRaf) cancelAnimationFrame(mobilePageScrollRaf)
     cleanup()
     destroyLeadMotion()
 })
@@ -5866,6 +5893,13 @@ const listHasMore = computed(() =>
         return !!stagePagination.value[column.status]?.hasMorePages
     })
 )
+
+// Mobile: after a page lands (or the stage tab changes) the list may still end inside
+// the screen — keep filling without waiting for another scroll. Only fires on a successful
+// page (stagePagination is not touched on errors), so a failing request can't loop.
+watch([stagePagination, mobileListFilterStageId, kanbanIsMobile], () => {
+    nextTick(checkMobileColumnsLoadMore)
+})
 
 const listMoreLoading = computed(() =>
     columns.value.some((column) => !!loadingMoreLeads.value[column.status])

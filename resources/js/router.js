@@ -434,13 +434,28 @@ const canSeeListingsFromStorage = () => {
   }
 }
 
+const POPUP_QUERY_KEYS = new Set(['lead', 'deal', 'listing', 'focus'])
+
+function onlyPopupQueryChanged(toQuery = {}, fromQuery = {}) {
+  const keys = new Set([...Object.keys(toQuery), ...Object.keys(fromQuery)])
+  for (const key of keys) {
+    if (POPUP_QUERY_KEYS.has(key)) continue
+    if (String(toQuery[key] ?? '') !== String(fromQuery[key] ?? '')) return false
+  }
+  return true
+}
+
 const router = createRouter({
   history: createWebHistory(),
   routes,
 
-  scrollBehavior() {
-  return { top: 0 }
-}
+  scrollBehavior(to, from, savedPosition) {
+    if (savedPosition) return savedPosition
+    // Opening/closing a lead, deal or listing popup only adds/removes ?lead= / ?deal= /
+    // ?listing= on the same page — keep the list where the user scrolled it.
+    if (to.path === from.path && onlyPopupQueryChanged(to.query, from.query)) return false
+    return { top: 0 }
+  }
 })
 
 
