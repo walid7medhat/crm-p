@@ -78,7 +78,7 @@
             <span v-if="property.is_hot_deal == 'Yes'" class="badge-off_plan">
               Hot Deal
             </span>
-            <span v-if="property.occupancy_status && property.completion_status != 'Under Construction'" class="badge-occupancy_status">
+            <span v-if="property.occupancy_status && property.completion_status != 'Under Construction' && !isPlot" class="badge-occupancy_status">
               {{ property.occupancy_status }}
             </span>
             <span v-if="rejected" class="badge-sold bg-danger">
@@ -102,8 +102,8 @@
           >
             <i :class="saved ? 'ri-heart-fill' : 'ri-heart-line'"></i>
           </button>
-          <span v-if="property.listing_status" class="listing-purpose">
-            {{ property.listing_status === 'sale' ? 'For Sale' : 'For Rent' }}
+          <span v-if="purpose" class="listing-purpose">
+            {{ purpose === 'sale' ? 'For Sale' : 'For Rent' }}
           </span>
         </div>
 
@@ -116,7 +116,7 @@
             <div class="price-row">
               <span class="property-price">{{ formatPrice(property.price) }}</span>
               <span class="price-currency">AED</span>
-              <span v-if="property.listing_status && property.listing_status !== 'sale'" class="price-period">/ year</span>
+              <span v-if="purpose && purpose !== 'sale'" class="price-period">/ year</span>
             </div>
           </div>
           <p class="property-location" :title="property.area">
@@ -183,7 +183,7 @@ import { listingPurpose } from '@/composables/propertyCompareSelection';
 import { isListingSaved, loadSavedListingIds, rememberSavedListing } from '@/composables/savedListings';
 import { playSaveFx } from '@/utils/listingFx';
 import { fetchListingPhotos, listingPhotoTotal, mergeListingPhotos } from '@/utils/listingPhotos';
-import { hidesBedsBaths } from '@/composables/listingPropertyType';
+import { hidesBedsBaths, isPlotType } from '@/composables/listingPropertyType';
 import {
   listingNeedsPaymentBreakdownHighlight,
   canQuickEditPaymentBreakdown,
@@ -235,6 +235,13 @@ export default {
     },
   },
   computed: {
+    // Plots / land are sale-only: shown as For Sale, without occupancy.
+    isPlot() {
+      return isPlotType(this.property?.property_type);
+    },
+    purpose() {
+      return this.isPlot ? 'sale' : this.property?.listing_status;
+    },
     imageSrc() {
       const property = this.property;
       if (property.main_image) {

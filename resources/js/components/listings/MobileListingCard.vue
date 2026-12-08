@@ -34,8 +34,8 @@
               <span v-else class="ml-card__slide-wait" aria-hidden="true"></span>
             </template>
           </div>
-          <span v-if="property.listing_status" class="ml-card__photo-purpose">
-            {{ property.listing_status === 'sale' ? 'For Sale' : 'For Rent' }}
+          <span v-if="purpose" class="ml-card__photo-purpose">
+            {{ purpose === 'sale' ? 'For Sale' : 'For Rent' }}
           </span>
           <template v-if="photoTotal > 1">
             <button type="button" class="ml-card__nav ml-card__nav--prev" aria-label="Previous photo" @click.stop.prevent="stepPhoto(-1)">
@@ -56,7 +56,7 @@
           <p class="ml-card__title">{{ property.title || 'Untitled property' }}</p>
           <p class="ml-card__price">
             <small>AED</small>{{ formattedPrice }}
-            <span v-if="property.listing_status === 'rent'" class="ml-card__price-unit">/ year</span>
+            <span v-if="purpose === 'rent'" class="ml-card__price-unit">/ year</span>
           </p>
           <p v-if="locationLabel" class="ml-card__location">
             <svg class="ml-card__pin" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-6.1-6.5-11.2A6.5 6.5 0 0 1 12 3.3a6.5 6.5 0 0 1 6.5 6.5C18.5 14.9 12 21 12 21z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="9.8" r="2.3" fill="none" stroke="currentColor" stroke-width="2"/></svg>
@@ -72,7 +72,7 @@
               Ready
             </span>
             <span
-              v-if="property.occupancy_status && property.completion_status !== 'Under Construction'"
+              v-if="property.occupancy_status && property.completion_status !== 'Under Construction' && !isPlot"
               class="ml-card__badge ml-card__badge--occupancy"
             >
               {{ property.occupancy_status }}
@@ -107,7 +107,7 @@
 </template>
 
 <script setup>
-import { hidesBedsBaths } from "@/composables/listingPropertyType"
+import { hidesBedsBaths, isPlotType } from "@/composables/listingPropertyType"
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import api from '@/plugins/axios'
@@ -245,6 +245,9 @@ const locationLabel = computed(() => props.property.area || '')
 
 // Plot / land / office: no beds or baths (listingPropertyType.js).
 const isLand = computed(() => hidesBedsBaths(typeLabel.value))
+// Plots / land are sale-only: shown as For Sale, without occupancy.
+const isPlot = computed(() => isPlotType(typeLabel.value))
+const purpose = computed(() => (isPlot.value ? 'sale' : props.property.listing_status))
 
 const isStudio = computed(() => {
   if (isLand.value) return false
@@ -293,7 +296,7 @@ const agentInitials = computed(() => {
 })
 
 const purposeClass = computed(() =>
-  props.property.listing_status === 'rent' ? 'ml-card__badge--rent' : 'ml-card__badge--sale',
+  purpose.value === 'rent' ? 'ml-card__badge--rent' : 'ml-card__badge--sale',
 )
 
 const agentName = computed(() => {

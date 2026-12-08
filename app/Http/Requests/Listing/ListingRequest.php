@@ -106,7 +106,9 @@ $listingId = $this->route('property');
             'mortgage_amount' => "nullable|numeric|min:0|$maxAmount",
             'mortgage_comment' => 'nullable|string|max:1000',
             // Drafts too: occupancy unless under construction; a rented unit needs its rent expiry date.
-            'occupancy_status' => (self::isUnderConstructionStatus($this->input('completion_status')) ? 'nullable' : 'required') . '|string|max:50',
+            // Plots are sale-only: no occupancy (see prepareForValidation).
+            'occupancy_status' => ((self::isUnderConstructionStatus($this->input('completion_status'))
+                || \App\Support\Listing\PlotType::isPlotTypeId($propertyTypeId)) ? 'nullable' : 'required') . '|string|max:50',
             'occupancy_comment' => 'nullable|string|max:1000',
             'spa_document' => 'nullable|file|mimes:pdf,jpg,jpeg,png,svg',
             'desk_document' => 'nullable|file|mimes:pdf,jpg,jpeg,png,svg',
@@ -383,6 +385,16 @@ $listingId = $this->route('property');
      public function prepareForValidation()
     {
         $this->keepHiddenFieldsForDubaiApprover();
+
+        // Plots / land are sale-only: never Rent, no occupancy or rent details.
+        if (\App\Support\Listing\PlotType::isPlotTypeId($this->input('property_type_id'))) {
+            $this->merge([
+                'listing_status' => 'Sale',
+                'occupancy_status' => null,
+                'rent_expiry_date' => null,
+                'rent_amount' => null,
+            ]);
+        }
 
         if ($this->has('payment_plan') && is_array($this->payment_plan)) {
             $this->merge([

@@ -14,3 +14,15 @@ export const hidesBedsBaths = (propertyType) => {
   const name = propertyTypeName(propertyType);
   return !!name && NO_BEDS_BATHS_KEYWORDS.some((kw) => name.includes(kw));
 };
+
+/**
+ * Plots and land (Residential / Commercial Plots, Industrial / Mixed Used Land).
+ * They are sale-only: no Rent purpose, occupancy or rent details.
+ */
+const PLOT_KEYWORDS = ['plot', 'land'];
+
+/** True when the property type is a plot or land. */
+export const isPlotType = (propertyType) => {
+  const name = propertyTypeName(propertyType);
+  return !!name && PLOT_KEYWORDS.some((kw) => name.includes(kw));
+};

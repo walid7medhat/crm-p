@@ -5,6 +5,7 @@
 
 import { LISTING_FEATURE_OPTIONS } from '../config/listingFeatures.js'
 import { paymentPlanSelectionLabel } from './listingPaymentPlanPresets.js'
+import { isPlotType } from './listingPropertyType.js'
 
 export const NOT_SET = 'Not set'
 export const NOT_AVAILABLE = 'Not available'
@@ -435,7 +436,8 @@ export function compareProperties(left, right, third) {
     row('availability', 'Availability', columnValues(listings, availability)),
     row('completion', 'Status', columnValues(listings, readinessLabel)),
     row('handover', 'Handover', columnValues(listings, (listing) => listing?.handover_date || null)),
-    row('occupancy', 'Occupancy', columnValues(listings, (listing) => listing?.occupancy_status || null)),
+    // Plots / land are sale-only: no occupancy.
+    row('occupancy', 'Occupancy', columnValues(listings, (listing) => (isPlotType(listing?.property_type) ? null : listing?.occupancy_status || null))),
     row('mortgage', 'Mortgage', columnValues(listings, (listing) => humanize(listing?.mortgage_status)), { hideWhenAllBlank: true }),
     row('hot-deal', 'Hot deal', columnValues(listings, (listing) => (listing?.is_hot_deal === 'Yes' ? 'Yes' : null)), { hideWhenAllBlank: true }),
     row('rent-until', 'Rent until', columnValues(listings, (listing) => listing?.rented_until || listing?.rent_expiry_date || null), { hideWhenAllBlank: !anyRent }),

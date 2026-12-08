@@ -32,10 +32,12 @@
             <div class="col-md-4">
               <label class="form-label">Sale or Rent</label>
               <v-select 
+                v-if="!isPlotListing"
                 v-model="form.saleOrRent" 
                 :options="saleRentOptions" 
                 placeholder="Select Sale or Rent"
               />
+              <div v-else class="plot-sale-note"><i class="ri-information-line" aria-hidden="true"></i> Plots are for sale only</div>
             </div>
             <div class="col-md-4">
               <label class="form-label">Hot Deal</label>
@@ -908,7 +910,7 @@
                 <!-- Force new row on desktop so first line only has Mortgage fields -->
                 <div class="w-100 d-none d-md-block"></div>
     
-                <div class="col-md-4" v-if="!isUnderConstruction">
+                <div class="col-md-4" v-if="!isUnderConstruction && !isPlotListing">
                   <label class="form-label">Occupancy Status</label>
                   <v-select 
                     v-model="form.occupancyStatus" 
@@ -917,7 +919,7 @@
                   />
                 </div>
     
-                <template v-if="form.occupancyStatus === 'Rented' && !isUnderConstruction">
+                <template v-if="form.occupancyStatus === 'Rented' && !isUnderConstruction && !isPlotListing">
                   <div class="col-md-4">
                     <label class="form-label">Rent Expiry Date</label>
                     <input v-model="form.rentExpiryDate" type="date" class="form-control" placeholder="Enter Rent Expiry Date" />
@@ -2019,7 +2021,7 @@ import PaymentDetailsPreviewModal from "@/components/payment-plans/PaymentDetail
 import AdvancedDatePicker from "@/components/shared/AdvancedDatePicker.vue";
 import { parsePriceInputDigits, formatPriceInputDisplay } from "@/utils/priceInputFormat";
 import { requiresPlotSize } from "@/composables/listingPlotSize";
-import { hidesBedsBaths } from "@/composables/listingPropertyType";
+import { hidesBedsBaths, isPlotType } from "@/composables/listingPropertyType";
 import { showsAllAreaFloorPlans } from "@/composables/listingProjectFloorPlans";
 import { isBuildingType } from "@/composables/listingBuilding";
 import { isLuxvantBrand } from "@/composables/useBrand";
@@ -3448,6 +3450,16 @@ const selectedProjectFloorPlan = ref(null);
 // Add this to your computed properties section
 // Plot / land / office: no Bedrooms or Bathrooms fields (listingPropertyType.js).
 const isPlotOrLand = computed(() => hidesBedsBaths(form.value.property_type));
+// Plots / land are sale-only: no Rent purpose, occupancy or rent details.
+const isPlotListing = computed(() => isPlotType(form.value.property_type));
+watch(isPlotListing, (plot) => {
+  if (!plot) return;
+  form.value.saleOrRent = 'Sale';
+  form.value.occupancyStatus = '';
+  form.value.rentExpiryDate = '';
+  form.value.rentAmount = '';
+}, { immediate: true });
+
 
 const needsPlotSize = computed(() => requiresPlotSize(form.value.property_type));
 
@@ -4248,7 +4260,7 @@ const handleSubmit = async (action = 'draft') => {
                form.value.property_type.name.toLowerCase().includes(type.toLowerCase())
            );
            
-          if (!isUnderConstruction.value && !form.value.occupancyStatus) {
+          if (!isUnderConstruction.value && !isPlotListing.value && !form.value.occupancyStatus) {
             proxy.$showNotification("❌ Please select occupancy status!", "error");
             isSubmitting.value = false;
             return;
@@ -4266,7 +4278,7 @@ const handleSubmit = async (action = 'draft') => {
       }
     }
     // Required for drafts too (checked before the publish-only rules below).
-    if (!isUnderConstruction.value && form.value.occupancyStatus === 'Rented' && !form.value.rentExpiryDate) {
+    if (!isUnderConstruction.value && !isPlotListing.value && form.value.occupancyStatus === 'Rented' && !form.value.rentExpiryDate) {
       proxy.$showNotification("❌ Please select rent expiry date for rented properties!", "error");
       isSubmitting.value = false;
       return;
@@ -6732,4 +6744,8 @@ body.swal2-toast-shown  {
     display: none;
   }
 }
+</style>
+
+<style scoped>
+.plot-sale-note { display: inline-flex; align-items: center; gap: 6px; margin-top: 2px; padding: 8px 12px; border-radius: 10px; background: #f0f9ff; color: #0369a1; font-size: 13px; font-weight: 600; }
 </style>

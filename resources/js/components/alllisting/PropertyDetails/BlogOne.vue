@@ -331,15 +331,15 @@
                   <span class="ps-spec-tile__label">Mortgage Amount</span>
                   <span class="ps-spec-tile__value">AED {{ formatPrice(property.mortgage_amount) }}</span>
                 </div>
-                <div class="ps-spec-tile" v-if="property.occupancy_status">
+                <div class="ps-spec-tile" v-if="property.occupancy_status && !isPlotProperty">
                   <span class="ps-spec-tile__label">Occupancy Status</span>
                   <span class="ps-spec-tile__value">{{ property.occupancy_status }}</span>
                 </div>
-                <div class="ps-spec-tile" v-if="property.rent_amount">
+                <div class="ps-spec-tile" v-if="property.rent_amount && !isPlotProperty">
                   <span class="ps-spec-tile__label">Rent Amount</span>
                   <span class="ps-spec-tile__value">AED {{ formatPrice(property.rent_amount) }}</span>
                 </div>
-                <div class="ps-spec-tile" v-if="property.rent_expiry_date">
+                <div class="ps-spec-tile" v-if="property.rent_expiry_date && !isPlotProperty">
                   <span class="ps-spec-tile__label">Rent Expiry Date</span>
                   <span class="ps-spec-tile__value">{{ formatDate(property.rent_expiry_date) }}</span>
                 </div>
@@ -2011,7 +2011,7 @@ import { nationalityNames } from '@/utils/nationalities';
 import { nocVatAmount } from '@/utils/dealCostRules';
 import { markKanbanReady } from '@/composables/useKanbanReady.js'
 import { useMobileNavigation } from '@/composables/useMobileNavigation.js';
-import { hidesBedsBaths } from '@/composables/listingPropertyType';
+import { hidesBedsBaths, isPlotType } from '@/composables/listingPropertyType';
 import MobilePropertyGallery from '@/components/listings/MobilePropertyGallery.vue';
 import MobilePropertyAgentBar from '@/components/listings/MobilePropertyAgentBar.vue';
 import MobilePropertyActionsSheet from '@/components/listings/MobilePropertyActionsSheet.vue';
@@ -2629,15 +2629,21 @@ const hasAdditionalFeatures = computed(() => {
   console.log('🔍 hasAdditionalFeatures:', result, 'length:', additionalFeaturesList.value.length);
   return result;
 });
+    // Plots / land are sale-only: show them as Sale and hide occupancy / rent details
+    // (older plot listings may still have Rent or an occupancy saved).
+    const isPlotProperty = computed(() => isPlotType(property.value?.property_type));
+    const listingPurposeOf = (p) => (p && isPlotType(p.property_type) ? 'sale' : p?.listing_status);
+
     const hasMortgageInfo = computed(() => {
       if (!property.value) return false;
       // Mortgage doesn't apply to under-construction units — hide the whole block.
       if (property.value.completion_status === 'Under Construction') return false;
+      const plot = isPlotProperty.value;
       return property.value.mortgage_status ||
              property.value.mortgage_amount ||
-             property.value.occupancy_status ||
-             property.value.rent_amount ||
-             property.value.rent_expiry_date ||
+             (!plot && property.value.occupancy_status) ||
+             (!plot && property.value.rent_amount) ||
+             (!plot && property.value.rent_expiry_date) ||
              property.value.mortgage_comment;
     });
 
@@ -2656,7 +2662,7 @@ const hasAdditionalFeatures = computed(() => {
 
     const hasPaymentDetails = computed(() => {
       if (!property.value) return false;
-      if (String(property.value.listing_status ?? '').trim().toLowerCase() === 'rent') return false;
+      if (String(listingPurposeOf(property.value) ?? '').trim().toLowerCase() === 'rent') return false;
 
       const completionStr = String(property.value.completion_status ?? '')
         .trim().toLowerCase().replace(/_/g, ' ');
@@ -2937,8 +2943,8 @@ const mobileGalleryBadges = computed(() => {
   const p = property.value;
   if (!p) return [];
   const badges = [];
-  if (p.listing_status === 'sale') badges.push('For Sale');
-  else if (p.listing_status === 'rent') badges.push('For Rent');
+  if (listingPurposeOf(p) === 'sale') badges.push('For Sale');
+  else if (listingPurposeOf(p) === 'rent') badges.push('For Rent');
   if (p.completion_status === 'Under Construction') badges.push('Off-Plan');
   else if (p.completion_status === 'Completed') badges.push('Ready');
   if (p.is_hot_deal === 'Yes') badges.push('Hot Deal');
@@ -2958,9 +2964,9 @@ const mobileStatusBadges = computed(() => {
   } else if (p.is_active) {
     badges.push({ label: 'Published', tone: 'pf-status-badge--soft' });
   }
-  if (p.listing_status === 'sale') {
+  if (listingPurposeOf(p) === 'sale') {
     badges.push({ label: 'For Sale', tone: 'pf-status-badge--solid' });
-  } else if (p.listing_status === 'rent') {
+  } else if (listingPurposeOf(p) === 'rent') {
     badges.push({ label: 'For Rent', tone: 'pf-status-badge--solid' });
   }
   return badges;
@@ -2973,17 +2979,17 @@ const desktopGalleryBadges = computed(() => {
   const p = property.value;
   if (!p) return [];
   const badges = [];
-  const listing = String(p.listing_status || '').trim().toLowerCase();
+  const listing = String(listingPurposeOf(p) || '').trim().toLowerCase();
   if (listing === 'sale') badges.push('Sale');
   else if (listing === 'rent') badges.push('Rent');
-  else if (p.listing_status) badges.push(p.listing_status);
+  else if (listingPurposeOf(p)) badges.push(listingPurposeOf(p));
   if (needsApproval.value) badges.push('Needs Approval');
   else if (p.status) badges.push(p.status);
   return badges;
 });
 
 const mobilePurposeLabel = computed(() => {
-  const status = property.value?.listing_status;
+  const status = listingPurposeOf(property.value);
   if (status === 'sale') return 'For Sale';
   if (status === 'rent') return 'For Rent';
   return status || '';
@@ -2998,7 +3004,7 @@ const mobileListingTitle = computed(() => {
 // UAE residential rent is quoted as an annual figure. Show that as a period
 // label, and the monthly amount agents use when talking to a tenant.
 const rentPriceMeta = computed(() => {
-  const status = String(property.value?.listing_status || '').trim().toLowerCase();
+  const status = String(listingPurposeOf(property.value) || '').trim().toLowerCase();
   if (status !== 'rent') return null;
   const annual = Number(property.value?.price);
   if (!Number.isFinite(annual) || annual <= 0) return null;
@@ -3127,7 +3133,7 @@ const mobileDetailRows = computed(() => {
   add('ri-checkbox-circle-line', 'Completion Status', p.completion_status);
   add('ri-building-line', 'Developer', p.project?.developer_name || p.developer?.name);
   add('ri-hashtag', 'Reference Number', p.reference_number);
-  add('ri-home-smile-line', 'Occupancy', p.occupancy_status);
+  if (!isPlotType(p.property_type)) add('ri-home-smile-line', 'Occupancy', p.occupancy_status);
   if (p.is_hot_deal === 'Yes') add('ri-fire-line', 'Hot Deal', 'Yes');
   return rows;
 });
@@ -6273,7 +6279,7 @@ const offerCoverFields = () => {
   const rawLocation = property.value?.area?.area_title || property.value?.area?.title || 'Abu Dhabi, UAE';
   const location = [...new Set(String(rawLocation).split(',').map((part) => part.trim()).filter(Boolean))].join(', ') || 'Abu Dhabi, UAE';
   const priceText = `AED ${formatPrice(property.value?.price) || ''}`;
-  const listingStatus = property.value?.listing_status || 'Sale';
+  const listingStatus = listingPurposeOf(property.value) || 'Sale';
   const project = property.value?.project;
   return {
     subtitle,
@@ -8174,7 +8180,7 @@ const createSlide1 = (currentUser) => {
   const price = formatPrice(property.value?.price) || '';
   const priceText = `AED ${price}`;
   const priceSize = priceText.length > 18 ? '5.2mm' : priceText.length > 14 ? '6.2mm' : '7mm';
-  const listingStatus = property.value?.listing_status || 'Sale';
+  const listingStatus = listingPurposeOf(property.value) || 'Sale';
   const badgeLabel = `FOR ${String(listingStatus).replace(/^for\s+/i, '').toUpperCase()}`;
   coverBadgeLabel = '';
   const projectTitle = (
@@ -9295,7 +9301,7 @@ const paintPaymentDetailsPage = async (pdf, container) => {
 const createPaymentDetailsSlide = () => {
   const p = property.value || {};
 
-  if (String(p.listing_status ?? '').trim().toLowerCase() === 'rent') {
+  if (String(listingPurposeOf(p) ?? '').trim().toLowerCase() === 'rent') {
     paymentSlideModel = null;
     return '';
   }
@@ -10349,6 +10355,7 @@ const getHistoryIcon = (event) => {
       canShowOffers,
       canGenerateOffer,
       hasMortgageInfo,
+      isPlotProperty,
       hasPaymentDetails,
       canRequestUnitNumber,
       canRequestOwnerInfo,
