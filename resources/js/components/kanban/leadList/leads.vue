@@ -150,7 +150,7 @@
                         <iconify-icon icon="lucide:trash-2" />
                         Delete
                     </button>
-                    <button type="button" class="lead-select-bar__btn" :disabled="!selectedLeadIds.length || bulkActionBusy" @click="openBulkStagePicker">
+                    <button v-if="canBulkChangeStage" type="button" class="lead-select-bar__btn" :disabled="!selectedLeadIds.length || bulkActionBusy" @click="openBulkStagePicker">
                         <iconify-icon icon="lucide:git-branch" />
                         Change stage
                     </button>
@@ -1951,6 +1951,12 @@ const canDeleteLeads = computed(() => {
     return user.value.roles?.includes('super_admin') || user.value.roles?.includes('admin')
 })
 
+// Bulk "Change stage": super_admin/admin only. branch_admin keeps bulk assign, not bulk stage moves.
+const canBulkChangeStage = computed(() => {
+    if (!user.value) return false
+    return user.value.roles?.includes('super_admin') || user.value.roles?.includes('admin')
+})
+
 // Bulk "Change source": super_admin and users 30 / 33 (LeadController::bulkChangeSource).
 const canBulkChangeSource = computed(() => {
     if (!user.value) return false
@@ -2148,7 +2154,7 @@ const bulkStageProgress = ref({ done: 0, total: 0 })
 const BULK_STAGE_CONCURRENCY = 6
 
 function openBulkStagePicker() {
-    if (!selectedLeadIds.value.length) return
+    if (!canBulkChangeStage.value || !selectedLeadIds.value.length) return
     bulkStageTarget.value = null
     showBulkStagePicker.value = true
 }
