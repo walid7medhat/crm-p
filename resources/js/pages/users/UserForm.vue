@@ -118,6 +118,7 @@
                                         <label class="form-label">Role <span class="text-danger">*</span></label>
                                      <v-select
                                      append-to-body
+                                     :calculate-position="placePermissionDropdown"
                                          v-model="userForm.role_id"
                                         :options="roles"
                                         label="name"
@@ -152,6 +153,7 @@
                                         <label class="form-label">Parent / Manager</label>
                                         <v-select
                                         append-to-body
+                                            :calculate-position="placePermissionDropdown"
                                             v-model="userForm.parent_id"
                                             :options="availableManagers"
                                             label="name"
@@ -1136,6 +1138,12 @@ watch(roles, (newRoles) => {
        instead of being cut off by the bottom bar / end of the page. */
     .extra-permissions-section {
         padding-bottom: 260px;
+    }
+
+    /* Add page (no extra-permissions section): same room below the last field, so the
+       Parent / Manager and Role lists can open below them like on the edit page. */
+    .user-form-page:not(:has(.extra-permissions-section)) {
+        padding-bottom: calc(78px + 260px + env(safe-area-inset-bottom, 0px));
     }
 
     /* Select on its own row, Assign full width below it — beside the select it sat

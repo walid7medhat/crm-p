@@ -26,23 +26,26 @@
                 @error="mobileAvatarFailed = true"
               >
               <span v-else class="lead-board-id__avatar lead-board-id__avatar--letter" aria-hidden="true">{{ leadBoardInitial }}</span>
-              <span class="lead-board-id__name">{{ leadBoardFirstName }} <span aria-hidden="true">👋</span></span>
             </button>
+            <!-- Page switch beside the photo (replaces the "name 👋" greeting). -->
+            <button
+              v-if="moduleHeaderTabs.length > 1"
+              type="button"
+              class="lead-board-switch lead-board-switch--pill"
+              aria-label="Switch view (Leads / Lead Pool)"
+              aria-haspopup="menu"
+              :aria-expanded="kanbanSwitchOpen ? 'true' : 'false'"
+              @click="toggleKanbanSwitch"
+            >
+              <span class="lead-board-switch__label">Leads</span>
+              <span class="kanban-mob-title-chev lead-board-switch__chev" aria-hidden="true">
+                <iconify-icon icon="lucide:chevron-down" />
+              </span>
+            </button>
+            <span v-else class="lead-board-switch lead-board-switch--pill lead-board-switch--static">Leads</span>
             <div class="kanban-mob-toolbar__actions">
               <UaeNationalDayBadge />
               <OwnerPulseButton />
-              <!-- The lead-board header replaces the title switcher, so keep a way into Lead Pool. -->
-              <button
-                v-if="moduleHeaderTabs.length > 1"
-                type="button"
-                class="lead-board-switch"
-                aria-label="Switch view (Leads / Lead Pool)"
-                aria-haspopup="menu"
-                :aria-expanded="kanbanSwitchOpen ? 'true' : 'false'"
-                @click="toggleKanbanSwitch"
-              >
-                <iconify-icon icon="lucide:layers" aria-hidden="true" />
-              </button>
               <button v-if="!isAccountant" type="button" class="lead-board-add" @click="handleKanbanCreateNew">Add Lead</button>
               <NotificationBell
                 ref="notificationBellMob"
@@ -5583,6 +5586,39 @@ body:has(.modal.show, [class*="modal-overlay"], .complete-fields-overlay, .date-
     cursor: pointer;
   }
 
+  /* "Leads ▾" pill: same look as the dropdown page title, sized for the busy lead header. */
+  .lead-board-switch.lead-board-switch--pill {
+    flex: 0 0 auto;
+    width: auto;
+    gap: 5px;
+    padding: 0 8px 0 12px;
+    border: 1px solid #e7dcfa;
+    border-radius: 999px;
+    background: linear-gradient(180deg, #faf7ff 0%, #f1eafd 100%);
+    box-shadow: 0 1px 2px rgba(42, 16, 72, 0.05), 0 2px 8px rgba(42, 16, 72, 0.04);
+    color: #1a1528;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+
+  /* No Lead Pool access: plain label, nothing to open. */
+  .lead-board-switch.lead-board-switch--static {
+    padding: 0 12px;
+    cursor: default;
+  }
+
+  .lead-board-switch--pill .lead-board-switch__chev {
+    width: 14px;
+    height: 14px;
+    font-size: 14px;
+  }
+
+  .lead-board-switch--pill[aria-expanded='true'] .lead-board-switch__chev {
+    transform: rotate(180deg);
+  }
+
   .navbar-header--lead-board .kanban-mob-notification :deep(.notification-bell-btn) {
     width: 30px;
     height: 30px;
@@ -5819,22 +5855,25 @@ body:has(.modal.show, [class*="modal-overlay"], .complete-fields-overlay, .date-
 
   /* Title that opens the view menu: tinted pill + chevron so it reads as a dropdown. */
   .kanban-mob-title-btn--menu {
-    gap: 6px;
-    padding: 6px 8px 6px 14px;
+    gap: 5px;
+    height: 30px;
+    padding: 0 8px 0 12px;
+    font-size: 14px;
+    letter-spacing: -0.01em;
     border-radius: 999px;
-    background: color-mix(in srgb, var(--color-primary, #6d28d9) 9%, #fff);
+    border: 1px solid #e7dcfa;
+    background: linear-gradient(180deg, #faf7ff 0%, #f1eafd 100%);
+    box-shadow: 0 1px 2px rgba(42, 16, 72, 0.05), 0 2px 8px rgba(42, 16, 72, 0.04);
   }
 
   .kanban-mob-title-chev {
     flex: 0 0 auto;
     display: inline-grid;
     place-items: center;
-    width: 22px;
-    height: 22px;
-    border-radius: 50%;
-    background: #fff;
+    width: 14px;
+    height: 14px;
     color: var(--color-primary, #6d28d9);
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+    opacity: 0.85;
     font-size: 14px;
     transition: transform 200ms ease;
   }
@@ -6015,37 +6054,68 @@ body:has(.modal.show, [class*="modal-overlay"], .complete-fields-overlay, .date-
 
   .kanban-switch-card {
     position: absolute;
-    top: 62px;
+    top: 60px;
     left: 50%;
     transform: translateX(-50%);
-    width: min(240px, calc(100vw - 48px));
-    padding: 6px;
-    border-radius: 18px;
-    background: #fff;
-    border: 1px solid #f0eaf6;
-    box-shadow: 0 18px 40px rgba(42, 16, 72, 0.16);
+    min-width: 176px;
+    max-width: min(220px, calc(100vw - 48px));
+    padding: 4px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.98);
+    border: 1px solid #eee8f6;
+    box-shadow: 0 12px 28px rgba(42, 16, 72, 0.14), 0 2px 6px rgba(42, 16, 72, 0.06);
     animation: kanban-switch-in 0.18s ease;
   }
 
+  /* Small pointer at the top, towards the title that opened the menu. */
+  .kanban-switch-card::before {
+    content: '';
+    position: absolute;
+    top: -6px;
+    left: 50%;
+    width: 10px;
+    height: 10px;
+    background: #fff;
+    border-left: 1px solid #eee8f6;
+    border-top: 1px solid #eee8f6;
+    border-radius: 2px 0 0 0;
+    transform: translateX(-50%) rotate(45deg);
+  }
+
+  /* Leads page: the "Leads ▾" pill sits on the left, next to the photo, so open the
+     menu under it with the pointer aimed at the pill. */
+  body:has(.navbar-header--lead-board) .kanban-switch-card {
+    left: 56px;
+    right: auto;
+    transform: none;
+    animation-name: kanban-switch-in-right;
+  }
+
+  body:has(.navbar-header--lead-board) .kanban-switch-card::before {
+    left: 30px;
+  }
+
   .kanban-switch-option {
+    position: relative;
     width: 100%;
-    min-height: 46px;
+    height: 36px;
     border: none;
-    border-radius: 14px;
+    border-radius: 10px;
     background: transparent;
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 0 12px;
-    color: #2a2140;
-    font-size: 14px;
+    gap: 8px;
+    padding: 0 10px 0 8px;
+    color: #3b3352;
+    font-size: 13px;
     font-weight: 600;
+    white-space: nowrap;
     cursor: pointer;
     transition: background-color 150ms ease, color 140ms ease, opacity 100ms ease;
   }
 
   .kanban-switch-option:hover:not(.is-active) {
-    background: #f6f1fb;
+    background: #f8f5fc;
   }
 
   .kanban-switch-option:active {
@@ -6053,25 +6123,27 @@ body:has(.modal.show, [class*="modal-overlay"], .complete-fields-overlay, .date-
   }
 
   .kanban-switch-option.is-active {
-    background: #f6f1fb;
+    background: #f3eefc;
     color: var(--color-primary);
   }
 
   .kanban-switch-option__icon {
-    width: 28px;
-    height: 28px;
-    border-radius: 10px;
-    background: #f6f1fa;
-    color: var(--color-primary);
+    width: 22px;
+    height: 22px;
+    border-radius: 7px;
+    background: transparent;
+    color: #8b84a0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 15px;
+    font-size: 13px;
     flex-shrink: 0;
   }
 
   .kanban-switch-option.is-active .kanban-switch-option__icon {
-    background: #efe4f8;
+    background: #fff;
+    color: var(--color-primary);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
   }
 
   .kanban-switch-option__label {
@@ -6081,7 +6153,7 @@ body:has(.modal.show, [class*="modal-overlay"], .complete-fields-overlay, .date-
 
   .kanban-switch-option__check {
     color: var(--color-primary);
-    font-size: 16px;
+    font-size: 13px;
   }
 }
 
@@ -6093,6 +6165,17 @@ body:has(.modal.show, [class*="modal-overlay"], .complete-fields-overlay, .date-
   to {
     opacity: 1;
     transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+
+@keyframes kanban-switch-in-right {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 
