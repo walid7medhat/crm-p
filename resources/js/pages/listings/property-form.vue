@@ -37,7 +37,10 @@
                 :options="saleRentOptions" 
                 placeholder="Select Sale or Rent"
               />
-              <div v-else class="plot-sale-note"><i class="ri-information-line" aria-hidden="true"></i> Plots are for sale only</div>
+              <div v-else class="plot-sale-lock" role="note">
+                  <span class="plot-sale-lock__value"><i class="ri-lock-2-line" aria-hidden="true"></i>Sale</span>
+                  <span class="plot-sale-lock__hint"><i class="ri-landscape-line" aria-hidden="true"></i>Plots are for sale only</span>
+                </div>
             </div>
             <div class="col-md-4">
               <label class="form-label">Hot Deal</label>
@@ -6747,5 +6750,53 @@ body.swal2-toast-shown  {
 </style>
 
 <style scoped>
-.plot-sale-note { display: inline-flex; align-items: center; gap: 6px; margin-top: 2px; padding: 8px 12px; border-radius: 10px; background: #f0f9ff; color: #0369a1; font-size: 13px; font-weight: 600; }
+/* Plots: the Sale/Rent field is replaced by a locked "Sale" field */
+.plot-sale-lock {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 8px 6px 14px;
+  border: 1px dashed #93c5fd;
+  border-radius: 12px;
+  background: linear-gradient(90deg, #f0f9ff, #fff);
+  animation: plotLockIn 0.3s ease-out;
+}
+.plot-sale-lock__value {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #0c4a6e;
+  font-size: 14px;
+  font-weight: 700;
+}
+.plot-sale-lock__value i {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  display: inline-grid;
+  place-items: center;
+  background: #e0f2fe;
+  color: #0369a1;
+  font-size: 14px;
+}
+.plot-sale-lock__hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #e0f2fe;
+  color: #0369a1;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+@media (max-width: 400px) {
+  .plot-sale-lock { flex-wrap: wrap; }
+}
+@keyframes plotLockIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .plot-sale-lock { animation: none; } }
 </style>
