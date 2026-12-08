@@ -11,7 +11,9 @@ use App\Models\OwnerPulseEvent;
 use App\Models\Stage;
 use App\Models\User;
 use App\Services\OwnerPulse\OwnerPulseRecorder;
+use App\Support\OwnerPulse\OwnerPulseAccess;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
@@ -190,6 +192,48 @@ class OwnerPulseTest extends TestCase
         $this->assertSame('After Close', $next->json('data.sections.0.items.0.client_name'));
     }
 
+    public function test_branch_permission_sees_only_its_own_branch(): void
+    {
+        Permission::findOrCreate(OwnerPulseAccess::BRANCH_PERMISSION, 'api');
+
+        // Tree: root (parent null) → branch nodes → agents.
+        $root = $this->makeUser('super_admin');
+        $dubai = $this->makeUser('admin', $root);
+        $abuDhabi = $this->makeUser('admin', $root);
+        $dubaiAgent = $this->makeUser('sales', $dubai);
+        $adAgent = $this->makeUser('sales', $abuDhabi);
+        config(['owner_pulse.owner_user_id' => $root->id]);
+
+        // No permission yet → no access.
+        $this->asUser($dubai)->getJson('/api/owner-pulse/pending')->assertForbidden();
+
+        $dubai->givePermissionTo(OwnerPulseAccess::BRANCH_PERMISSION);
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $dubai = $dubai->fresh();
+
+        $stages = $this->stages();
+        $dubaiLead = $this->lead($dubaiAgent, $stages['new'], ['lead_name' => 'Dubai Lead']);
+        LeadHistoryHelper::log($dubaiLead->id, ['action' => 'created', 'name' => 'Dubai Lead'], $dubaiAgent->id);
+        $adLead = $this->lead($adAgent, $stages['new'], ['lead_name' => 'Abu Dhabi Lead']);
+        LeadHistoryHelper::log($adLead->id, ['action' => 'created', 'name' => 'Abu Dhabi Lead'], $adAgent->id);
+
+        $branchNames = collect(
+            $this->asUser($dubai)->getJson('/api/owner-pulse')->assertOk()->json('data.sections.0.items')
+        )->pluck('client_name');
+        $this->assertTrue($branchNames->contains('Dubai Lead'));
+        $this->assertFalse($branchNames->contains('Abu Dhabi Lead'));
+
+        $this->asUser($dubai)->getJson("/api/owner-pulse/leads/{$dubaiLead->id}")->assertOk();
+        $this->asUser($dubai)->getJson("/api/owner-pulse/leads/{$adLead->id}")->assertNotFound();
+
+        // super_admin still sees both branches.
+        $allNames = collect(
+            $this->asUser($root)->getJson('/api/owner-pulse')->assertOk()->json('data.sections.0.items')
+        )->pluck('client_name');
+        $this->assertTrue($allNames->contains('Dubai Lead'));
+        $this->assertTrue($allNames->contains('Abu Dhabi Lead'));
+    }
+
     public function test_the_same_history_row_is_not_counted_twice(): void
     {
         $agent = $this->makeUser('sales');
@@ -268,12 +312,13 @@ class OwnerPulseTest extends TestCase
         return $this->withHeader('Authorization', 'Bearer '.JWTAuth::fromUser($user));
     }
 
-    private function makeUser(string $role): User
+    private function makeUser(string $role, ?User $parent = null): User
     {
         $roleModel = Role::query()->firstOrCreate(['name' => $role, 'guard_name' => 'api']);
         $user = User::factory()->create([
             'name' => $role.' '.uniqid(),
             'status' => 'active',
+            'parent_id' => $parent?->id,
         ]);
         $user->assignRole($roleModel);
         app(PermissionRegistrar::class)->forgetCachedPermissions();

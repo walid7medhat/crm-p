@@ -7,6 +7,8 @@ use App\Models\Lead;
 use App\Models\LeadComment;
 use App\Models\OwnerPulseAcknowledgement;
 use App\Models\OwnerPulseEvent;
+use App\Models\User;
+use App\Support\OwnerPulse\OwnerPulseAccess;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -137,17 +139,39 @@ class OwnerPulseBriefing
 
         $ackAt = null;
         $ackedId = 0;
+        $scope = null;
         if ($userId) {
             $row = OwnerPulseAcknowledgement::query()->where('user_id', $userId)->first();
             $ackAt = $row?->acknowledged_at;
             $ackedId = (int) ($row->through_event_id ?? 0);
+            $scope = $this->scopeFor($userId);
         }
 
         $through = $throughEventId ?? (int) OwnerPulseEvent::query()
             ->where('occurred_at', '<=', $snapshot)
             ->max('id');
 
-        return new UserCursor($snapshot, $ackAt, $ackedId, max($through, $ackedId));
+        return new UserCursor($snapshot, $ackAt, $ackedId, max($through, $ackedId), $scope);
+    }
+
+    /**
+     * Branch viewers (OwnerPulseAccess::BRANCH_PERMISSION): responsible-person ids of their
+     * branch. super_admin / owner: null (every lead).
+     *
+     * @return list<int>|null
+     */
+    public function scopeFor(int $userId): ?array
+    {
+        $user = User::query()->find($userId);
+
+        return $user ? OwnerPulseAccess::branchUserIds($user) : null;
+    }
+
+    /** May this viewer open this lead's details in Activity Update? */
+    public function leadInScope(Lead $lead, ?array $scopeUserIds): bool
+    {
+        return $scopeUserIds === null
+            || in_array((int) $lead->responsible_person_id, $scopeUserIds, true);
     }
 
     public function acknowledge(int $userId, Carbon $snapshot, int $throughEventId): Carbon
@@ -173,10 +197,13 @@ class OwnerPulseBriefing
 
     private function window(UserCursor $cursor): Builder
     {
+        $scope = $cursor->scopeUserIds;
+
         return OwnerPulseEvent::query()
             ->where('id', '>', $cursor->acknowledgedEventId)
             ->where('id', '<=', $cursor->throughEventId)
-            ->whereHas('lead');
+            // Branch viewers: only leads owned by someone in their branch.
+            ->whereHas('lead', fn ($q) => $scope === null ? $q : $q->whereIn('responsible_person_id', $scope));
     }
 
     /**

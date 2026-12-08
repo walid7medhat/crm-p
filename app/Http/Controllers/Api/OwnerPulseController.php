@@ -106,9 +106,17 @@ class OwnerPulseController extends Controller
         );
     }
 
+    /** Branch viewers only open leads of their own branch; super_admin / owner open any. */
     private function visibleLead(int $id): ?Lead
     {
-        return Lead::query()->find($id);
+        $lead = Lead::query()->find($id);
+        if (! $lead) {
+            return null;
+        }
+
+        $scope = $this->briefing->scopeFor((int) auth()->id());
+
+        return $this->briefing->leadInScope($lead, $scope) ? $lead : null;
     }
 
     private function category(mixed $value): ?string

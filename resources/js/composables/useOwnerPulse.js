@@ -31,9 +31,12 @@ function eligibility() {
   if (!user?.id) return 'no'
   const roles = Array.isArray(user.roles) ? user.roles : []
   const roleName = String(user.role_name || '').toLowerCase().replace(/\s+/g, '_')
+  const permissions = Array.isArray(user.permissions) ? user.permissions : []
   if (
     user.can_owner_pulse === true
     || Number(user.id) === 30
+    // Branch viewers: same modal, own branch's leads only (scoped server-side).
+    || permissions.includes('view-branch-activity-update')
     || roles.includes('super_admin')
     || roleName === 'super_admin'
   ) {
