@@ -789,7 +789,7 @@
             <div class="df-base__eyebrow">Deal value</div>
             <p class="df-base__help">
               {{ canManageCommissionDistribution
-                ? 'Enter the deal amount and commission rate. Distribution below is optional.'
+                ? 'Enter the deal amount, then a commission percent or a fixed amount. Either one fills in the other.'
                 : 'Enter the deal amount and commission rate.' }}
             </p>
           </div>
@@ -810,13 +810,14 @@
               <label class="df-base__label">Deal commission</label>
               <div class="df-base__affix" :class="{ 'is-invalid': showErrors && fieldErrors.deal_commission }">
                 <input
-                  v-model="form.deal_commission"
+                  :value="shownDealCommission"
                   type="number"
                   min="0"
                   max="100"
                   step="0.01"
                   placeholder="e.g. 5"
                   class="df-base__input"
+                  @input="onDealCommissionTyped"
                 />
                 <span class="df-base__suffix">%</span>
               </div>
@@ -833,6 +834,7 @@
           :users="users"
           :default-user-id="form.responsible_person_id"
           @update:model-value="onCommissionDistributionUpdate"
+          @update:deal-commission="onDealCommissionFromDistribution"
         />
       </div>
     </section>
@@ -966,8 +968,63 @@ function onMoneyKeypress(e) {
   if (!/^\d$/.test(e.key)) e.preventDefault()
 }
 
+// Two updates can arrive in the same keystroke (percent + distribution). The form
+// prop is still the previous object until the parent re-renders, so the second
+// replace must build on the first or the new commission percent is dropped.
+let pendingForm = null
+let pendingFormClear = false
+function patchForm(partial) {
+  const base = pendingForm || form.value || {}
+  pendingForm = { ...base, ...partial }
+  form.value = pendingForm
+  if (!pendingFormClear) {
+    pendingFormClear = true
+    queueMicrotask(() => {
+      pendingForm = null
+      pendingFormClear = false
+    })
+  }
+}
+
+function parseFormMoney(raw) {
+  const n = Number(String(raw ?? '').replace(/,/g, ''))
+  return Number.isFinite(n) ? n : 0
+}
+
+function commissionPercentFromDistribution(dist, base) {
+  if (!dist || dist.gross_input_mode !== 'amount' || !(base > 0)) return null
+  const fixed = Number(dist.gross_fixed_amount)
+  if (!Number.isFinite(fixed)) return null
+  return Math.min(100, Math.max(0, Math.round((fixed / base) * 10000) / 100))
+}
+
+const shownDealCommission = computed(() => {
+  const base = parseFormMoney(form.value?.deal_total_amount)
+  const fromAmount = commissionPercentFromDistribution(form.value?.commission_distribution, base)
+  if (fromAmount !== null) return fromAmount
+  const current = form.value?.deal_commission
+  return current == null ? '' : current
+})
+
+function onDealCommissionTyped(e) {
+  const raw = e.target.value
+  const patch = { deal_commission: raw }
+  const dist = form.value?.commission_distribution
+  if (dist?.gross_input_mode === 'amount') {
+    patch.commission_distribution = { ...dist, gross_input_mode: 'percent' }
+  }
+  patchForm(patch)
+}
+
 function onCommissionDistributionUpdate(value) {
-  form.value = { ...form.value, commission_distribution: value }
+  const patch = { commission_distribution: value }
+  const pct = commissionPercentFromDistribution(value, parseFormMoney((pendingForm || form.value)?.deal_total_amount))
+  if (pct !== null) patch.deal_commission = pct
+  patchForm(patch)
+}
+
+function onDealCommissionFromDistribution(value) {
+  patchForm({ deal_commission: value })
 }
 
 function getBudgetTriggerElement() {

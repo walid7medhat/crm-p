@@ -1457,7 +1457,7 @@
                       <div class="df-base__eyebrow">Deal value</div>
                       <p class="df-base__help">
                         {{ canManageCommissionDistribution
-                          ? 'Enter the deal amount and commission rate. Distribution below is optional.'
+                          ? 'Enter the deal amount, then a commission percent or a fixed amount. Either one fills in the other.'
                           : 'Enter the deal amount and commission rate.' }}
                       </p>
                     </div>
@@ -1488,13 +1488,14 @@
                         </label>
                         <div class="df-base__affix" :class="{ 'is-invalid': isFieldInvalid('deal_commission') }">
                           <input
-                            v-model="formData.deal_commission"
+                            :value="shownDealCommission"
                             type="number"
                             min="0"
                             max="100"
                             step="0.01"
                             placeholder="e.g. 5"
                             class="df-base__input"
+                            @input="onDealCommissionTyped"
                           />
                           <span class="df-base__suffix">%</span>
                         </div>
@@ -1505,11 +1506,12 @@
                   <CommissionDistributionSection
                     v-if="canManageCommissionDistribution && (shouldShowField('deal_total_amount') || shouldShowField('deal_commission'))"
                     :model-value="formData.commission_distribution"
-                    :deal-amount="formData.deal_total_amount"
+                    :deal-amount="displayedDealAmount || formData.deal_total_amount"
                     :deal-commission="formData.deal_commission"
                     :users="users"
                     :default-user-id="formData.responsible_person_id || currentDealData?.responsible_person_id"
-                    @update:model-value="(v) => { formData.commission_distribution = v }"
+                    @update:model-value="onCommissionDistributionUpdate"
+                    @update:deal-commission="(v) => { formData.deal_commission = v }"
                   />
                 </div>
               </div>
@@ -2404,6 +2406,37 @@ const displayedDealAmount = computed(() => {
     ? (formData.value.deal_total_amount ?? '')
     : computedTotalAmount.value
 })
+
+function commissionPercentFromAmount(dist, base) {
+  if (!dist || dist.gross_input_mode !== 'amount' || !(base > 0)) return null
+  const fixed = Number(dist.gross_fixed_amount)
+  if (!Number.isFinite(fixed)) return null
+  return Math.min(100, Math.max(0, Math.round((fixed / base) * 10000) / 100))
+}
+
+const shownDealCommission = computed(() => {
+  const base = parseDealAmountNumeric(displayedDealAmount.value || formData.value?.deal_total_amount)
+  const fromAmount = commissionPercentFromAmount(formData.value?.commission_distribution, base)
+  if (fromAmount !== null) return fromAmount
+  const current = formData.value?.deal_commission
+  return current == null ? '' : current
+})
+
+function onDealCommissionTyped(e) {
+  const raw = e.target.value
+  formData.value.deal_commission = raw
+  const dist = formData.value.commission_distribution
+  if (dist?.gross_input_mode === 'amount') {
+    formData.value.commission_distribution = { ...dist, gross_input_mode: 'percent' }
+  }
+}
+
+function onCommissionDistributionUpdate(value) {
+  formData.value.commission_distribution = value
+  const base = parseDealAmountNumeric(displayedDealAmount.value || formData.value?.deal_total_amount)
+  const pct = commissionPercentFromAmount(value, base)
+  if (pct !== null) formData.value.deal_commission = pct
+}
 
 function parseDealAmountNumeric(raw) {
   return Number(String(raw ?? '').replace(/,/g, '').trim())

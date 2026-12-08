@@ -158,6 +158,12 @@ class DealCommissionDistribution
         return true;
     }
 
+    /** "amount" keeps a typed AED figure; anything else is a percent. */
+    private static function inputMode($value): string
+    {
+        return $value === 'amount' ? 'amount' : 'percent';
+    }
+
     /** Number from a raw value; "200,000.00" â†’ 200000.0 ((float) would give 200). */
     private static function num($value): float
     {
@@ -186,20 +192,31 @@ class DealCommissionDistribution
                 'name' => isset($agent['name']) ? (string) $agent['name'] : '',
                 'split_percent' => round(self::num($agent['split_percent'] ?? 0), 2),
                 'amount' => round(self::num($agent['amount'] ?? 0), 2),
+                'input_mode' => self::inputMode($agent['input_mode'] ?? null),
             ];
         }
 
         // Store the agent's name too, so the saved breakdown reads on its own.
         $agents = self::fillAgentNames($agents);
 
+        $oiaMode = $raw['oia_mode'] ?? 'derived';
+        if (!in_array($oiaMode, ['derived', 'percent', 'amount'], true)) {
+            $oiaMode = 'derived';
+        }
+
         return [
             'gross_amount' => round(self::num($raw['gross_amount'] ?? 0), 2),
+            'gross_input_mode' => self::inputMode($raw['gross_input_mode'] ?? null),
+            'gross_fixed_amount' => round(self::num($raw['gross_fixed_amount'] ?? $raw['gross_amount'] ?? 0), 2),
+            'oia_mode' => $oiaMode,
+            'oia_value' => round(self::num($raw['oia_value'] ?? 0), 2),
             'external_agency' => [
                 'enabled' => (bool) ($agencyIn['enabled'] ?? false),
                 'name' => (string) ($agencyIn['name'] ?? ''),
                 'representing' => (string) ($agencyIn['representing'] ?? ''),
                 'split_percent' => round(self::num($agencyIn['split_percent'] ?? 0), 2),
                 'amount' => round(self::num($agencyIn['amount'] ?? 0), 2),
+                'input_mode' => self::inputMode($agencyIn['input_mode'] ?? null),
                 'referral' => (string) ($agencyIn['referral'] ?? ''),
                 'mou_issued_by' => (string) ($agencyIn['mou_issued_by'] ?? ''),
             ],

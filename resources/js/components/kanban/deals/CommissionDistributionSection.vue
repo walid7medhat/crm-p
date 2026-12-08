@@ -1,21 +1,89 @@
 <template>
   <div class="df-commission">
-    <!-- Live summary -->
+    <p class="df-mode-hint">Type a percent or a fixed amount — the other side calculates automatically.</p>
+
+    <!-- Each tile accepts a percent or a fixed amount. The other side follows. -->
     <div class="df-kpi-strip">
       <div class="df-kpi df-kpi--gross">
         <span class="df-kpi__label">Gross commission</span>
-        <span class="df-kpi__value">{{ formatMoney(grossAmount) }}</span>
-        <span class="df-kpi__unit">AED</span>
+        <div class="df-kpi__pair">
+          <div class="df-affix">
+            <MoneyInput
+              :model-value="grossAmount"
+              class="df-input"
+              placeholder="0"
+              @update:model-value="onGrossAmount"
+            />
+            <span class="df-affix__suffix">AED</span>
+          </div>
+          <div class="df-affix df-affix--pct">
+            <input
+              :value="draftValue('gross-pct', grossPercent)"
+              type="text"
+              inputmode="decimal"
+              class="df-input"
+              placeholder="0"
+              @focus="onDraftFocus('gross-pct', grossPercent)"
+              @input="onGrossPercentInput"
+              @blur="onGrossPercentBlur"
+            />
+            <span class="df-affix__suffix">%</span>
+          </div>
+        </div>
       </div>
       <div class="df-kpi df-kpi--out">
         <span class="df-kpi__label">Distributed</span>
-        <span class="df-kpi__value">{{ formatMoney(distributedTotal) }}</span>
-        <span class="df-kpi__unit">AED</span>
+        <div class="df-kpi__pair">
+          <div class="df-affix">
+            <MoneyInput
+              :model-value="distributedTotal"
+              class="df-input"
+              placeholder="0"
+              @update:model-value="onDistributedAmount"
+            />
+            <span class="df-affix__suffix">AED</span>
+          </div>
+          <div class="df-affix df-affix--pct">
+            <input
+              :value="draftValue('dist-pct', distributedPercent)"
+              type="text"
+              inputmode="decimal"
+              class="df-input"
+              placeholder="0"
+              @focus="onDraftFocus('dist-pct', distributedPercent)"
+              @input="onDistributedPercentInput"
+              @blur="onDraftBlur('dist-pct')"
+            />
+            <span class="df-affix__suffix">%</span>
+          </div>
+        </div>
       </div>
       <div class="df-kpi df-kpi--oia" :class="{ 'is-warn': oiaRetained < -0.01 }">
         <span class="df-kpi__label">OIA retained</span>
-        <span class="df-kpi__value">{{ formatMoney(oiaRetained) }}</span>
-        <span class="df-kpi__unit">AED</span>
+        <div class="df-kpi__pair">
+          <div class="df-affix">
+            <MoneyInput
+              :model-value="oiaRetained"
+              class="df-input"
+              placeholder="0"
+              @update:model-value="onOiaAmount"
+            />
+            <span class="df-affix__suffix">AED</span>
+          </div>
+          <div class="df-affix df-affix--pct">
+            <input
+              :value="draftValue('oia-pct', oiaPercent)"
+              type="text"
+              inputmode="decimal"
+              class="df-input"
+              placeholder="0"
+              @focus="onDraftFocus('oia-pct', oiaPercent)"
+              @input="onOiaPercentInput"
+              @blur="onDraftBlur('oia-pct')"
+            />
+            <span class="df-affix__suffix">%</span>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -41,7 +109,7 @@
           </div>
           <div>
             <div class="df-card__title">External agency</div>
-            <div class="df-card__sub">Optional · % of gross</div>
+            <div class="df-card__sub">Optional · % of gross or a fixed amount</div>
           </div>
         </div>
         <label class="df-switch">
@@ -83,22 +151,27 @@
             <label class="df-label">Split of gross</label>
             <div class="df-affix">
               <input
-                v-model.number="local.external_agency.split_percent"
-                type="number"
-                min="0"
-                max="100"
-                step="0.01"
+                :value="draftValue('ext-pct', externalPercent)"
+                type="text"
+                inputmode="decimal"
                 class="df-input"
                 placeholder="0"
-                @input="emitUpdate"
+                @focus="onDraftFocus('ext-pct', externalPercent)"
+                @input="onExternalPercentInput"
+                @blur="onDraftBlur('ext-pct')"
               />
               <span class="df-affix__suffix">%</span>
             </div>
           </div>
           <div class="df-field">
             <label class="df-label">Agency amount</label>
-            <div class="df-affix df-affix--readonly">
-              <input :value="formatMoney(externalAmount)" type="text" class="df-input" readonly tabindex="-1" />
+            <div class="df-affix">
+              <MoneyInput
+                :model-value="externalAmount"
+                class="df-input"
+                placeholder="0"
+                @update:model-value="onExternalAmount"
+              />
               <span class="df-affix__suffix">AED</span>
             </div>
           </div>
@@ -218,19 +291,24 @@
             </div>
             <div class="df-affix">
               <input
-                v-model.number="agent.split_percent"
-                type="number"
-                min="0"
-                max="100"
-                step="0.01"
+                :value="draftValue('agent-pct-' + index, agentPercent(agent))"
+                type="text"
+                inputmode="decimal"
                 class="df-input"
                 placeholder="0"
-                @input="emitUpdate"
+                @focus="onDraftFocus('agent-pct-' + index, agentPercent(agent))"
+                @input="onAgentPercentInput(index, $event)"
+                @blur="onDraftBlur('agent-pct-' + index)"
               />
               <span class="df-affix__suffix">%</span>
             </div>
-            <div class="df-affix df-affix--readonly">
-              <input :value="formatMoney(agentAmount(agent))" type="text" class="df-input" readonly tabindex="-1" />
+            <div class="df-affix">
+              <MoneyInput
+                :model-value="agentAmount(agent)"
+                class="df-input"
+                placeholder="0"
+                @update:model-value="(v) => onAgentAmount(index, v)"
+              />
               <span class="df-affix__suffix">AED</span>
             </div>
             <button
@@ -245,8 +323,12 @@
         </div>
 
         <div v-if="agentSplitWarning" class="df-alert" :class="agentSplitWarningClass">
-          <iconify-icon :icon="agentsPercentTotal > 100.01 ? 'lucide:alert-circle' : 'lucide:info'" />
+          <iconify-icon :icon="agentsOverAllocated ? 'lucide:alert-circle' : 'lucide:info'" />
           {{ agentSplitWarning }}
+        </div>
+        <div v-if="unassignedAmount > 0.009" class="df-alert is-info">
+          <iconify-icon icon="lucide:info" />
+          {{ formatMoney(unassignedAmount) }} AED of the distributed amount is not assigned to an agency or agent yet.
         </div>
       </div>
     </div>
@@ -258,6 +340,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import vSelect from 'vue-select'
 import 'vue-select/dist/vue-select.css'
 import api from '@/plugins/axios'
+import MoneyInput from '@/components/common/MoneyInput.vue'
 
 const DEFAULT_AVATAR = 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQz_em9Ua12dTx64KMpyFSdH1sbuA2Ud5BKxQ&s'
 
@@ -269,7 +352,7 @@ const props = defineProps({
   defaultUserId: { type: [Number, String], default: null },
 })
 
-const emit = defineEmits(['update:modelValue'])
+const emit = defineEmits(['update:modelValue', 'update:dealCommission'])
 
 const searchableUsers = ref([])
 const agentSearchLoading = ref(false)
@@ -294,8 +377,29 @@ function rememberUser(user) {
 }
 
 function agentLabel(user) {
-  if (!user) return ''
-  return user.name || user.display_name || user.email || `User #${user.id}`
+  if (user == null || user === '') return ''
+  if (typeof user === 'number' || typeof user === 'string') {
+    const id = Number(user)
+    const known = knownUsersById[id]
+    if (known) return agentLabel(known)
+    const row = local.agents.find((a) => Number(a.user_id) === id)
+    if (row?.name) return row.name
+    return Number.isFinite(id) && id > 0 ? `User #${id}` : ''
+  }
+  const named = user.name || user.display_name || user.email
+  if (named) return String(named)
+  const id = Number(user.id ?? user.label)
+  if (Number.isFinite(id) && id > 0) {
+    const known = knownUsersById[id]
+    if (known && known !== user) {
+      const knownName = known.name || known.display_name || known.email
+      if (knownName) return String(knownName)
+    }
+    const row = local.agents.find((a) => Number(a.user_id) === id)
+    if (row?.name) return row.name
+    return `User #${id}`
+  }
+  return user.label ? String(user.label) : ''
 }
 
 function agentAvatar(user) {
@@ -335,13 +439,10 @@ function agentOptionsForRow(index) {
   const currentId = Number(local.agents[index]?.user_id)
   if (Number.isFinite(currentId) && currentId > 0 && !map.has(currentId)) {
     const known = knownUsersById[currentId]
-    if (known) map.set(currentId, known)
-    else if (local.agents[index]?.name) {
-      map.set(currentId, {
-        id: currentId,
-        name: local.agents[index].name,
-      })
-    }
+    map.set(currentId, known || {
+      id: currentId,
+      name: local.agents[index]?.name || `User #${currentId}`,
+    })
   }
   return Array.from(map.values())
 }
@@ -398,13 +499,27 @@ function onAgentIdChange(index, id) {
   emitUpdate()
 }
 
+function inputMode(value) {
+  return value === 'amount' ? 'amount' : 'percent'
+}
+
+function oiaMode(value) {
+  return value === 'amount' || value === 'percent' ? value : 'derived'
+}
+
 function emptyDistribution() {
   return {
+    gross_input_mode: 'percent',
+    gross_fixed_amount: 0,
+    oia_mode: 'derived',
+    oia_value: 0,
     external_agency: {
       enabled: false,
       name: '',
       representing: '',
       split_percent: 0,
+      amount: 0,
+      input_mode: 'percent',
       referral: '',
       mou_issued_by: '',
     },
@@ -415,18 +530,29 @@ function emptyDistribution() {
 function normalizeIncoming(value) {
   const base = emptyDistribution()
   if (!value || typeof value !== 'object') return base
+  const agency = value.external_agency || {}
   return {
+    gross_input_mode: inputMode(value.gross_input_mode),
+    gross_fixed_amount: value.gross_fixed_amount != null && value.gross_fixed_amount !== ''
+      ? Number(value.gross_fixed_amount)
+      : Number(value.gross_amount || 0),
+    oia_mode: oiaMode(value.oia_mode),
+    oia_value: Number(value.oia_value || 0),
     external_agency: {
       ...base.external_agency,
-      ...(value.external_agency || {}),
-      enabled: !!(value.external_agency && value.external_agency.enabled),
-      split_percent: Number(value.external_agency?.split_percent || 0),
+      ...agency,
+      enabled: !!agency.enabled,
+      split_percent: Number(agency.split_percent || 0),
+      amount: Number(agency.amount || 0),
+      input_mode: inputMode(agency.input_mode),
     },
     agents: Array.isArray(value.agents)
       ? value.agents.map((a) => ({
           user_id: a.user_id ?? null,
           name: a.name || '',
           split_percent: Number(a.split_percent || 0),
+          amount: Number(a.amount || 0),
+          input_mode: inputMode(a.input_mode),
         }))
       : [],
   }
@@ -443,12 +569,52 @@ watch(
     if (nextJson === lastEmittedJson) return
     syncingFromParent = true
     const next = normalizeIncoming(val)
+    local.gross_input_mode = next.gross_input_mode
+    local.gross_fixed_amount = next.gross_fixed_amount
+    local.oia_mode = next.oia_mode
+    local.oia_value = next.oia_value
     local.external_agency = next.external_agency
     local.agents = next.agents
     syncingFromParent = false
   },
   { deep: true }
 )
+
+const drafts = reactive({})
+
+function round2(n) {
+  return Math.round((Number(n) || 0) * 100) / 100
+}
+
+function formatMoney(n) {
+  const v = round2(n)
+  return v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
+
+function formatPctInput(n) {
+  const v = round2(n)
+  return Number.isFinite(v) ? String(v) : ''
+}
+
+function parseLoose(raw) {
+  if (raw === null || raw === undefined) return null
+  const s = String(raw).replace(/,/g, '').trim()
+  if (s === '' || s === '.' || s === '-' || s === '-.') return null
+  const n = Number(s)
+  return Number.isFinite(n) ? n : null
+}
+
+function draftValue(key, current) {
+  return Object.prototype.hasOwnProperty.call(drafts, key) ? drafts[key] : formatPctInput(current)
+}
+
+function onDraftFocus(key, current) {
+  drafts[key] = formatPctInput(current)
+}
+
+function onDraftBlur(key) {
+  delete drafts[key]
+}
 
 const numericAmount = computed(() => {
   const raw = String(props.dealAmount ?? '').replace(/,/g, '')
@@ -461,23 +627,61 @@ const numericCommission = computed(() => {
   return Number.isFinite(n) ? n : 0
 })
 
-const grossAmount = computed(() =>
-  round2(numericAmount.value * numericCommission.value / 100)
-)
+const grossPercent = computed(() => {
+  if (local.gross_input_mode === 'amount' && numericAmount.value > 0) {
+    return Math.min(100, round2(local.gross_fixed_amount / numericAmount.value * 100))
+  }
+  return numericCommission.value
+})
+
+const grossAmount = computed(() => {
+  if (local.gross_input_mode === 'amount') return round2(local.gross_fixed_amount)
+  return round2(numericAmount.value * numericCommission.value / 100)
+})
+
+const externalPercent = computed(() => {
+  if (local.external_agency.input_mode === 'amount') {
+    const gross = grossAmount.value
+    if (gross <= 0) return Number(local.external_agency.split_percent) || 0
+    return round2((Number(local.external_agency.amount) || 0) / gross * 100)
+  }
+  return Number(local.external_agency.split_percent) || 0
+})
 
 const externalAmount = computed(() => {
   if (!local.external_agency.enabled) return 0
-  const pct = Number(local.external_agency.split_percent) || 0
-  return round2(grossAmount.value * pct / 100)
+  if (local.external_agency.input_mode === 'amount') return round2(local.external_agency.amount)
+  return round2(grossAmount.value * (Number(local.external_agency.split_percent) || 0) / 100)
 })
 
-const availableAfterAgency = computed(() =>
-  round2(Math.max(0, grossAmount.value - externalAmount.value))
-)
+const oiaReservedRaw = computed(() => {
+  if (local.oia_mode === 'amount') return round2(local.oia_value)
+  if (local.oia_mode === 'percent') return round2(grossAmount.value * (Number(local.oia_value) || 0) / 100)
+  return null
+})
+
+const agentPool = computed(() => {
+  const gross = grossAmount.value
+  const ext = externalAmount.value
+  const afterAgency = Math.max(0, gross - ext)
+  if (oiaReservedRaw.value === null) return round2(afterAgency)
+  const reserved = Math.max(0, Math.min(oiaReservedRaw.value, afterAgency))
+  return round2(afterAgency - reserved)
+})
+
+const availableAfterAgency = computed(() => agentPool.value)
+
+function agentPercent(agent) {
+  if (!agent || agent.input_mode !== 'amount') return Number(agent?.split_percent) || 0
+  const pool = agentPool.value
+  if (pool <= 0) return Number(agent.split_percent) || 0
+  return round2((Number(agent.amount) || 0) / pool * 100)
+}
 
 function agentAmount(agent) {
-  const pct = Number(agent.split_percent) || 0
-  return round2(availableAfterAgency.value * pct / 100)
+  if (!agent) return 0
+  if (agent.input_mode === 'amount') return round2(agent.amount)
+  return round2(agentPool.value * (Number(agent.split_percent) || 0) / 100)
 }
 
 const agentsTotal = computed(() =>
@@ -485,22 +689,44 @@ const agentsTotal = computed(() =>
 )
 
 const agentsPercentTotal = computed(() =>
-  round2(local.agents.reduce((sum, a) => sum + (Number(a.split_percent) || 0), 0))
+  round2(local.agents.reduce((sum, a) => sum + agentPercent(a), 0))
 )
 
-const oiaRetained = computed(() =>
-  round2(availableAfterAgency.value - agentsTotal.value)
-)
+const oiaRetained = computed(() => {
+  const gross = grossAmount.value
+  const ext = externalAmount.value
+  const agents = agentsTotal.value
+  const used = round2(ext + agents)
+  if (oiaReservedRaw.value === null) return round2(gross - used)
+  const afterAgency = Math.max(0, gross - ext)
+  const reserved = Math.max(0, Math.min(oiaReservedRaw.value, afterAgency))
+  if (used > round2(gross - reserved) + 0.009) return round2(gross - used)
+  return round2(reserved)
+})
 
-const distributedTotal = computed(() =>
-  round2(externalAmount.value + agentsTotal.value)
-)
+const distributedTotal = computed(() => round2(grossAmount.value - oiaRetained.value))
+
+const distributedPercent = computed(() => {
+  if (grossAmount.value <= 0) return 0
+  return round2(distributedTotal.value / grossAmount.value * 100)
+})
+
+const oiaPercent = computed(() => {
+  if (grossAmount.value <= 0) return 0
+  return round2(oiaRetained.value / grossAmount.value * 100)
+})
+
+const unassignedAmount = computed(() => {
+  if (local.oia_mode === 'derived') return 0
+  const gap = round2(distributedTotal.value - externalAmount.value - agentsTotal.value)
+  return gap > 0.009 ? gap : 0
+})
 
 const barAgencyPct = computed(() => pctOfGross(externalAmount.value))
-const barAgentsPct = computed(() => pctOfGross(agentsTotal.value))
+const barAgentsPct = computed(() => pctOfGross(Math.max(0, distributedTotal.value - externalAmount.value)))
 const barOiaPct = computed(() => {
   if (grossAmount.value <= 0) return 0
-  return Math.max(0, 100 - barAgencyPct.value - barAgentsPct.value)
+  return Math.max(0, round2(100 - barAgencyPct.value - barAgentsPct.value))
 })
 
 function pctOfGross(amount) {
@@ -508,28 +734,184 @@ function pctOfGross(amount) {
   return Math.min(100, round2((amount / grossAmount.value) * 100))
 }
 
+const agentsOverAllocated = computed(() =>
+  agentsPercentTotal.value > 100.01 || agentsTotal.value > agentPool.value + 0.009
+)
+
 const agentSplitWarning = computed(() => {
   if (!local.agents.length) return ''
-  if (agentsPercentTotal.value > 100.01) {
-    return `Agent splits total ${agentsPercentTotal.value}% — cannot exceed 100% of remaining.`
+  if (agentsOverAllocated.value) {
+    return `Agent splits total ${formatMoney(agentsTotal.value)} AED (${agentsPercentTotal.value}%) — cannot exceed the remaining ${formatMoney(agentPool.value)} AED.`
   }
-  if (agentsPercentTotal.value > 0 && agentsPercentTotal.value < 99.99) {
+  if (local.oia_mode === 'derived' && agentsPercentTotal.value > 0 && agentsPercentTotal.value < 99.99) {
     return `${round2(100 - agentsPercentTotal.value)}% unallocated stays with OIA.`
   }
   return ''
 })
 
 const agentSplitWarningClass = computed(() =>
-  agentsPercentTotal.value > 100.01 ? 'is-danger' : 'is-info'
+  agentsOverAllocated.value ? 'is-danger' : 'is-info'
 )
 
-function round2(n) {
-  return Math.round((Number(n) || 0) * 100) / 100
+let lastEmittedCommission = null
+
+function emitCommission(pct) {
+  const capped = Math.min(100, Math.max(0, round2(pct)))
+  lastEmittedCommission = capped
+  emit('update:dealCommission', capped)
 }
 
-function formatMoney(n) {
-  const v = round2(n)
-  return v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+function onGrossAmount(val) {
+  const base = numericAmount.value
+  let amount = Math.max(0, round2(val))
+  if (base > 0 && amount > base) amount = round2(base)
+  local.gross_input_mode = 'amount'
+  local.gross_fixed_amount = amount
+  if (base > 0) emitCommission(amount / base * 100)
+  emitUpdate()
+}
+
+function onGrossPercentInput(e) {
+  drafts['gross-pct'] = e.target.value
+  const n = parseLoose(e.target.value)
+  if (n === null) return
+  local.gross_input_mode = 'percent'
+  emitCommission(n)
+  emitUpdate()
+}
+
+function onGrossPercentBlur() {
+  if (parseLoose(drafts['gross-pct']) === null) {
+    local.gross_input_mode = 'percent'
+    emitCommission(0)
+    emitUpdate()
+  }
+  delete drafts['gross-pct']
+}
+
+function onExternalPercentInput(e) {
+  drafts['ext-pct'] = e.target.value
+  const n = parseLoose(e.target.value)
+  if (n === null) return
+  local.external_agency.input_mode = 'percent'
+  local.external_agency.split_percent = round2(Math.max(0, n))
+  emitUpdate()
+}
+
+function onExternalAmount(val) {
+  const amount = Math.max(0, round2(val))
+  const gross = grossAmount.value
+  local.external_agency.input_mode = 'amount'
+  local.external_agency.amount = amount
+  local.external_agency.split_percent = gross > 0 ? round2(amount / gross * 100) : 0
+  emitUpdate()
+}
+
+function onAgentPercentInput(index, e) {
+  const key = 'agent-pct-' + index
+  drafts[key] = e.target.value
+  const n = parseLoose(e.target.value)
+  if (n === null) return
+  const agent = local.agents[index]
+  if (!agent) return
+  agent.input_mode = 'percent'
+  agent.split_percent = round2(Math.max(0, n))
+  agent.amount = agentAmount(agent)
+  emitUpdate()
+}
+
+function onAgentAmount(index, val) {
+  const agent = local.agents[index]
+  if (!agent) return
+  const amount = Math.max(0, round2(val))
+  const pool = agentPool.value
+  agent.input_mode = 'amount'
+  agent.amount = amount
+  agent.split_percent = pool > 0 ? round2(amount / pool * 100) : 0
+  emitUpdate()
+}
+
+function currentAgentWeights() {
+  return local.agents.map((agent) => {
+    const amt = agent.input_mode === 'amount'
+      ? round2(agent.amount)
+      : round2(agentPool.value * (Number(agent.split_percent) || 0) / 100)
+    return amt > 0 ? amt : 0
+  })
+}
+
+function writeExternalAmount(amount, mode) {
+  const gross = grossAmount.value
+  const amt = Math.max(0, round2(amount))
+  local.external_agency.input_mode = mode === 'amount' ? 'amount' : 'percent'
+  local.external_agency.amount = amt
+  local.external_agency.split_percent = gross > 0 ? round2(amt / gross * 100) : 0
+}
+
+function fillAgents(pool, weights) {
+  const sumW = weights.reduce((sum, w) => sum + w, 0)
+  const budget = Math.max(0, round2(pool))
+  local.agents.forEach((agent, i) => {
+    const share = sumW > 0 ? weights[i] / sumW : (i === 0 ? 1 : 0)
+    agent.input_mode = 'percent'
+    agent.split_percent = round2(share * 100)
+    agent.amount = round2(budget * share)
+  })
+  if (!local.agents.length) return
+  const pctSum = round2(local.agents.reduce((sum, agent) => sum + (Number(agent.split_percent) || 0), 0))
+  const drift = round2(100 - pctSum)
+  if (Math.abs(drift) >= 0.01) {
+    const last = local.agents[local.agents.length - 1]
+    last.split_percent = round2((Number(last.split_percent) || 0) + drift)
+    last.amount = round2(budget * last.split_percent / 100)
+  }
+}
+
+function applyOiaTarget(targetOia, mode) {
+  const gross = grossAmount.value
+  const weights = currentAgentWeights()
+  let ext = externalAmount.value
+  let oia = Math.max(0, round2(targetOia))
+  if (oia > gross) oia = round2(Math.max(0, gross))
+  if (local.external_agency.enabled && ext + oia > gross + 0.009) {
+    ext = round2(Math.max(0, gross - oia))
+    writeExternalAmount(ext, mode)
+  } else if (!local.external_agency.enabled) {
+    ext = 0
+  }
+  local.oia_mode = mode === 'amount' ? 'amount' : 'percent'
+  local.oia_value = local.oia_mode === 'percent'
+    ? (gross > 0 ? round2(oia / gross * 100) : 0)
+    : round2(oia)
+  const pool = Math.max(0, round2(gross - ext - oia))
+  fillAgents(pool, weights)
+  emitUpdate()
+}
+
+function onDistributedAmount(val) {
+  const gross = grossAmount.value
+  const dist = Math.max(0, Math.min(round2(val), Math.max(0, gross)))
+  applyOiaTarget(round2(gross - dist), 'amount')
+}
+
+function onDistributedPercentInput(e) {
+  drafts['dist-pct'] = e.target.value
+  const n = parseLoose(e.target.value)
+  if (n === null) return
+  const pct = Math.min(100, Math.max(0, n))
+  applyOiaTarget(grossAmount.value * (100 - pct) / 100, 'percent')
+}
+
+function onOiaAmount(val) {
+  applyOiaTarget(val, 'amount')
+}
+
+function onOiaPercentInput(e) {
+  drafts['oia-pct'] = e.target.value
+  const n = parseLoose(e.target.value)
+  if (n === null) return
+  const pct = Math.min(100, Math.max(0, n))
+  applyOiaTarget(grossAmount.value * pct / 100, 'percent')
 }
 
 function buildPayload() {
@@ -540,19 +922,25 @@ function buildPayload() {
     return {
       user_id: a.user_id ? Number(a.user_id) : null,
       name: a.name || (user ? agentLabel(user) : ''),
-      split_percent: Number(a.split_percent) || 0,
+      split_percent: round2(agentPercent(a)),
       amount: agentAmount(a),
+      input_mode: a.input_mode === 'amount' ? 'amount' : 'percent',
     }
   })
 
   return {
     gross_amount: grossAmount.value,
+    gross_input_mode: local.gross_input_mode === 'amount' ? 'amount' : 'percent',
+    gross_fixed_amount: round2(local.gross_fixed_amount),
+    oia_mode: local.oia_mode === 'amount' || local.oia_mode === 'percent' ? local.oia_mode : 'derived',
+    oia_value: round2(local.oia_value),
     external_agency: {
       enabled: !!local.external_agency.enabled,
       name: local.external_agency.name || '',
       representing: local.external_agency.representing || '',
-      split_percent: Number(local.external_agency.split_percent) || 0,
+      split_percent: round2(externalPercent.value),
       amount: externalAmount.value,
+      input_mode: local.external_agency.input_mode === 'amount' ? 'amount' : 'percent',
       referral: local.external_agency.referral || '',
       mou_issued_by: local.external_agency.mou_issued_by || '',
     },
@@ -580,6 +968,8 @@ function addAgent() {
     user_id: pick,
     name: '',
     split_percent: local.agents.length === 0 ? 100 : 0,
+    amount: 0,
+    input_mode: 'percent',
   })
   if (pick) onAgentIdChange(local.agents.length - 1, pick)
   else emitUpdate()
@@ -591,7 +981,26 @@ function removeAgent(index) {
   emitUpdate()
 }
 
-watch([grossAmount, availableAfterAgency], () => {
+watch(numericCommission, (pct) => {
+  if (lastEmittedCommission !== null && round2(pct) === round2(lastEmittedCommission)) return
+  if (local.gross_input_mode === 'amount' && numericAmount.value > 0) {
+    const implied = round2(local.gross_fixed_amount / numericAmount.value * 100)
+    if (round2(pct) === implied) return
+  }
+  if (local.gross_input_mode !== 'percent') local.gross_input_mode = 'percent'
+  emitUpdate()
+})
+
+watch(numericAmount, (base) => {
+  if (local.gross_input_mode !== 'amount') return
+  if (!(base > 0)) return
+  if (local.gross_fixed_amount > base) local.gross_fixed_amount = round2(base)
+  const pct = round2(local.gross_fixed_amount / base * 100)
+  if (round2(numericCommission.value) === pct) return
+  emitCommission(pct)
+})
+
+watch([grossAmount, agentPool, oiaRetained], () => {
   emitUpdate()
 })
 </script>
@@ -613,6 +1022,13 @@ watch([grossAmount, availableAfterAgency], () => {
   gap: 0.5rem;
 }
 
+.df-mode-hint {
+  margin: 0;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  color: var(--df-muted);
+}
+
 .df-kpi-strip {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -622,11 +1038,37 @@ watch([grossAmount, availableAfterAgency], () => {
 .df-kpi {
   position: relative;
   border-radius: 10px;
-  padding: 0.45rem 0.65rem 0.45rem 0.75rem;
+  padding: 0.45rem 0.55rem 0.5rem 0.7rem;
   background: var(--color-surface);
   border: 1px solid var(--color-primary-border);
-  overflow: hidden;
+  overflow: visible;
   min-height: 0;
+}
+
+.df-kpi__pair {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+}
+
+.df-kpi__pair .df-affix,
+.df-kpi__pair .df-affix--pct {
+  flex: none;
+  width: 100%;
+  max-width: none;
+}
+
+.df-kpi .df-input {
+  height: 32px;
+  padding: 0 0.4rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.df-kpi .df-affix__suffix {
+  min-width: 32px;
+  padding: 0 0.35rem;
+  font-size: 0.65rem;
 }
 
 .df-kpi::before {
