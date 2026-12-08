@@ -1762,7 +1762,7 @@ watch(isPlotListing, (plot) => {
   form.value.occupancyStatus = '';
   form.value.rentExpiryDate = '';
   form.value.rentAmount = '';
-}, { immediate: true });
+});
 
 const needsPlotSize = computed(() => requiresPlotSize(form.value.property_type));
 // Floor Plan Computed Properties
