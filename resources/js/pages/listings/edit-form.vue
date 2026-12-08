@@ -1754,15 +1754,6 @@ const selectedAreaFilter = ref(null);
 // Add this to your computed properties section
 // Plot / land / office: no Bedrooms or Bathrooms fields (listingPropertyType.js).
 const isPlotOrLand = computed(() => hidesBedsBaths(form.value.property_type));
-// Plots / land are sale-only: no Rent purpose, occupancy or rent details.
-const isPlotListing = computed(() => isPlotType(form.value.property_type));
-watch(isPlotListing, (plot) => {
-  if (!plot) return;
-  form.value.saleOrRent = 'Sale';
-  form.value.occupancyStatus = '';
-  form.value.rentExpiryDate = '';
-  form.value.rentAmount = '';
-});
 
 const needsPlotSize = computed(() => requiresPlotSize(form.value.property_type));
 // Floor Plan Computed Properties
@@ -1964,6 +1955,17 @@ const form = ref({
   handover_date: "",
   noc_percentage: 0,
    noc_fixed_amount: 0,
+});
+
+// Plots / land are sale-only: no Rent purpose, occupancy or rent details.
+// Kept below `form`: watch() reads the value once during setup.
+const isPlotListing = computed(() => isPlotType(form.value.property_type));
+watch(isPlotListing, (plot) => {
+  if (!plot) return;
+  form.value.saleOrRent = 'Sale';
+  form.value.occupancyStatus = '';
+  form.value.rentExpiryDate = '';
+  form.value.rentAmount = '';
 });
 // ✅ جلب تكاليف الصفقة الثابتة
 const dealCostSettings = ref([]);
