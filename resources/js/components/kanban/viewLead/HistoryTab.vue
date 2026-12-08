@@ -407,7 +407,8 @@ const getActionLabel = (action) => {
         'updated': 'Lead Updated',
         'created': 'Lead Created',
         'merged': 'Leads Merged',
-        'merged_into': 'Merged Into Lead'
+        'merged_into': 'Merged Into Lead',
+        'broker_changed': 'Broker Label Changed'
     }
     return labels[action] || action
 }
@@ -605,7 +606,8 @@ const transformHistoryEntry = (entry) => {
         'updated': 'Lead Updated',
         'created': 'Lead Created',
         'merged': 'Leads Merged',
-        'merged_into': 'Merged Into Lead'
+        'merged_into': 'Merged Into Lead',
+        'broker_changed': 'Broker Label Changed'
     }
     const isMergeEvent = eventType === 'merged' || eventType === 'merged_into'
     const fieldLabels = {
@@ -660,6 +662,12 @@ const transformHistoryEntry = (entry) => {
     if (changes) {
         if (isMergeEvent) {
             changesHtml = formatMergeChanges(changes)
+        } else if (changes.action === 'broker_changed') {
+            // Lead Pool "Broker" label marked / removed by hand (BrokerLeadController@setLeadFlag).
+            const label = (v) => (v ? 'Broker' : 'Not broker')
+            const how = changes.mode === 'manual' ? 'Manual' : 'Automatic'
+            const why = changes.matched ? ` <small class="text-muted">(matched ${escapeHtml(changes.matched)})</small>` : ''
+            changesHtml = `<span class="change-old">${label(changes.old_broker)}</span> <span class="change-arrow">→</span> <span class="change-new">${label(changes.new_broker)}</span> <span class="change-tag">${how}</span>${why}`
         } else if (changes.old_stage && changes.new_stage) {
             changesHtml = `<span class="change-old">${changes.old_stage}</span> <span class="change-arrow">→</span> <span class="change-new">${changes.new_stage}</span>`
             count = 3

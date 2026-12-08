@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Helpers\LeadHistoryHelper;
 use App\Http\Controllers\Controller;
 use App\Jobs\RecomputeBrokerFlagsJob;
 use App\Models\BrokerKeyword;
@@ -84,6 +85,7 @@ class BrokerLeadController extends Controller
         }
         $reason = app(BrokerDetector::class)->reason($model->getAttributes());
         $flag = $override === null ? $reason !== null : $override;
+        $wasBroker = (bool) $model->is_broker;
 
         DB::table('leads')->where('id', $model->id)->update([
             'broker_override' => $override,
@@ -91,6 +93,17 @@ class BrokerLeadController extends Controller
             'broker_match' => $reason,
         ]);
         LeadKanbanHeatCache::bump();
+
+        // Lead history: who marked / unmarked the lead as broker, and when.
+        if ($wasBroker !== $flag) {
+            LeadHistoryHelper::log((int) $model->id, [
+                'action' => 'broker_changed',
+                'old_broker' => $wasBroker,
+                'new_broker' => $flag,
+                'mode' => $override === null ? 'automatic' : 'manual',
+                'matched' => $reason,
+            ]);
+        }
 
         return response()->json([
             'success' => true,
