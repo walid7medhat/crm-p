@@ -272,6 +272,14 @@
                                     </div>
                                 </div>
 
+                                <!-- Phones / tablets, no extra-permissions section (which has its own room):
+                                     empty space at the end so Parent / Manager can scroll above the fixed
+                                     Cancel / Save bar and its list can open below it. -->
+                                <div
+                                    v-if="!(isSuperAdmin && isEditMode && !isEditingAdminRole)"
+                                    class="col-12 user-form-dropdown-room"
+                                    aria-hidden="true"
+                                ></div>
 
                             </div>
                         </div>
@@ -354,7 +362,14 @@ export default {
                 const viewportHeight = vv ? vv.height : window.innerHeight;
                 const offsetTop = vv ? vv.offsetTop : 0;
                 const offsetLeft = vv ? vv.offsetLeft : 0;
-                const dockClearance = isMobileLayout.value ? 96 : 12;
+                // On phones / tablets the Cancel / Save bar is fixed above the bottom menu:
+                // keep the list clear of whichever sits highest (bar, else bottom menu).
+                let dockClearance = isMobileLayout.value ? 96 : 12;
+                const actionsBar = document.querySelector('.user-form-actions');
+                if (actionsBar && getComputedStyle(actionsBar).position === 'fixed') {
+                    const barTop = actionsBar.getBoundingClientRect().top;
+                    dockClearance = Math.max(dockClearance, viewportHeight + offsetTop - barTop + 8);
+                }
 
                 const spaceBelow = viewportHeight - rect.bottom - dockClearance;
                 const spaceAbove = rect.top - 12;
@@ -1140,10 +1155,10 @@ watch(roles, (newRoles) => {
         padding-bottom: 260px;
     }
 
-    /* Add page (no extra-permissions section): same room below the last field, so the
-       Parent / Manager and Role lists can open below them like on the edit page. */
-    .user-form-page:not(:has(.extra-permissions-section)) {
-        padding-bottom: calc(78px + 260px + env(safe-area-inset-bottom, 0px));
+    /* No extra-permissions section (e.g. Add page): same room below the last field, so
+       the Parent / Manager and Role lists can open below them like on the edit page. */
+    .user-form-dropdown-room {
+        height: 260px;
     }
 
     /* Select on its own row, Assign full width below it — beside the select it sat
