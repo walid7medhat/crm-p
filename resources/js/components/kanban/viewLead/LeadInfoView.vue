@@ -186,10 +186,6 @@
             </div>
 
             <div v-if="portalLinks.length" class="info-group portal-links-group more-info-block">
-                <label class="form-label-custom more-info-label">
-                    <iconify-icon icon="lucide:link-2" class="more-info-label-icon" aria-hidden="true"></iconify-icon>
-                    Property Portal Links
-                </label>
                 <div class="portal-links">
                     <a
                         v-for="(link, idx) in portalLinks"

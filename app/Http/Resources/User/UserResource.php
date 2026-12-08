@@ -34,6 +34,7 @@ class UserResource extends JsonResource
             'background_id' => $this->background_id,
             'background_url' => $this->background_url,
               'status' => $this->status,
+            'employment_status' => $this->employeeProfile?->employment_status,
              'parent_id' => $this->parent_id,
             'parent_name' => User::resolveDisplayName($this->parent),
             'parent_role' => static::formatRoleLabel($this->parent?->roles->first()?->name),

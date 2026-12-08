@@ -63,10 +63,7 @@ class UserController extends Controller
             // `children` — eager-loading it here is what the paginated table doesn't need
             // (it never reads `children`), so skip it there to avoid that blow-up; the
             // legacy full-list consumers (team tree, manager drill-down) still get it.
-            ->when(!$isPaginated, fn ($q) => $q->with('children'))
-            ->when($request->has('status'), function($query) use ($request) {
-                $query->where('status', $request->status);
-            });
+            ->when(!$isPaginated, fn ($q) => $q->with('children'));
             if(!$request->has('agents') && !$request->has('chat')){
 
                     // Apply hierarchical filtering based on user role
@@ -90,6 +87,15 @@ class UserController extends Controller
             // Luxvant host: Agents list = Admin Luxvant tree only (no-op on OIA).
             // Applies even for super_admin / hr / users-code, which otherwise see everyone.
             \App\Support\Brand\BrandCrmScope::constrainUsers($query);
+
+            $query->where('id', '!=', auth()->id());
+
+            $directoryStats = null;
+            if ($isPaginated) {
+                $statsQuery = clone $query;
+                $statsQuery->where('id', '!=', 1);
+                $directoryStats = $this->directoryAgentStats($statsQuery);
+            }
 
            if ($request->filled('parent_id')) {
 
@@ -134,6 +140,28 @@ class UserController extends Controller
             // Filter by status
             if ($request->filled('status')) {
                 $query->where('status', $request->status);
+            }
+
+            if ($request->filled('employment_status')) {
+                $query->whereHas('employeeProfile', function ($profile) use ($request) {
+                    $profile->where('employment_status', $request->employment_status);
+                });
+            }
+
+            if ($request->boolean('exclude_on_leave') || $request->boolean('inactive')) {
+                $query->where(function ($q) {
+                    $q->whereDoesntHave('employeeProfile')
+                        ->orWhereHas('employeeProfile', function ($profile) {
+                            $profile->where(function ($status) {
+                                $status->whereNull('employment_status')
+                                    ->orWhere('employment_status', '!=', 'on_leave');
+                            });
+                        });
+                });
+            }
+
+            if ($request->boolean('inactive')) {
+                $query->where('status', '!=', 'active');
             }
 
             if ($request->boolean('online')) {
@@ -182,6 +210,7 @@ class UserController extends Controller
                         'per_page' => $paginated->perPage(),
                         'total' => $paginated->total(),
                         'last_page' => $paginated->lastPage(),
+                        'stats' => $directoryStats,
                     ]
                 );
             }
@@ -196,6 +225,40 @@ class UserController extends Controller
             return ApiResponse::error('Failed to retrieve users: ' . $e->getMessage());
         }
     }
+
+    /**
+     * Unfiltered directory counts for the agents list cards.
+     * On leave is counted first so the four numbers still add up to the total.
+     *
+     * @param  \Illuminate\Database\Eloquent\Builder  $query
+     * @return array{total: int, active: int, on_leave: int, inactive: int}
+     */
+    private function directoryAgentStats($query): array
+    {
+        $notOnLeave = function ($q) {
+            $q->whereDoesntHave('employeeProfile')
+                ->orWhereHas('employeeProfile', function ($profile) {
+                    $profile->where(function ($status) {
+                        $status->whereNull('employment_status')
+                            ->orWhere('employment_status', '!=', 'on_leave');
+                    });
+                });
+        };
+
+        $total = (clone $query)->count();
+        $onLeave = (clone $query)->whereHas('employeeProfile', function ($profile) {
+            $profile->where('employment_status', 'on_leave');
+        })->count();
+        $active = (clone $query)->where('status', 'active')->where($notOnLeave)->count();
+
+        return [
+            'total' => $total,
+            'active' => $active,
+            'on_leave' => $onLeave,
+            'inactive' => max(0, $total - $active - $onLeave),
+        ];
+    }
+
     public function permissions(User $user): JsonResponse
 {
     try {

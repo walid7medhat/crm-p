@@ -1,59 +1,91 @@
 <template>
     <div class="card basic-data-table users-list">
-        <div v-if="!isMobileViewport" class="card-header">
-            <div class="row">
-                <div class="col-md-6 text-start">
-                    <h5 class="card-title mb-0">Users List</h5>
-                </div>
-                <div class="col-md-6 text-end">
-                    <router-link to="/team-tree" class="btn btn-primary">
-                        <iconify-icon icon="lucide:network" class="me-2"></iconify-icon>
-                        Open Team Tree View
-                    </router-link>
-                </div>
+        <div v-if="!isMobileViewport" class="agents-directory__top">
+            <div class="agents-stats">
+                <button
+                    v-for="card in statCards"
+                    :key="card.key"
+                    type="button"
+                    class="agents-stat"
+                    :class="{ 'is-on': directoryFilter === card.key }"
+                    @click="onStatClick(card.key)"
+                >
+                    <span class="agents-stat__icon" :class="'is-' + card.tone">
+                        <iconify-icon :icon="card.icon"></iconify-icon>
+                    </span>
+                    <span class="agents-stat__copy">
+                        <span class="agents-stat__value">{{ card.value }}</span>
+                        <span class="agents-stat__label">{{ card.label }}</span>
+                    </span>
+                </button>
             </div>
-        </div>
-               
-        <div class="card">
-            <div
-                v-if="!isMobileViewport"
-                class="card-header d-flex flex-wrap align-items-center justify-content-between gap-3"
-                style="border-bottom: none; padding-bottom: 0px;">
 
-                <div class="d-flex flex-wrap align-items-center gap-3">
-                    <div class="d-flex align-items-center gap-2">
-                        <select class="form-select form-select-lr w-auto rounded-3 me-10" v-model="selectedShow"
-                            style="border-radius: 10px; height: 2.4rem;">
-                            <option value="10">10</option>
-                            <option value="15">15</option>
-                            <option value="20">20</option>
-                        </select>
-                        <span>entries per page</span>
+            <div class="agents-directory__tools">
+                <label class="users-search">
+                    <iconify-icon icon="lucide:search" class="users-search__icon"></iconify-icon>
+                    <input
+                        type="text"
+                        v-model="searchText"
+                        placeholder="Search by name, email..."
+                        aria-label="Search users"
+                    />
+                </label>
+
+                <div class="agents-filters">
+                    <button
+                        type="button"
+                        class="agents-tool"
+                        :class="{ 'is-on': directoryFilter !== 'all' || onlineOnly }"
+                        @click.stop="showFilters = !showFilters"
+                    >
+                        <iconify-icon icon="lucide:sliders-horizontal"></iconify-icon>
+                        Filters
+                        <iconify-icon icon="lucide:chevron-down"></iconify-icon>
+                    </button>
+                    <div v-if="showFilters" class="agents-filters__menu" @click.stop>
+                        <p class="agents-filters__label">Status</p>
+                        <button
+                            v-for="option in filterOptions"
+                            :key="option.key"
+                            type="button"
+                            class="agents-filters__option"
+                            :class="{ 'is-on': directoryFilter === option.key }"
+                            @click="onStatClick(option.key)"
+                        >
+                            {{ option.label }}
+                        </button>
+                        <button
+                            v-if="hasSuperAdminRole()"
+                            type="button"
+                            class="agents-filters__option"
+                            :class="{ 'is-on': onlineOnly }"
+                            @click="toggleOnlineShortcut"
+                        >
+                            Online now
+                        </button>
                     </div>
                 </div>
 
-                <div class="d-flex gap-2">
-                    <!-- Add User Button -->
-                    <button v-if="this.$hasPermission('users-create')" 
-                        class="btn btn-primary"
-                        @click="addUser">
-                        <iconify-icon icon="lucide:plus" class="me-2"></iconify-icon>
-                        Add User
-                    </button>
-                    
-                    <label class="users-search">
-                        <iconify-icon icon="lucide:search" class="users-search__icon"></iconify-icon>
-                        <input
-                            type="text"
-                            v-model="searchText"
-                            placeholder="Search name, email..."
-                            aria-label="Search users"
-                        />
-                    </label>
-                </div>
-            </div>
+                <router-link to="/team-tree" class="agents-tool">
+                    <iconify-icon icon="lucide:network"></iconify-icon>
+                    Team Tree
+                </router-link>
 
-            <div v-else class="agents-mobile__bar">
+                <button
+                    v-if="this.$hasPermission('users-create')"
+                    type="button"
+                    class="agents-tool agents-tool--primary"
+                    @click="addUser"
+                >
+                    <iconify-icon icon="lucide:plus"></iconify-icon>
+                    Add User
+                </button>
+            </div>
+        </div>
+
+        <div class="card agents-directory__sheet">
+
+            <div v-if="isMobileViewport" class="agents-mobile__bar">
                 <label class="users-search agents-mobile__search">
                     <input
                         type="text"
@@ -244,166 +276,125 @@
                 </div>
                 </transition>
 
-                <div v-if="!isMobileViewport" class="table-responsive">
-                    <table class="table bordered-table mb-0">
+                <div v-if="!isMobileViewport" class="table-responsive agents-table-wrap">
+                    <table class="table bordered-table agents-table mb-0">
                         <thead>
                             <tr>
-                                <th scope="col" @click="sortBy('id')" class="sortable">
-                                    <div class="form-check style-check d-flex align-items-center">
-                                        <input
-                                            v-if="canUseBulkActions"
-                                            class="form-check-input me-2"
-                                            type="checkbox"
-                                            title="Select all on this page"
-                                            :checked="allOnPageSelected"
-                                            :indeterminate.prop="someOnPageSelected && !allOnPageSelected"
-                                            @click.stop
-                                            @change="toggleSelectPage($event.target.checked)"
-                                        >
-                                        <label class="form-check-label d-flex align-items-center">
-                                            ID
-                                            <span v-if="sortKey === 'id'">
-                                                <iconify-icon
-                                                    :icon="sortAsc ? 'mdi:arrow-up' : 'mdi:arrow-down'"></iconify-icon>
-                                            </span>
-                                        </label>
-                                    </div>
+                                <th v-if="canUseBulkActions" scope="col" class="agents-col-check">
+                                    <input
+                                        class="agents-check"
+                                        type="checkbox"
+                                        title="Select all on this page"
+                                        :checked="allOnPageSelected"
+                                        :indeterminate.prop="someOnPageSelected && !allOnPageSelected"
+                                        @click.stop
+                                        @change="toggleSelectPage($event.target.checked)"
+                                    >
                                 </th>
-                                <th scope="col" class="users-col-name sortable" @click="sortBy('name')">
-                                    User
-                                    <span v-if="sortKey === 'name'">
-                                        <iconify-icon :icon="sortAsc ? 'mdi:arrow-up' : 'mdi:arrow-down'"></iconify-icon>
-                                    </span>
+                                <th scope="col" class="users-col-name agents-col-agent sortable" @click="sortBy('name')">
+                                    Agent
+                                    <iconify-icon :icon="sortKey === 'name' && sortAsc ? 'lucide:chevron-up' : 'lucide:chevron-down'"></iconify-icon>
                                 </th>
-                                <th scope="col">Email</th>
-                                <th scope="col"  v-if="$hasPermission('users-code')">Biometric Code</th>
+                                <th scope="col" class="agents-col-contact">Contact</th>
+                                <th scope="col" v-if="$hasPermission('users-code')">Biometric Code</th>
                                 <th scope="col" v-if="$hasPermission('users-absent-email')">Absence Email</th>
                                 <th scope="col">Role</th>
                                 <th scope="col">Manager</th>
                                 <th scope="col" class="users-col-meta">Branch</th>
                                 <th scope="col" class="users-col-meta">Department</th>
-                                
-                                <th scope="col">Active/Inactive</th>
-                                <th scope="col" @click="sortBy('last_login_at')" class="sortable">
+                                <th scope="col">Status</th>
+                                <th scope="col" class="sortable" @click="sortBy('last_login_at')">
                                     Last Login
-                                    <span v-if="sortKey === 'last_login_at'">
-                                        <iconify-icon :icon="sortAsc ? 'mdi:arrow-up' : 'mdi:arrow-down'"></iconify-icon>
-                                    </span>
+                                    <iconify-icon v-if="sortKey === 'last_login_at'" :icon="sortAsc ? 'lucide:chevron-up' : 'lucide:chevron-down'"></iconify-icon>
                                 </th>
-                                <!-- <th scope="col" v-if="hasAdminRole() || hasSuperAdminRole()">Location</th> -->
-
                                 <th scope="col">Actions</th>
-                                <th scope="col" @click="sortBy('created_at')" class="sortable">
-                                    Created Date
-                                    <span v-if="sortKey === 'created_at'">
-                                        <iconify-icon :icon="sortAsc ? 'mdi:arrow-up' : 'mdi:arrow-down'"></iconify-icon>
-                                    </span>
-                                </th>
                             </tr>
                         </thead>
                         <tbody>
                             <tr v-for="user in paginatedUsers" :key="user.id" :class="{ 'users-row--selected': selectedUserIds.includes(user.id) }">
-                                <td>
-                                    <div class="form-check style-check d-flex align-items-center">
-                                        <input
-                                            v-if="canUseBulkActions"
-                                            class="form-check-input me-2"
-                                            type="checkbox"
-                                            :value="user.id"
-                                            :disabled="user.id == 1"
-                                            v-model="selectedUserIds"
-                                        >
-                                        <label class="form-check-label">{{ user.id }}</label>
-                                    </div>
+                                <td v-if="canUseBulkActions" class="agents-col-check">
+                                    <input
+                                        class="agents-check"
+                                        type="checkbox"
+                                        :value="user.id"
+                                        :disabled="user.id == 1"
+                                        v-model="selectedUserIds"
+                                    >
                                 </td>
-                                <td class="users-col-name">
+                                <td class="users-col-name agents-col-agent">
                                     <div class="user-name-link" @click="viewUser(user.id)">
                                         <span class="user-name-link__avatar">
                                             <img
                                                 :src="avatarUrl(user)"
                                                 :alt="user.name || ''"
-                                                width="32"
-                                                height="32"
+                                                width="36"
+                                                height="36"
                                                 @error="handleImageError"
                                             />
                                             <span v-if="canSeeOnlineStatus(user)" class="user-name-link__online"></span>
                                         </span>
-                                        <span class="user-name-link__name">{{ user.name }}</span>
+                                        <span class="agents-person">
+                                            <span class="user-name-link__name">{{ user.name }}</span>
+                                            <span class="agents-person__role">{{ user.position || user.role_name || '—' }}</span>
+                                        </span>
                                     </div>
                                 </td>
-                                <td>{{user.email}}</td>
-                                <td  v-if="$hasPermission('users-code')">
-                                <!-- لو عنده permission -->
-                                <input 
-                                    v-if="$hasPermission('users-code')"
-                                    type="text"
-                                    class="form-control form-control-sm"
-                                    v-model="user.biometric_code"
-                                    @blur="updateBiometricCode(user)"
-                                    placeholder="Enter code"
-                                    style="max-width: 120px;"
-                                />
-                            
-                                <!-- لو معندوش permission -->
-                                <span v-else>
-                                    {{ user.biometric_code || '-' }}
-                                </span>
-                            </td>
-                            <td v-if="$hasPermission('users-absent-email')">
-                                <label class="toggle-switch">
-                                    <input type="checkbox" class="toggle-input"
-                                        :checked="user.receive_absent_email"
-                                        :disabled="absentEmailLoading === user.id"
-                                        @change="toggleAbsentEmail(user, $event.target.checked)">
-                                    <span class="toggle-slider"></span>
-                                </label>
-                            </td>
-                                <td>
-                                    <span class="">{{ user.role_name?.replace(/_/g, ' ') }}</span>
-                                </td>
-                                <td>
-                                    <p class="text-md mb-0 fw-medium" v-if="user.parent_name">{{ user.parent_name }}</p>
-                                    <p v-else class="text-muted">-</p>
-                                    <span class="text-muted" v-if="user.admin_parent_name && user.parent_id != user.admin_parent_id">{{ user.admin_parent_name }}</span>
-                                </td>
-                             <td class="users-col-meta">
-                                <span>{{ user.branch || user.admin_parent_name || '—' }}</span>
-                            </td>
-                            <td class="users-col-meta">
-                                <span>{{ user.department || user.office_name || '—' }}</span>
-                            </td>
-                             <td>
-                                    <div class="status-toggle" v-if="(hasAdminRole() || hasSuperAdminRole() || hasBranchAdminRole()) && user.id != 1">
-                                        <label class="toggle-switch">
-                                            <input 
-                                                type="checkbox" 
-                                                :checked="user.status === 'active'"
-                                                @change="confirmStatusChange(user, user.status === 'active' ? 'in_active' : 'active')"
-                                                :disabled="statusLoading === user.id"
-                                                class="toggle-input">
-                                            <span class="toggle-slider"></span>
-                                            <span class="toggle-labels">
-                                                <!-- <span class="active-label">Active</span>
-                                                <span class="inactive-label">Inactive</span> -->
-                                            </span>
-                                        </label>
-                                        <div v-if="statusLoading === user.id" class="loading-spinner">
-                                            <div class="spinner-border spinner-border-sm text-primary" role="status"></div>
-                                        </div>
+                                <td class="agents-col-contact">
+                                    <div class="agents-contact">
+                                        <span class="agents-contact__line" :title="user.email || ''">
+                                            <iconify-icon icon="lucide:mail"></iconify-icon>
+                                            <span class="agents-contact__text">{{ user.email || '—' }}</span>
+                                        </span>
+                                        <span class="agents-contact__line" :title="user.phone || ''">
+                                            <iconify-icon icon="lucide:phone"></iconify-icon>
+                                            <span class="agents-contact__text">{{ user.phone || '—' }}</span>
+                                        </span>
                                     </div>
-                                    <span v-else class="text-sm fw-medium" :class="user.status === 'active' ? 'text-success' : 'text-muted'">
-                                        {{ user.status === 'active' ? 'Active' : 'Inactive' }}
-                                    </span>
+                                </td>
+                                <td v-if="$hasPermission('users-code')">
+                                    <input
+                                        type="text"
+                                        class="agents-bio"
+                                        v-model="user.biometric_code"
+                                        @blur="updateBiometricCode(user)"
+                                        placeholder="Enter code"
+                                    />
+                                </td>
+                                <td v-if="$hasPermission('users-absent-email')">
+                                    <label class="toggle-switch">
+                                        <input type="checkbox" class="toggle-input"
+                                            :checked="user.receive_absent_email"
+                                            :disabled="absentEmailLoading === user.id"
+                                            @change="toggleAbsentEmail(user, $event.target.checked)">
+                                        <span class="toggle-slider"></span>
+                                    </label>
+                                </td>
+                                <td class="agents-plain">{{ user.role_name || '—' }}</td>
+                                <td>
+                                    <div v-if="user.parent_name" class="agents-manager">
+                                        <span class="agents-manager__name">{{ user.parent_name }}</span>
+                                        <span v-if="user.admin_parent_name && user.parent_id != user.admin_parent_id" class="agents-manager__sub">{{ user.admin_parent_name }}</span>
+                                    </div>
+                                    <span v-else class="agents-muted">—</span>
+                                </td>
+                                <td class="users-col-meta agents-plain">{{ user.branch || '—' }}</td>
+                                <td class="users-col-meta agents-plain">{{ user.department || user.office_name || '—' }}</td>
+                                <td>
+                                    <button
+                                        type="button"
+                                        class="agents-status"
+                                        :class="['is-' + agentStatusKey(user), { 'is-clickable': canToggleStatus(user), 'is-loading': statusLoading === user.id }]"
+                                        @click="onStatusPill(user)"
+                                    >
+                                        <span class="agents-status__dot"></span>
+                                        {{ agentStatusLabel(user) }}
+                                    </button>
                                 </td>
                                 <td>
-                                    <span v-if="canSeeOnlineStatus(user)" class="text-sm text-success fw-semibold d-inline-flex align-items-center gap-1">
-                                        <span class="user-online-pill-dot" aria-hidden="true"></span>
-                                        Online
+                                    <span class="agents-login">
+                                        <iconify-icon icon="lucide:calendar"></iconify-icon>
+                                        {{ user.last_login_at ? formatDirectoryDate(user.last_login_at) : '—' }}
                                     </span>
-                                    <span v-else-if="user.last_login_at" class="text-sm">
-                                        {{ formatLastLogin(user.last_login_at) }}
-                                    </span>
-                                    <span v-else class="text-muted text-sm">Never</span>
                                 </td>
                                 <!-- <td v-if="hasAdminRole() || hasSuperAdminRole()">
                                     <a v-if="user.last_login_location && user.last_login_lat && user.last_login_lng"
@@ -421,12 +412,13 @@
                                 </td> -->
                                     <td>
                                     <div class="dropdown">
-                                        <button class="btn btn-sm btn-outline-secondary dropdown-toggle"
+                                        <button class="agents-actions-btn"
                                                 type="button"
                                                 data-bs-toggle="dropdown"
                                                 aria-expanded="false"
                                                 :disabled="!hasAnyUserPermission() && !hasSuperAdminRole()">
                                             Actions
+                                            <iconify-icon icon="lucide:chevron-down"></iconify-icon>
                                         </button>
                                         <ul class="dropdown-menu">
                                             <!-- View Action -->
@@ -468,8 +460,6 @@
                                         </ul>
                                     </div>
                                 </td>
-                                <td>{{ formatDate(user.created_at) }}</td>
-                            
                             </tr>
                         </tbody>
                     </table>
@@ -491,57 +481,38 @@
                     </button>
                 </div>
 
-                <!-- Pagination -->
-                <div v-if="!loading && users.length > 0" class="users-list__pager d-flex flex-wrap align-items-center justify-content-between gap-2">
-                    <span>
-                        Showing {{ startIndex + 1 }} to {{ endIndex }} of {{ totalEntries }} entries
+                <div v-if="!loading && users.length > 0" class="agents-pager">
+                    <span class="agents-pager__summary">
+                        Showing {{ startIndex + 1 }} - {{ endIndex }} of {{ totalEntries }} agents
                     </span>
-                    <ul class="pagination d-flex flex-wrap align-items-center gap-2 justify-content-center">
-                        <li class="page-item">
-                            <a class="page-link text-secondary-light fw-medium radius-4 border-0 px-10 py-10 d-flex align-items-center justify-content-center h-32-px w-32-px bg-base"
-                                href="javascript:void(0)" @click="goToPage(currentPage - 1)"
-                                :class="{ disabled: currentPage === 1 }">
-                                <iconify-icon icon="ep:d-arrow-left" class="text-xl"></iconify-icon>
-                            </a>
-                        </li>
-                        <li class="page-item">
-                            <a class="page-link text-secondary-light fw-medium radius-4 border-0 px-10 py-10 d-flex align-items-center justify-content-center h-32-px w-32-px bg-base"
-                                href="javascript:void(0)" @click="goToPage(currentPage - 1)"
-                                :class="{ disabled: currentPage === 1 }">
-                                <iconify-icon icon="ep:arrow-left"></iconify-icon>
-                            </a>
-                        </li>
-
-                        <li v-for="page in displayedPages" :key="page" class="page-item">
-                            <a v-if="page !== '...'" href="javascript:void(0)"
-                                class="page-link fw-medium radius-4 border-0 px-10 py-10 d-flex align-items-center justify-content-center h-32-px w-32-px"
-                                :class="{
-                                    'bg-primary-600 text-white': currentPage === page,
-                                    'bg-primary-50 text-secondary-light': currentPage !== page
-                                }" @click="goToPage(page)">
+                    <div class="agents-pager__pages">
+                        <button type="button" class="agents-pager__nav" :disabled="currentPage === 1" @click="goToPage(currentPage - 1)" aria-label="Previous page">
+                            <iconify-icon icon="lucide:chevron-left"></iconify-icon>
+                        </button>
+                        <template v-for="(page, pageIndex) in displayedPages" :key="page + '-' + pageIndex">
+                            <span v-if="page === '...'" class="agents-pager__dots">...</span>
+                            <button
+                                v-else
+                                type="button"
+                                class="agents-pager__page"
+                                :class="{ 'is-active': currentPage === page }"
+                                @click="goToPage(page)"
+                            >
                                 {{ page }}
-                            </a>
-                            <span v-else class="page-link bg-transparent border-0 px-10 py-10 d-flex align-items-center justify-content-center h-32-px w-32-px">
-                                ...
-                            </span>
-                        </li>
-
-                        <li class="page-item">
-                            <a class="page-link text-secondary-light fw-medium radius-4 border-0 px-10 py-10 d-flex align-items-center justify-content-center h-32-px w-32-px bg-base"
-                                href="javascript:void(0)" @click="goToPage(currentPage + 1)"
-                                :class="{ disabled: currentPage === totalPages }">
-                                <iconify-icon icon="ep:arrow-right" class="text-xl"></iconify-icon>
-                            </a>
-                        </li>
-
-                        <li class="page-item">
-                            <a class="page-link text-secondary-light fw-medium radius-4 border-0 px-10 py-10 d-flex align-items-center justify-content-center h-32-px w-32-px bg-base"
-                                href="javascript:void(0)" @click="goToPage(currentPage + 1)"
-                                :class="{ disabled: currentPage === totalPages }">
-                                <iconify-icon icon="ep:d-arrow-right" class="text-xl"></iconify-icon>
-                            </a>
-                        </li>
-                    </ul>
+                            </button>
+                        </template>
+                        <button type="button" class="agents-pager__nav" :disabled="currentPage === totalPages" @click="goToPage(currentPage + 1)" aria-label="Next page">
+                            <iconify-icon icon="lucide:chevron-right"></iconify-icon>
+                        </button>
+                    </div>
+                    <label class="agents-pager__rows">
+                        Rows per page:
+                        <select v-model="selectedShow">
+                            <option value="10">10</option>
+                            <option value="15">15</option>
+                            <option value="20">20</option>
+                        </select>
+                    </label>
                 </div>
             </div>
         </div>
@@ -573,7 +544,10 @@ export default {
             sortKey: '',
             sortAsc: true,
             statusFilter: '',
+            directoryFilter: 'all',
+            showFilters: false,
             onlineOnly: false,
+            stats: { total: 0, active: 0, on_leave: 0, inactive: 0 },
             users: [],
             meta: { total: 0, last_page: 1, current_page: 1, per_page: 10 },
             statusLoading: null,
@@ -626,6 +600,23 @@ export default {
         },
         endIndex() {
             return this.startIndex + this.users.length;
+        },
+        statCards() {
+            const stats = this.stats || {};
+            return [
+                { key: 'all', label: 'Total Agents', value: stats.total ?? 0, icon: 'lucide:users', tone: 'brand' },
+                { key: 'active', label: 'Active Agents', value: stats.active ?? 0, icon: 'lucide:circle-check', tone: 'success' },
+                { key: 'on_leave', label: 'On Leave', value: stats.on_leave ?? 0, icon: 'lucide:pause', tone: 'leave' },
+                { key: 'inactive', label: 'Inactive', value: stats.inactive ?? 0, icon: 'lucide:user-round-x', tone: 'muted' },
+            ];
+        },
+        filterOptions() {
+            return [
+                { key: 'all', label: 'All agents' },
+                { key: 'active', label: 'Active' },
+                { key: 'on_leave', label: 'On leave' },
+                { key: 'inactive', label: 'Inactive' },
+            ];
         },
         displayedPages() {
             const pages = [];
@@ -680,6 +671,10 @@ export default {
     mounted() {
         this.fetchUsers();
         if (this.canUseBulkActions) this.loadBulkOptions();
+        document.addEventListener('click', this.closeFilters);
+    },
+    beforeUnmount() {
+        document.removeEventListener('click', this.closeFilters);
     },
     methods: {
         // ---------- Bulk actions (super admin only) ----------
@@ -996,7 +991,14 @@ export default {
                 if (this.searchText) {
                     params.set('search', this.searchText);
                 }
-                if (this.statusFilter) {
+                if (this.directoryFilter === 'active') {
+                    params.set('status', 'active');
+                    params.set('exclude_on_leave', '1');
+                } else if (this.directoryFilter === 'on_leave') {
+                    params.set('employment_status', 'on_leave');
+                } else if (this.directoryFilter === 'inactive') {
+                    params.set('inactive', '1');
+                } else if (this.statusFilter) {
                     params.set('status', this.statusFilter);
                 }
                 if (this.onlineOnly && this.hasSuperAdminRole()) {
@@ -1020,6 +1022,14 @@ export default {
                 const data = await response.json();
 
                 this.users = Array.isArray(data.data) ? data.data : [];
+                if (data.meta?.stats) {
+                    this.stats = {
+                        total: data.meta.stats.total ?? 0,
+                        active: data.meta.stats.active ?? 0,
+                        on_leave: data.meta.stats.on_leave ?? 0,
+                        inactive: data.meta.stats.inactive ?? 0,
+                    };
+                }
                 this.meta = {
                     total: data.meta?.total ?? this.users.length,
                     last_page: data.meta?.last_page ?? 1,
@@ -1215,6 +1225,52 @@ export default {
                     document.body.removeChild(confirmDiv);
                     resolve(false);
                 };
+            });
+        },
+
+        closeFilters() {
+            this.showFilters = false;
+        },
+
+        onStatClick(key) {
+            this.directoryFilter = key || 'all';
+            this.statusFilter = '';
+            this.showFilters = false;
+            this.currentPage = 1;
+            this.fetchUsers();
+        },
+
+        agentStatusKey(user) {
+            if (user?.employment_status === 'on_leave') return 'on_leave';
+            return user?.status === 'active' ? 'active' : 'inactive';
+        },
+
+        agentStatusLabel(user) {
+            const key = this.agentStatusKey(user);
+            if (key === 'on_leave') return 'On Leave';
+            if (key === 'active') return 'Active';
+            return 'Inactive';
+        },
+
+        canToggleStatus(user) {
+            if (!user || user.id == 1 || user.employment_status === 'on_leave') return false;
+            return this.hasAdminRole() || this.hasSuperAdminRole() || this.hasBranchAdminRole();
+        },
+
+        onStatusPill(user) {
+            if (!this.canToggleStatus(user) || this.statusLoading === user.id) return;
+            const next = user.status === 'active' ? 'in_active' : 'active';
+            this.confirmStatusChange(user, next);
+        },
+
+        formatDirectoryDate(timestamp) {
+            const loginTime = this.parseLoginTime(timestamp);
+            if (!loginTime) return '—';
+            return loginTime.toLocaleDateString('en-US', {
+                timeZone: 'Asia/Dubai',
+                month: 'short',
+                day: 'numeric',
+                year: 'numeric',
             });
         },
 
@@ -1603,6 +1659,553 @@ export default {
     height: auto;
     min-height: 0;
     margin-bottom: 0;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+}
+
+.agents-directory__top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 16px;
+}
+
+.agents-stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    min-width: 0;
+}
+
+.agents-stat {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 168px;
+    padding: 12px 16px 12px 12px;
+    border: 1px solid #efeaf3;
+    border-radius: 18px;
+    background: #fff;
+    box-shadow: 0 8px 22px rgba(63, 33, 72, 0.05);
+    text-align: left;
+    cursor: pointer;
+}
+
+.agents-stat.is-on {
+    border-color: var(--color-primary-muted);
+    box-shadow: 0 0 0 3px rgba(var(--color-primary-rgb), 0.12);
+}
+
+.agents-stat__icon {
+    width: 42px;
+    height: 42px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 20px;
+    flex-shrink: 0;
+}
+
+.agents-stat__icon.is-brand {
+    background: var(--color-primary-soft);
+    color: var(--color-primary);
+}
+
+.agents-stat__icon.is-success {
+    background: #e8f8ee;
+    color: #16a34a;
+}
+
+.agents-stat__icon.is-leave {
+    background: #fff4e5;
+    color: #f59e0b;
+}
+
+.agents-stat__icon.is-muted {
+    background: #f3f4f6;
+    color: #6b7280;
+}
+
+.agents-stat__copy {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.agents-stat__value {
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1.1;
+    color: #171717;
+    letter-spacing: -0.03em;
+}
+
+.agents-stat__label {
+    margin-top: 2px;
+    font-size: 12px;
+    font-weight: 500;
+    color: #6b7280;
+}
+
+.agents-directory__tools {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.agents-tool {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 40px;
+    padding: 0 14px;
+    border: 1px solid #e7e2ee;
+    border-radius: 999px;
+    background: #fff;
+    color: #3f2148;
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.agents-tool:hover {
+    background: var(--color-primary-soft);
+    color: var(--color-primary);
+}
+
+.agents-tool.is-on,
+.agents-tool--primary {
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+    color: #fff;
+}
+
+.agents-tool--primary:hover,
+.agents-tool.is-on:hover {
+    background: var(--color-primary-hover);
+    color: #fff;
+}
+
+.agents-filters {
+    position: relative;
+}
+
+.agents-filters__menu {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    z-index: 30;
+    min-width: 180px;
+    padding: 8px;
+    border: 1px solid #efeaf3;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 16px 40px rgba(63, 33, 72, 0.12);
+}
+
+.agents-filters__label {
+    margin: 4px 8px 6px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #9ca3af;
+}
+
+.agents-filters__option {
+    display: flex;
+    width: 100%;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    padding: 8px 10px;
+    text-align: left;
+    font-size: 13px;
+    font-weight: 600;
+    color: #374151;
+    cursor: pointer;
+}
+
+.agents-filters__option:hover,
+.agents-filters__option.is-on {
+    background: var(--color-primary-soft);
+    color: var(--color-primary);
+}
+
+.agents-directory__sheet {
+    background: #fff;
+    border: 1px solid #efeaf3 !important;
+    border-radius: 18px;
+    box-shadow: 0 12px 32px rgba(63, 33, 72, 0.06);
+    overflow: hidden;
+}
+
+@media (min-width: 992px) {
+    .agents-directory__sheet > .card-body {
+        padding: 0 !important;
+    }
+
+    .agents-directory__sheet .ubb {
+        margin: 12px 12px 0;
+    }
+}
+
+.agents-table-wrap {
+    border-radius: 0;
+    overflow: auto;
+}
+
+.users-list :deep(.agents-table) {
+    border: 0 !important;
+    border-radius: 0 !important;
+    width: 100%;
+    min-width: 0 !important;
+    table-layout: fixed;
+}
+
+.users-list :deep(.agents-table thead tr th) {
+    background: var(--color-primary) !important;
+    color: #fff !important;
+    border: 0 !important;
+    font-size: 13px !important;
+    font-weight: 600 !important;
+    white-space: nowrap;
+    padding: 10px 8px !important;
+}
+
+.users-list :deep(.agents-table thead tr th:first-child) {
+    border-start-start-radius: 0;
+}
+
+.users-list :deep(.agents-table thead tr th:last-child) {
+    border-start-end-radius: 0;
+}
+
+.users-list :deep(.agents-table thead .sortable:hover) {
+    background: var(--color-primary-hover) !important;
+}
+
+.users-list :deep(.agents-table thead iconify-icon) {
+    font-size: 14px;
+    margin-left: 4px;
+    vertical-align: -2px;
+    opacity: 0.9;
+}
+
+.users-list :deep(.agents-table tbody tr td) {
+    background: #fff;
+    border-bottom: 1px solid #f1eef5 !important;
+    color: #374151;
+    padding: 8px !important;
+    vertical-align: middle;
+    overflow: hidden;
+}
+
+.users-list :deep(.agents-table tbody tr:hover td) {
+    background: #faf7fc !important;
+}
+
+.users-list :deep(.agents-table tbody tr.users-row--selected td) {
+    background: var(--color-primary-soft) !important;
+}
+
+.users-list :deep(.agents-table tbody tr.users-row--selected td:first-child) {
+    box-shadow: inset 3px 0 0 var(--color-primary);
+}
+
+.users-list :deep(.agents-table .agents-col-check) {
+    width: 34px;
+    max-width: 34px;
+    padding-left: 10px !important;
+    padding-right: 2px !important;
+    text-align: center;
+}
+
+.users-list :deep(.agents-table .agents-col-agent) {
+    width: 16%;
+}
+
+.users-list :deep(.agents-table .agents-col-contact) {
+    width: 132px;
+    max-width: 132px;
+}
+
+.agents-check {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--color-primary);
+    cursor: pointer;
+}
+
+.users-list :deep(.agents-table thead .agents-check) {
+    accent-color: #fff;
+}
+
+.agents-person {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.agents-person__role {
+    font-size: 12px;
+    font-weight: 500;
+    color: #9ca3af;
+    line-height: 1.2;
+}
+
+.agents-contact {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    max-width: 132px;
+}
+
+.agents-contact__line {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    font-size: 11px;
+    line-height: 1.2;
+    color: #4b5563;
+}
+
+.agents-contact__text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.agents-contact__line iconify-icon {
+    flex-shrink: 0;
+    color: #9ca3af;
+    font-size: 12px;
+}
+
+.agents-bio {
+    width: 100%;
+    max-width: 96px;
+    height: 34px;
+    border: 1px solid #e7e2ee;
+    border-radius: 10px;
+    background: #fff;
+    padding: 0 10px;
+    font-size: 13px;
+    color: #374151;
+}
+
+.agents-bio:focus {
+    outline: none;
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px rgba(var(--color-primary-rgb), 0.12);
+}
+
+.agents-bio::placeholder {
+    color: #c4b8cf;
+}
+
+.agents-plain {
+    font-size: 13px;
+    font-weight: 500;
+    color: #374151;
+    text-transform: capitalize;
+}
+
+.agents-manager {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.agents-manager__name {
+    font-size: 13px;
+    font-weight: 600;
+    color: #171717;
+}
+
+.agents-manager__sub {
+    font-size: 12px;
+    color: #9ca3af;
+}
+
+.agents-muted {
+    color: #9ca3af;
+}
+
+.agents-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 0;
+    border-radius: 999px;
+    padding: 5px 10px;
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 1;
+    background: #f3f4f6;
+    color: #6b7280;
+    white-space: nowrap;
+}
+
+.agents-status.is-clickable {
+    cursor: pointer;
+}
+
+.agents-status.is-loading {
+    opacity: 0.6;
+}
+
+.agents-status__dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+}
+
+.agents-status.is-active {
+    background: #e8f8ee;
+    color: #15803d;
+}
+
+.agents-status.is-on_leave {
+    background: var(--color-primary-soft);
+    color: var(--color-primary);
+}
+
+.agents-status.is-inactive {
+    background: #f3f4f6;
+    color: #6b7280;
+}
+
+.agents-login {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: #4b5563;
+    white-space: nowrap;
+}
+
+.agents-login iconify-icon {
+    color: #9ca3af;
+    font-size: 14px;
+}
+
+.agents-actions-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 34px;
+    padding: 0 12px;
+    border: 1px solid #e7e2ee;
+    border-radius: 10px;
+    background: #fff;
+    color: #4b5563;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.agents-actions-btn:hover:not(:disabled) {
+    border-color: var(--color-primary-muted);
+    color: var(--color-primary);
+    background: var(--color-primary-soft);
+}
+
+.agents-actions-btn:disabled {
+    opacity: 0.5;
+}
+
+.agents-pager {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px 14px;
+    background: #fff;
+}
+
+.agents-pager__summary,
+.agents-pager__rows {
+    font-size: 13px;
+    color: #9ca3af;
+    white-space: nowrap;
+}
+
+.agents-pager__pages {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.agents-pager__nav,
+.agents-pager__page {
+    width: 32px;
+    height: 32px;
+    border: 1px solid #efeaf3;
+    border-radius: 999px;
+    background: #fff;
+    color: #4b5563;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.agents-pager__nav:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.agents-pager__page.is-active {
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+    color: #fff;
+}
+
+.agents-pager__dots {
+    color: #9ca3af;
+    padding: 0 2px;
+}
+
+.agents-pager__rows {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.agents-pager__rows select {
+    height: 32px;
+    border: 1px solid #efeaf3;
+    border-radius: 10px;
+    background: #fff;
+    color: #374151;
+    padding: 0 8px;
+    font-size: 13px;
+}
+
+@media (max-width: 1200px) {
+    .agents-directory__top {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .agents-directory__tools {
+        justify-content: flex-start;
+        flex-wrap: wrap;
+    }
 }
 
 .users-list > .card-header {
@@ -1648,9 +2251,9 @@ export default {
 
 .users-list :deep(.bordered-table thead tr th),
 .users-list :deep(.bordered-table tbody tr td) {
-    padding: 10px 12px !important;
-    font-size: 14px;
-    line-height: 1.35;
+    padding: 8px !important;
+    font-size: 13px;
+    line-height: 1.3;
 }
 
 .users-list :deep(.bordered-table thead tr th) {
@@ -1659,11 +2262,13 @@ export default {
 }
 
 .users-list .users-col-name {
-    min-width: 180px;
+    min-width: 0;
 }
 
 .users-list :deep(.users-col-meta) {
-    min-width: 110px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
 }
 
@@ -1671,12 +2276,12 @@ export default {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    height: 36px;
-    min-width: 220px;
-    padding: 0 12px;
+    height: 40px;
+    min-width: 240px;
+    padding: 0 14px;
     margin: 0;
-    border: 1px solid #e2e8f0;
-    border-radius: 10px;
+    border: 1px solid #e7e2ee;
+    border-radius: 999px;
     background: #fff;
 }
 
@@ -1692,7 +2297,7 @@ export default {
 }
 
 .users-search input {
-    width: 160px;
+    width: 210px;
     height: 100%;
     border: 0;
     outline: none;
@@ -1709,21 +2314,22 @@ export default {
 .users-list .user-name-link {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     min-width: 0;
+    max-width: 100%;
     cursor: pointer;
 }
 
 .users-list .user-name-link__avatar {
     position: relative;
     flex-shrink: 0;
-    width: 32px;
-    height: 32px;
+    width: 40px;
+    height: 40px;
 }
 
 .users-list .user-name-link__avatar img {
-    width: 32px;
-    height: 32px;
+    width: 40px;
+    height: 40px;
     border-radius: 50%;
     object-fit: cover;
     display: block;
@@ -1750,11 +2356,13 @@ export default {
 }
 
 .users-list .user-name-link__name {
-    font-size: 14px;
-    font-weight: 500;
+    font-size: 13px;
+    font-weight: 700;
     line-height: 1.2;
-    color: #0f172a;
+    color: #171717;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .users-list .user-name-link:hover .user-name-link__name {
@@ -2122,8 +2730,8 @@ export default {
     transition: background-color 0.2s;
 }
 
-.sortable:hover {
-    background-color: #f8f9fa;
+.users-list :deep(.agents-table) .sortable:hover {
+    background-color: var(--color-primary-hover);
 }
 
 .user-name-link h6 {
@@ -2140,11 +2748,11 @@ export default {
     font-size: 16px;
 }
 
-.table th {
-    background-color: #f8f9fa;
-    border-bottom: 2px solid #dee2e6;
+.users-list :deep(.agents-table) th {
+    background-color: var(--color-primary);
+    border-bottom: 0;
     font-weight: 600;
-    color: #495057;
+    color: #fff;
 }
 
 .table td {
