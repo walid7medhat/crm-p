@@ -465,6 +465,18 @@ class User extends Authenticatable implements JWTSubject, CanResetPasswordContra
         return $this->hasRole('super_admin') || (int) $this->id === self::DUPLICATE_FILTER_EXTRA_USER_ID;
     }
 
+    /** Permission that lets other users (e.g. branch admins) see and mark Lead Pool broker leads. */
+    public const VIEW_BROKER_LEADS_PERMISSION = 'view-broker-leads';
+
+    /**
+     * Lead Pool "Broker" leads, badge, filter and manual mark: super_admin + admin, or anyone
+     * with the view-broker-leads permission. Everyone else never sees them in the pool.
+     */
+    public function canSeeBrokerLeads(): bool
+    {
+        return $this->hasRole(['super_admin', 'admin']) || $this->can(self::VIEW_BROKER_LEADS_PERMISSION);
+    }
+
     /** User id that may "Switch account" into sales users (besides super_admin, who may switch into anyone). */
     public const SALES_SWITCHER_USER_ID = 30;
 

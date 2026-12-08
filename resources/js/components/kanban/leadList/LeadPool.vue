@@ -19,6 +19,32 @@
                 <span class="type-chip__name">{{ t.label }}</span>
                 <b class="type-chip__count">{{ typeCounts[t.value] }}</b>
             </button>
+            <!-- Broker filter: super_admin / admin only (agents never get broker leads). -->
+            <template v-if="canSeeBrokers">
+                <span class="lead-pool-filterbar__sep" aria-hidden="true"></span>
+                <button
+                    type="button"
+                    class="type-chip type-chip--broker"
+                    :class="{ active: brokerFilter }"
+                    :disabled="loading"
+                    title="Leads that look like brokers / agents"
+                    @click="toggleBrokerFilter"
+                >
+                    <iconify-icon icon="lucide:briefcase" />
+                    <span class="type-chip__name">Broker</span>
+                    <b class="type-chip__count">{{ typeCounts.broker ?? 0 }}</b>
+                </button>
+                <button
+                    v-if="isSuperAdmin"
+                    type="button"
+                    class="type-chip type-chip--icon"
+                    title="Broker words & email domains"
+                    aria-label="Broker words and email domains"
+                    @click="showBrokerKeywords = true"
+                >
+                    <iconify-icon icon="lucide:settings-2" />
+                </button>
+            </template>
         </div>
         <div v-if="loading && leads.length === 0" class="lead-pool-loading">
             <div class="spinner-border text-primary" role="status">
@@ -101,7 +127,7 @@
             <LeadPoolCard
                 v-for="lead in leads"
                 :key="lead.id"
-                v-memo="[lead.id, selection.isSelected(lead.id), selectMode, lead.merged_count, lead.has_service_duplicate]"
+                v-memo="[lead.id, selection.isSelected(lead.id), selectMode, lead.merged_count, lead.has_service_duplicate, lead.is_broker, lead.broker_override, brokerSaving[lead.id]]"
                 :selected="selection.isSelected(lead.id)"
                 :select-mode="selectMode"
                 @toggle="(e) => selection.handleCardClick(lead.id, e)"
@@ -117,6 +143,26 @@
                         >
                             Blacklisted
                         </span>
+                        <span
+                            v-if="canSeeBrokers && lead.is_broker"
+                            class="lead-broker-badge"
+                            :title="brokerTitle(lead)"
+                        >
+                            Broker
+                        </span>
+                        <button
+                            v-if="canSeeBrokers"
+                            type="button"
+                            class="lead-broker-toggle"
+                            :class="{ 'lead-broker-toggle--on': lead.is_broker }"
+                            :disabled="!!brokerSaving[lead.id]"
+                            :title="lead.is_broker ? 'Not a broker — remove the Broker label' : 'Mark as broker'"
+                            :aria-label="lead.is_broker ? 'Remove broker label' : 'Mark as broker'"
+                            @click.stop="setBrokerFlag(lead, !lead.is_broker)"
+                            @dblclick.stop
+                        >
+                            <iconify-icon :icon="lead.is_broker ? 'lucide:briefcase-business' : 'lucide:briefcase'" />
+                        </button>
                         <button
                             v-if="Number(lead.merged_count) > 0"
                             type="button"
@@ -366,6 +412,12 @@
         @hover-leave="mergedHoverLeave"
     />
     
+    <BrokerKeywordsModal
+        v-if="isSuperAdmin && showBrokerKeywords"
+        @close="showBrokerKeywords = false"
+        @changed="onBrokerKeywordsChanged"
+    />
+
     <LeadPoolAssignModal
         v-if="canAssignToOthers"
         v-model="showAssignToModal"
@@ -382,7 +434,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted, computed, defineAsyncComponent } from 'vue'
+import { ref, reactive, onMounted, onUnmounted, computed, defineAsyncComponent } from 'vue'
 import { useRoute } from 'vue-router'
 import api from '@/plugins/axios'
 import { maskQuestionAnswer } from '@/utils/maskPhones'
@@ -427,11 +479,68 @@ const leadTypeChips = [
     { value: 'none', label: 'Not specified', icon: 'lucide:help-circle' },
 ]
 
+// ---- Broker filter (super_admin / admin; the server hides broker leads from everyone else) ----
+const brokerFilter = ref(false)
+const brokerSaving = reactive({})
+const showBrokerKeywords = ref(false)
+const BrokerKeywordsModal = defineAsyncComponent(() => import('./BrokerKeywordsModal.vue'))
+
+function toggleBrokerFilter() {
+    brokerFilter.value = !brokerFilter.value
+    currentPage.value = 1
+    fetchLeadPool()
+    fetchTypeCounts()
+}
+
+function brokerTitle(lead) {
+    if (lead.broker_override === true) return 'Broker — marked by admin'
+    return lead.broker_match ? `Broker — matched ${lead.broker_match}` : 'Broker'
+}
+
+async function setBrokerFlag(lead, value) {
+    if (!lead?.id || brokerSaving[lead.id]) return
+    brokerSaving[lead.id] = true
+    try {
+        const { data } = await api.patch(`/leads/${lead.id}/broker`, { is_broker: value })
+        const row = data?.data || {}
+        const idx = leads.value.findIndex((l) => l.id === lead.id)
+        if (idx !== -1) {
+            const updated = { ...leads.value[idx], is_broker: !!row.is_broker, broker_override: row.broker_override ?? null, broker_match: row.broker_match ?? null }
+            // In the Broker filter, a lead that is no longer a broker leaves the list.
+            if (brokerFilter.value && !updated.is_broker) leads.value.splice(idx, 1)
+            else leads.value.splice(idx, 1, updated)
+        }
+        if (typeof typeCounts.value.broker === 'number' && !!row.is_broker !== !!lead.is_broker) {
+            typeCounts.value = { ...typeCounts.value, broker: Math.max(0, typeCounts.value.broker + (row.is_broker ? 1 : -1)) }
+        }
+        Swal.fire({
+            toast: true,
+            position: 'top-end',
+            icon: 'success',
+            title: row.is_broker ? 'Marked as broker' : 'Broker label removed',
+            timer: 1800,
+            showConfirmButton: false,
+        })
+    } catch (e) {
+        Swal.fire({ icon: 'error', title: 'Error', text: e?.response?.data?.message || 'Could not update the broker label', timer: 3000, showConfirmButton: false })
+    } finally {
+        delete brokerSaving[lead.id]
+    }
+}
+
+function onBrokerKeywordsChanged() {
+    // The server re-checks every lead in the background; refresh shortly after.
+    setTimeout(() => {
+        fetchLeadPool({ force: true })
+        fetchTypeCounts()
+    }, 4000)
+}
+
 async function fetchTypeCounts() {
     try {
         const { lead_type, page, per_page, ...filters } = currentQuery.value || {}
         const response = await api.get('/leads', {
-            params: { ...filters, stage_id: 10, paginate: 1, type_counts_only: 1 },
+            params: { ...filters, stage_id: 10, paginate: 1, type_counts_only: 1, ...(brokerFilter.value ? { is_broker: 1 } : {}) },
         })
         typeCounts.value = { rent: 0, sale: 0, none: 0, ...(response?.data?.data ?? {}) }
     } catch (e) {
@@ -543,6 +652,9 @@ const currentUserPermissions = (() => {
     }
 })()
 const canAssignToOthers = isSuperAdmin || currentUserPermissions.includes('assign-lead-pool-to-others')
+// Broker badge / filter / mark button: super_admin, admin, or the view-broker-leads permission
+// (same rule as User::canSeeBrokerLeads; the server also hides broker leads from everyone else).
+const canSeeBrokers = isAdminOrSuper || currentUserPermissions.includes('view-broker-leads')
 const showAssignToModal = ref(false)
 
 function enterSelectMode() {
@@ -771,6 +883,7 @@ const buildFetchParams = () => {
     }
     params.stage_id = 10
     if (leadTypeFilter.value) params.lead_type = leadTypeFilter.value
+    if (brokerFilter.value) params.is_broker = 1
     return params
 }
 
@@ -1834,6 +1947,57 @@ defineExpose({
 .type-chip--sale.active { background: #e0f7fa; border-color: #0891b2; }
 .type-chip--none { color: #64748b; }
 .type-chip--none.active { background: #f1f5f9; border-color: #64748b; }
+.type-chip--broker { color: #b45309; }
+.type-chip--broker.active { background: #fef3c7; border-color: #b45309; }
+.type-chip--icon { color: #64748b; padding: 6px 10px; }
+.type-chip--icon:hover { color: #b45309; }
+.lead-pool-filterbar__sep {
+    flex-shrink: 0;
+    width: 1px;
+    height: 22px;
+    background: #e2e8f0;
+    margin: 0 4px;
+}
+
+/* Broker pill — same shape as the Blacklisted pill, amber. */
+.lead-pool-wrapper .lead-broker-badge {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-family: Montserrat, system-ui, sans-serif;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    line-height: 1;
+    white-space: nowrap;
+    color: #fff;
+    background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+    border: 1px solid rgba(120, 53, 15, 0.35);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+    cursor: help;
+}
+.lead-pool-wrapper .lead-broker-toggle {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border-radius: 6px;
+    border: 1px solid #e2e8f0;
+    background: #fff;
+    color: #94a3b8;
+    font-size: 13px;
+    cursor: pointer;
+    transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+.lead-pool-wrapper .lead-broker-toggle:hover { color: #b45309; border-color: #f59e0b; }
+.lead-pool-wrapper .lead-broker-toggle--on { color: #b45309; background: #fef3c7; border-color: #f59e0b; }
+.lead-pool-wrapper .lead-broker-toggle:disabled { opacity: 0.5; cursor: wait; }
 
 @media (max-width: 768px) {
     .lead-pool-filterbar { gap: 6px; padding: 8px 10px; }

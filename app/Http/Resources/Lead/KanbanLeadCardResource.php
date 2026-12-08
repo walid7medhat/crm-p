@@ -342,6 +342,20 @@ class KanbanLeadCardResource extends JsonResource
         return static::engagementUsersForLeads([$this->resource])[$leadId] ?? null;
     }
 
+    /** @var array<int, bool> viewer id => may see the Broker flag (one role check per request) */
+    protected static array $brokerViewerCache = [];
+
+    protected static function viewerSeesBrokers(): bool
+    {
+        $user = auth()->user();
+        if (! $user) {
+            return false;
+        }
+
+        return static::$brokerViewerCache[(int) $user->id]
+            ??= method_exists($user, 'canSeeBrokerLeads') && $user->canSeeBrokerLeads();
+    }
+
     public function toArray($request): array
     {
         $duplicateIds = $this->resolveDuplicateIds();
@@ -423,6 +437,12 @@ class KanbanLeadCardResource extends JsonResource
             // Pure PHP over raw_meta_data (already loaded), no extra query.
             'api_first_question' => $this->getFirstApiQuestion(),
             'has_service_duplicate' => $this->hasServiceDuplicate(),
+            // Lead Pool "Broker" badge — super_admin / admin only.
+            $this->mergeWhen(static::viewerSeesBrokers(), fn () => [
+                'is_broker' => (bool) $this->is_broker,
+                'broker_override' => $this->broker_override === null ? null : (bool) $this->broker_override,
+                'broker_match' => $this->broker_match,
+            ]),
             'score' => $this->score,
             'priority' => $this->priority,
             'intent' => $this->intent,

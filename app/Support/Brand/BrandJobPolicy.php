@@ -33,6 +33,8 @@ class BrandJobPolicy
         \App\Jobs\AiSalesIntelligence\RecalculateAllAiSalesIntelligenceJob::class => 'per_brand',
         \App\Jobs\AiSalesIntelligence\RecalculateAiAgentIntelligenceJob::class => 'per_brand',
         \App\Jobs\AiSalesIntelligence\FinalizeAiSalesIntelligenceRankingsJob::class => 'per_brand',
+        // One shared broker words list; writes leads.is_broker via DB::table for every brand at once.
+        \App\Jobs\RecomputeBrokerFlagsJob::class => 'global_shared',
 
         // OIA integrations — Bitrix / PropertyFinder are OIA production systems
         \App\Jobs\ProcessBitrixLeadJob::class => 'oia_only',
@@ -59,6 +61,8 @@ class BrandJobPolicy
         'matches:scan-quiet' => 'per_brand',
         'evaluations:check-due' => 'per_brand',
         'leads:score' => 'per_brand',
+        // Shared broker words list; DB::table over all brands' leads (no brand scope needed).
+        'leads:detect-brokers' => 'global_shared',
         'meta:refresh-app-token' => 'oia_only',
         'attendance:sync' => 'per_brand',
         'attendance:notify-absent' => 'per_brand',

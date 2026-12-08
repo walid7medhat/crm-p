@@ -233,6 +233,7 @@ class LeadAssignmentService
 
         $leadIds = Lead::query()
             ->where('stage_id', $newStageId)
+            ->notBroker()
             ->orderBy('id')
             ->pluck('id');
 
@@ -274,7 +275,7 @@ class LeadAssignmentService
             return 0;
         }
 
-        return (int) Lead::query()->where('stage_id', $newStageId)->count();
+        return (int) Lead::query()->where('stage_id', $newStageId)->notBroker()->count();
     }
 
     /**
@@ -364,7 +365,7 @@ class LeadAssignmentService
                 ]);
             }
 
-            $queueDepth = (int) Lead::query()->where('stage_id', $newStageId)->count();
+            $queueDepth = (int) Lead::query()->where('stage_id', $newStageId)->notBroker()->count();
             $plan = $this->resolveRealtimeBatchPlan($queueDepth);
             $batchLimit = $plan['batch_limit'];
             $highLoad = $plan['high_load'];
@@ -383,6 +384,7 @@ class LeadAssignmentService
 
             $leadIds = Lead::query()
                 ->where('stage_id', $newStageId)
+                ->notBroker()
                 ->orderByRaw('CASE WHEN score IS NULL THEN 1 ELSE 0 END')
                 ->orderByDesc('score')
                 ->orderBy('created_at')
@@ -470,7 +472,7 @@ class LeadAssignmentService
 
                         /** @var Lead|null $lead */
                         $lead = Lead::query()->lockForUpdate()->find($leadId);
-                        if (!$lead || (int) $lead->stage_id !== (int) $newStageId) {
+                        if (!$lead || (int) $lead->stage_id !== (int) $newStageId || $lead->skipsAutoAssignment()) {
                             return null;
                         }
 
@@ -674,7 +676,7 @@ class LeadAssignmentService
                 return array_merge($empty, ['errors' => 1, 'details' => [['message' => 'Stages not configured']], 'duration_ms' => round((microtime(true) - $t0) * 1000, 2)]);
             }
 
-            $queueDepth = (int) Lead::query()->where('stage_id', $newStageId)->count();
+            $queueDepth = (int) Lead::query()->where('stage_id', $newStageId)->notBroker()->count();
 
             LeadAssignmentSetting::query()->whereKey($settings->id)->update(['realtime_status' => 'running']);
 
@@ -682,6 +684,7 @@ class LeadAssignmentService
 
             $leadIds = Lead::query()
                 ->where('stage_id', $newStageId)
+                ->notBroker()
                 ->orderBy('id')
                 ->limit($batchSize)
                 ->pluck('id')
@@ -764,7 +767,7 @@ class LeadAssignmentService
 
         /** @var Lead|null $lead */
         $lead = Lead::query()->lockForUpdate()->find($leadId);
-        if (!$lead || (int) $lead->stage_id !== (int) $newStageId) {
+        if (!$lead || (int) $lead->stage_id !== (int) $newStageId || $lead->skipsAutoAssignment()) {
             return null;
         }
 
@@ -1023,6 +1026,7 @@ class LeadAssignmentService
 
         $ids = Lead::query()
             ->where('stage_id', $assignedStageId)
+            ->notBroker()
             ->where('updated_at', '<', $cutoff)
             ->orderBy('id')
             ->pluck('id');
@@ -1046,7 +1050,7 @@ class LeadAssignmentService
         return DB::transaction(function () use ($leadId, $settings, $assignedStageId) {
             /** @var Lead|null $lead */
             $lead = Lead::query()->lockForUpdate()->find($leadId);
-            if (!$lead || (int) $lead->stage_id !== (int) $assignedStageId) {
+            if (!$lead || (int) $lead->stage_id !== (int) $assignedStageId || $lead->skipsAutoAssignment()) {
                 return null;
             }
 
@@ -1131,6 +1135,11 @@ class LeadAssignmentService
             }
 
             if ((int) $lead->stage_id !== (int) $newStageId) {
+                return null;
+            }
+
+            // Broker leads are never handed to an agent automatically (an admin can still assign by hand).
+            if ($lead->skipsAutoAssignment() && !in_array($method, ['manual', 'admin_override'], true)) {
                 return null;
             }
 
@@ -2083,6 +2092,7 @@ class LeadAssignmentService
         $cutoff = now()->subMinutes($sla);
         $ids = Lead::query()
             ->where('stage_id', $assignedStageId)
+            ->notBroker()
             ->whereNotNull('responsible_person_id')
             ->whereNull('first_contacted_at')
             ->where('last_stage_change_at', '<=', $cutoff)
@@ -2104,7 +2114,7 @@ class LeadAssignmentService
         $assignmentLog = DB::transaction(function () use ($leadId, $settings, $assignedStageId) {
             /** @var Lead|null $lead */
             $lead = Lead::query()->lockForUpdate()->find($leadId);
-            if (!$lead || (int) $lead->stage_id !== (int) $assignedStageId) {
+            if (!$lead || (int) $lead->stage_id !== (int) $assignedStageId || $lead->skipsAutoAssignment()) {
                 return null;
             }
             if ($lead->first_contacted_at) {

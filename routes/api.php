@@ -151,6 +151,17 @@ Route::middleware(['jwt.auth', 'role:super_admin'])->prefix('maintenance')->grou
     Route::put('/', [\App\Http\Controllers\Api\MaintenanceController::class, 'update']);
 });
 
+// Lead Pool "Broker" flag — words / email domains list (super_admin), manual mark (admins).
+Route::middleware(['jwt.auth', 'role:super_admin'])->prefix('broker-keywords')->group(function () {
+    Route::get('/', [\App\Http\Controllers\Api\BrokerLeadController::class, 'keywords']);
+    Route::post('/', [\App\Http\Controllers\Api\BrokerLeadController::class, 'storeKeyword']);
+    Route::delete('/{keyword}', [\App\Http\Controllers\Api\BrokerLeadController::class, 'destroyKeyword'])->whereNumber('keyword');
+});
+// super_admin / admin / view-broker-leads permission — checked in the controller.
+Route::middleware(['jwt.auth'])
+    ->patch('leads/{lead}/broker', [\App\Http\Controllers\Api\BrokerLeadController::class, 'setLeadFlag'])
+    ->whereNumber('lead');
+
 // UAE National Day — any signed-in user can read the render state.
 // Start, stop, preview, and settings are super_admin on the server.
 Route::middleware(['jwt.auth'])->get(

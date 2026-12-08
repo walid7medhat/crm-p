@@ -194,6 +194,7 @@
                                     class="agents-mobile__more"
                                     type="button"
                                     data-bs-toggle="dropdown"
+                                    data-bs-popper-config='{"strategy":"fixed"}'
                                     aria-label="Agent actions"
                                     :disabled="!hasAnyUserPermission() && !hasSuperAdminRole()"
                                     @click.stop
@@ -412,9 +413,13 @@
                                 </td> -->
                                     <td>
                                     <div class="dropdown">
+                                        <!-- Fixed popper: the table wrap scrolls (overflow) and the sheet hides
+                                             overflow, so with 1–2 rows the menu was cut off and its items
+                                             (e.g. "Switch to This Account") could not be seen. -->
                                         <button class="agents-actions-btn"
                                                 type="button"
                                                 data-bs-toggle="dropdown"
+                                                data-bs-popper-config='{"strategy":"fixed"}'
                                                 aria-expanded="false"
                                                 :disabled="!hasAnyUserPermission() && !hasSuperAdminRole()">
                                             Actions
@@ -1912,12 +1917,14 @@ export default {
     background: #faf7fc !important;
 }
 
-.users-list :deep(.agents-table tbody tr.users-row--selected td) {
-    background: var(--color-primary-soft) !important;
+/* Selected rows: clearly tinted (was #f7f2f8, nearly invisible) + purple bar on the left. */
+.users-list :deep(.agents-table tbody tr.users-row--selected td),
+.users-list :deep(.agents-table tbody tr.users-row--selected:hover td) {
+    background: rgba(var(--color-primary-rgb, 115, 62, 135), 0.12) !important;
 }
 
 .users-list :deep(.agents-table tbody tr.users-row--selected td:first-child) {
-    box-shadow: inset 3px 0 0 var(--color-primary);
+    box-shadow: inset 4px 0 0 var(--color-primary);
 }
 
 .users-list :deep(.agents-table .agents-col-check) {
@@ -1937,15 +1944,74 @@ export default {
     max-width: 132px;
 }
 
+/* Custom checkbox: the native one (accent-color) was hard to tell checked from unchecked,
+   especially white-on-purple in the header. */
 .agents-check {
-    width: 16px;
-    height: 16px;
-    accent-color: var(--color-primary);
+    appearance: none;
+    -webkit-appearance: none;
+    flex-shrink: 0;
+    display: inline-grid;
+    place-content: center;
+    width: 18px;
+    height: 18px;
+    margin: 0;
+    vertical-align: middle;
+    border: 2px solid #b8a3c3;
+    border-radius: 5px;
+    background: #fff;
     cursor: pointer;
+    transition: background-color 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+}
+.agents-check::before {
+    content: "";
+    width: 10px;
+    height: 10px;
+    background: #fff;
+    clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+    transform: scale(0);
+    transition: transform 0.12s ease;
+}
+.agents-check:hover:not(:disabled) {
+    border-color: var(--color-primary);
+}
+.agents-check:checked,
+.agents-check:indeterminate {
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+}
+.agents-check:checked::before {
+    transform: scale(1);
+}
+.agents-check:indeterminate::before {
+    height: 2px;
+    clip-path: none;
+    border-radius: 1px;
+    transform: scale(1);
+}
+.agents-check:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(var(--color-primary-rgb, 115, 62, 135), 0.3);
+}
+.agents-check:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
 }
 
+/* Header sits on the purple bar: white outline, white fill + purple tick when checked. */
 .users-list :deep(.agents-table thead .agents-check) {
-    accent-color: #fff;
+    border-color: rgba(255, 255, 255, 0.85);
+    background: transparent;
+}
+.users-list :deep(.agents-table thead .agents-check:checked),
+.users-list :deep(.agents-table thead .agents-check:indeterminate) {
+    background: #fff;
+    border-color: #fff;
+}
+.users-list :deep(.agents-table thead .agents-check::before) {
+    background: var(--color-primary);
+}
+.users-list :deep(.agents-table thead .agents-check:focus-visible) {
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.45);
 }
 
 .agents-person {

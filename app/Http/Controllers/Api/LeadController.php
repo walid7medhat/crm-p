@@ -112,6 +112,9 @@ class LeadController extends Controller
                         'intent',
                         'next_action',
                     ]);
+                    if (\App\Services\Leads\BrokerDetector::enabled()) {
+                        $leadsQuery->addSelect(['is_broker', 'broker_override', 'broker_match']);
+                    }
                 }
                 // After select(): select() replaces columns and would drop the count subquery.
                 $leadsQuery->withCount(['mergedLeads as merged_count']);
@@ -368,6 +371,20 @@ class LeadController extends Controller
                 // Luxvant host: Admin Luxvant branch only (no-op on OIA).
                 \App\Support\Brand\BrandCrmScope::constrainLeads($leadsQuery);
 
+                // Lead Pool "Broker" leads (leads.is_broker, set on save): only super_admin +
+                // admin see them; for everyone else they are not in the pool at all.
+                $brokerQuery = null;
+                if (\App\Services\Leads\BrokerDetector::enabled() && (int) $request->stage_id === 10) {
+                    if ($user->canSeeBrokerLeads()) {
+                        $brokerQuery = clone $leadsQuery;
+                        if ($request->boolean('is_broker')) {
+                            $leadsQuery->where('leads.is_broker', true);
+                        }
+                    } else {
+                        $leadsQuery->where('leads.is_broker', false);
+                    }
+                }
+
               $typeSql = $this->selectedLeadTypeSql();
                 $normalizedTypeSql = $this->normalizedLeadTypeSql();
 
@@ -383,7 +400,7 @@ class LeadController extends Controller
                             'version' => (int) \Illuminate\Support\Facades\Cache::get(\App\Services\LeadKanbanHeatCache::VERSION_KEY, 0),
                         ]));
 
-                        $typeCounts = \Illuminate\Support\Facades\Cache::remember($typeCountsKey, 60, function () use ($leadsQuery, $normalizedTypeSql) {
+                        $typeCounts = \Illuminate\Support\Facades\Cache::remember($typeCountsKey, 60, function () use ($leadsQuery, $normalizedTypeSql, $brokerQuery) {
                             $rows = (clone $leadsQuery)->setEagerLoads([])
                                 ->toBase()
                                 ->cloneWithout(['columns', 'orders'])
@@ -393,11 +410,21 @@ class LeadController extends Controller
 
                             $both = (int) ($rows['both'] ?? 0);
 
-                            return [
+                            $counts = [
                                 'rent' => (int) ($rows['rent'] ?? 0) + $both,
                                 'sale' => (int) ($rows['sale'] ?? 0) + $both,
                                 'none' => (int) ($rows['none'] ?? 0),
                             ];
+                            // Broker chip (admins only): brokers in the pool, uses the stage+is_broker index.
+                            if ($brokerQuery) {
+                                $counts['broker'] = (int) (clone $brokerQuery)->setEagerLoads([])
+                                    ->toBase()
+                                    ->cloneWithout(['columns', 'orders'])
+                                    ->where('leads.is_broker', true)
+                                    ->count();
+                            }
+
+                            return $counts;
                         });
 
                         return response()->json(['success' => true, 'data' => $typeCounts]);

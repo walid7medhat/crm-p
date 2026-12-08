@@ -104,6 +104,8 @@ class Lead extends Model
          'archived_at' => 'datetime',
         'no_answer_count' => 'integer',
         'lead_pool_visits' => 'integer',
+        'is_broker' => 'boolean',
+        'broker_override' => 'boolean',
 
     ];
     /** أعمدة تغييرها لا يُعتبر "تفاعل" من اليوزر */
@@ -125,6 +127,9 @@ protected const NON_ENGAGEMENT_FIELDS = [
     'bitrix24_data',
     'field_mappings_data',
     'raw_meta_data',
+    'is_broker',
+    'broker_override',
+    'broker_match',
 ];
     /**
      * Leads received from outside (website form, Meta / Facebook, Property Finder): when
@@ -173,7 +178,11 @@ protected const NON_ENGAGEMENT_FIELDS = [
 
     protected static function booted()
     {
-        
+            // Lead Pool "Broker" flag: checked once on save, read from an indexed column.
+            static::saving(function ($lead) {
+                app(\App\Services\Leads\BrokerDetector::class)->applyToModel($lead);
+            });
+
             static::creating(function ($lead) {
                 if ($lead->responsible_person_id && !$lead->initial_responsible_person_id) {
                     $lead->initial_responsible_person_id = $lead->responsible_person_id;
@@ -278,6 +287,25 @@ protected const NON_ENGAGEMENT_FIELDS = [
             $q->whereNull($q->getModel()->getTable().'.merged_into_lead_id');
         });
     }
+        /**
+         * Leads automatic assignment may hand to an agent: never Lead Pool "Broker" leads
+         * (leads.is_broker). They stay where they are for an admin to handle by hand.
+         */
+        public function scopeNotBroker($query)
+        {
+            if (\App\Services\Leads\BrokerDetector::enabled()) {
+                $query->where($query->getModel()->getTable().'.is_broker', false);
+            }
+
+            return $query;
+        }
+
+        /** True when automatic assignment must skip this lead (it is a broker). */
+        public function skipsAutoAssignment(): bool
+        {
+            return \App\Services\Leads\BrokerDetector::enabled() && (bool) $this->is_broker;
+        }
+
         public function scopeSelectedLeadType($query, string $type)
         {
             if (! in_array($type, ['rent', 'sale'], true)) {
