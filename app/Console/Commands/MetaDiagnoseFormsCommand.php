@@ -278,13 +278,39 @@ class MetaDiagnoseFormsCommand extends Command
         }
 
         if ($late > 0) {
+            // A: leads submitted before the integration existed / last changed could not arrive automatically.
+            $created = $integration->created_at;
+            $changed = $integration->updated_at;
+            $lateLeads = array_filter($metaLeads, function ($ml) use ($inCrm, $delayMin) {
+                $crm = $inCrm->get($ml['id']);
+                return $crm && ($d = $delayMin($crm, $ml['created_time'])) !== null && $d > 15;
+            });
+            $beforeCreated = count(array_filter($lateLeads, fn ($ml) => Carbon::parse($ml['created_time'])->lt($created)));
+            $beforeChanged = count(array_filter($lateLeads, fn ($ml) => Carbon::parse($ml['created_time'])->lt($changed)));
+            $lines[] = ['info', 'Integration created ' . $created->copy()->setTimezone('Asia/Dubai')->format('Y-m-d H:i')
+                . ', last changed ' . $changed->copy()->setTimezone('Asia/Dubai')->format('Y-m-d H:i') . ' (UAE)'];
+
+            // B/C: did Meta call us for this form?
+            $hits = $logStats['detected'][$formId] ?? null;
+            $rejected = $logStats['no_integration'][$formId] ?? 0;
             if ($logStats !== null) {
-                $lines[] = ['info', 'laravel.log: ' . ($logStats['detected'][$formId] ?? 0) . ' webhook hits for this form, '
-                    . ($logStats['no_integration'][$formId] ?? 0) . " 'no active integration'"];
+                $lines[] = ['info', "laravel.log: {$hits} webhook calls from Meta for this form, {$rejected} rejected as 'no active integration'"];
             }
-            $fail($auto === 0
-                ? "Webhook NOT delivering — all {$late} leads came by import"
-                : "Webhook partly failing — {$late} of " . ($auto + $late) . ' leads came by import');
+
+            if ($beforeCreated === $late) {
+                $lines[] = ['warn', "All {$late} imported leads were submitted BEFORE this integration was created — they could not arrive automatically. New leads should."];
+                $fail("Integration created after these leads — expected; watch new leads");
+            } elseif ($rejected > 0) {
+                $lines[] = ['bad', "Meta DID call the CRM, but {$rejected} calls found no active integration for this form (integration was off or had another form id then)."];
+                $fail("Meta called, CRM rejected ({$rejected}x) — integration was off/changed" . ($beforeChanged ? ', fixed since ' . $changed->copy()->setTimezone('Asia/Dubai')->format('d M') : ''));
+            } elseif ($logStats !== null && (int) $hits === 0) {
+                $lines[] = ['bad', 'Meta NEVER called the CRM for this form. Cause is on Meta: Business Settings → Integrations → Leads Access for this page must allow the CRM app.'];
+                $fail('Meta never sends webhooks for this form — check Leads Access in Meta Business');
+            } else {
+                $fail($auto === 0
+                    ? "Webhook NOT delivering — all {$late} leads came by import" . ($logStats === null ? ' (run without --no-logs for the cause)' : '')
+                    : "Webhook partly failing — {$late} of " . ($auto + $late) . ' leads came by import');
+            }
         }
 
         if ($verdict === null && count($ids) === 0) {
@@ -424,11 +450,23 @@ class MetaDiagnoseFormsCommand extends Command
     /** Count webhook outcomes in laravel.log by form / integration. */
     private function scanLogs(): ?array
     {
-        $path = storage_path('logs/laravel.log');
-        if (!is_file($path) || !($fh = fopen($path, 'r'))) {
+        $paths = glob(storage_path('logs/laravel*.log')) ?: [];
+        if ($paths === []) {
             return null;
         }
         $stats = ['detected' => [], 'no_integration' => [], 'store_errors' => []];
+        foreach ($paths as $path) {
+            if (!($fh = fopen($path, 'r'))) {
+                continue;
+            }
+            $this->scanLogFile($fh, $stats);
+            fclose($fh);
+        }
+        return $stats;
+    }
+
+    private function scanLogFile($fh, array &$stats): void
+    {
         // Read in 64 KB chunks: stack traces make some log lines huge (memory exhaustion otherwise).
         while (($line = fgets($fh, 65536)) !== false) {
             if (str_contains($line, 'New lead detected') && preg_match('/"form_id":"([^"]+)"/', $line, $m)) {
@@ -439,7 +477,5 @@ class MetaDiagnoseFormsCommand extends Command
                 $stats['store_errors'][(int) $m[1]][] = mb_strimwidth(trim($line), 0, 300, '…');
             }
         }
-        fclose($fh);
-        return $stats;
     }
 }
