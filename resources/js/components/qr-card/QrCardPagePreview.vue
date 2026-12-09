@@ -4,22 +4,37 @@
     <div class="qpp-screen" :style="themeVars">
       <!-- Company links page (/links) -->
       <div v-if="view === 'company'" class="qpp-scroll qpp-co-page">
-        <header class="qpp-cp-top">
+        <div class="qpp-sky">
+          <svg viewBox="0 0 520 230" aria-hidden="true">
+            <g fill="none" :stroke="themeVars['--qpp-gold']" stroke-width="1.2" stroke-linejoin="round">
+              <path stroke-opacity=".35" d="M0 196 H40 V160 H56 V196 H66 V152 H82 V132 H96 V196 H106 V164 H124 V196 H136 V112 H144 V104 H152 V112 H160 V196 H172 V142 L184 128 L196 142 V196 H208 V170 H220 V196" />
+              <path stroke-opacity=".35" d="M300 196 V166 H314 V196 H326 V122 H334 V82 L340 52 L346 82 V122 H354 V196 H366 V140 H382 V196 H392 V158 H406 L414 146 L422 158 V196 H434 V132 H444 V122 H454 V132 H464 V196 H476 V150 H492 V196 H520" />
+              <path stroke-opacity=".55" d="M220 196 V84 L228 78 V50 L236 46 V18 L260 0 L284 18 V46 L292 50 V78 L300 84 V196" />
+              <path stroke-opacity=".25" d="M236 60 H284 M232 100 H288 M232 140 H288 M232 176 H288" />
+            </g>
+            <rect x="0" y="196" width="520" height="1.2" :fill="themeVars['--qpp-gold']" fill-opacity=".5" />
+          </svg>
+          <span class="qpp-sky__share">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4" /></svg>
+          </span>
           <div class="qpp-cp-logo">
             <img v-if="profile.logo" :src="profile.logo" alt="" />
             <span v-else>{{ (profile.company || 'C').charAt(0) }}</span>
           </div>
+        </div>
+        <header class="qpp-cp-top">
           <p class="qpp-cp-nm">{{ profile.company }}</p>
           <span v-if="(settings.company_email || '').trim()" class="qpp-cp-mail">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 7l9 6 9-6" /></svg>
             <span>{{ settings.company_email.trim() }}</span>
           </span>
         </header>
-        <div v-if="visibleLinks.length" class="qpp-cards">
+        <div v-if="companyLinks.length" class="qpp-cards">
           <a
-            v-for="l in visibleLinks"
+            v-for="l in companyLinks"
             :key="l.id"
             class="qpp-pill"
+            :class="{ 'qpp-pill--wa': l.platform === 'whatsapp', 'qpp-pill--web': l.platform === 'website' }"
             :href="l.href"
             target="_blank"
             rel="noopener"
@@ -146,6 +161,12 @@ const visibleLinks = computed(() =>
     .filter((l) => l.href)
 )
 
+// Company page order (same as links.blade.php): WhatsApp first, website last.
+const companyLinks = computed(() => {
+  const rank = (l) => (l.platform === 'whatsapp' ? 0 : l.platform === 'website' ? 2 : 1)
+  return visibleLinks.value.map((l, i) => ({ l, i })).sort((a, b) => rank(a.l) - rank(b.l) || a.i - b.i).map((x) => x.l)
+})
+
 const showActs = computed(() => {
   const s = props.settings
   const p = props.profile
@@ -205,12 +226,22 @@ const showInfo = computed(() => {
 .qpp-cobtn { display: flex; align-items: center; gap: 9px; margin: 10px 16px 0; padding: 7px 9px 7px 7px; border-radius: 12px; background: var(--qpp-pur); border: 1px solid color-mix(in srgb, var(--qpp-gold) 40%, transparent); }
 .qpp-cobtn img { width: 28px; height: 28px; border-radius: 50%; object-fit: contain; padding: 5px; background: #ffffff26; flex: none; }
 .qpp-cobtn b { flex: 1; font-size: 13px; }
-.qpp-co-page { background: radial-gradient(120% 45% at 50% -5%, color-mix(in srgb, var(--qpp-pur) 75%, transparent) 0, transparent 70%); }
-.qpp-cp-top { position: relative; text-align: center; padding: 32px 16px 18px; }
-.qpp-cp-logo { position: relative; width: 76px; height: 76px; margin: 0 auto; border-radius: 50%; display: grid; place-items: center; background: var(--qpp-pur); box-shadow: 0 0 0 3px var(--qpp-navy), 0 0 0 4.5px var(--qpp-gold); }
+.qpp-co-page { background: var(--qpp-navy); }
+.qpp-sky { position: relative; height: 190px; overflow: hidden; background: radial-gradient(80% 70% at 50% 0%, color-mix(in srgb, var(--qpp-pur) 85%, transparent) 0, transparent 75%), var(--qpp-navy); }
+.qpp-sky > svg { position: absolute; left: 50%; bottom: 0; width: 430px; height: 190px; margin-left: -215px; }
+.qpp-sky::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 56px; background: linear-gradient(180deg, transparent, var(--qpp-navy)); }
+.qpp-sky__share { position: absolute; z-index: 2; top: 10px; right: 12px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: #ffffff1a; border: 1px solid #ffffff33; }
+.qpp-pill--wa { background: #25D3661f; border-color: #25D36680; }
+.qpp-pill--wa .qpp-gl { background: #25D366; border-color: #25D366; }
+.qpp-pill--wa .qpp-go { color: #25D366; }
+.qpp-pill--web { background: color-mix(in srgb, var(--qpp-gold) 10%, transparent); border-color: color-mix(in srgb, var(--qpp-gold) 50%, transparent); }
+.qpp-pill--web .qpp-gl { background: var(--qpp-gold); border-color: var(--qpp-gold); }
+.qpp-pill--web .qpp-gl :deep([stroke]) { stroke: #1b1206; }
+.qpp-cp-top { position: relative; text-align: center; padding: 8px 16px 16px; }
+.qpp-cp-logo { position: absolute; z-index: 1; left: 50%; bottom: 10px; width: 72px; height: 72px; margin-left: -36px; border-radius: 50%; display: grid; place-items: center; background: var(--qpp-pur); box-shadow: 0 0 0 3px var(--qpp-navy), 0 0 0 4.5px var(--qpp-gold), 0 12px 26px -10px rgba(0, 0, 0, .8); }
 .qpp-cp-logo img { width: 66%; height: auto; max-height: 66%; object-fit: contain; }
 .qpp-cp-logo span { font-weight: 900; font-size: 28px; }
-.qpp-cp-nm { position: relative; font-weight: 900; font-size: 18px; line-height: 1.15; margin: 12px 0 7px; color: #fff; }
+.qpp-cp-nm { position: relative; font-weight: 900; font-size: 18px; line-height: 1.15; margin: 0 0 7px; color: #fff; }
 .qpp-cp-mail { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px; background: #ffffff14; border: 1px solid #ffffff2e; font-size: 11px; max-width: 100%; }
 .qpp-cp-mail span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qpp-foot { padding: 22px 16px 22px; text-align: center; font-size: 10px; opacity: .55; margin: 0; }
