@@ -2,8 +2,10 @@
 
 namespace App\Http\Requests\Osint;
 
+use App\Support\Osint\OsintEmail;
 use App\Support\Osint\OsintUsername;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class StoreOsintSearchRequest extends FormRequest
 {
@@ -18,17 +20,24 @@ class StoreOsintSearchRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'username' => ['required', 'string', 'regex:'.OsintUsername::PATTERN],
+            'query_type' => ['required', 'in:username,email'],
+            'username' => ['required', 'string', 'max:254'],
         ];
     }
 
-    /**
-     * @return array<string, string>
-     */
-    public function messages(): array
+    public function withValidator(Validator $validator): void
     {
-        return [
-            'username.regex' => 'Use 1–32 letters, numbers, dots, underscores, or hyphens. Do not start with a symbol.',
-        ];
+        $validator->after(function (Validator $validator) {
+            $value = (string) $this->input('username', '');
+            $type = (string) $this->input('query_type', '');
+
+            if ($type === 'username' && ! OsintUsername::isValid($value)) {
+                $validator->errors()->add('username', 'Use 1–32 letters, numbers, dots, underscores, or hyphens. Do not start with a symbol.');
+            }
+
+            if ($type === 'email' && ! OsintEmail::isValid($value)) {
+                $validator->errors()->add('username', 'Enter one email address, such as name@example.com.');
+            }
+        });
     }
 }

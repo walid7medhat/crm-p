@@ -14,6 +14,9 @@ return [
     */
     'binary' => env('SHERLOCK_BINARY', 'sherlock'),
 
+    // Email checks. If empty, the holehe binary next to SHERLOCK_BINARY is used.
+    'holehe_binary' => env('HOLEHE_BINARY', 'holehe'),
+
     'python' => env('SHERLOCK_PYTHON', 'python3'),
 
     // Whole-process limit. The queue worker --timeout must be higher than this.

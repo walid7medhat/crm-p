@@ -4,6 +4,8 @@ namespace App\Jobs;
 
 use App\Models\OsintSearch;
 use App\Models\OsintSearchResult;
+use App\Support\Osint\HoleheInstallation;
+use App\Support\Osint\HoleheReportParser;
 use App\Support\Osint\SherlockInstallation;
 use App\Support\Osint\SherlockReportParser;
 use Illuminate\Bus\Queueable;
@@ -35,7 +37,12 @@ class RunOsintSearchJob implements ShouldQueue
         $this->timeout = (int) config('osint.process_timeout') + 45;
     }
 
-    public function handle(SherlockInstallation $installation, SherlockReportParser $parser): void
+    public function handle(
+        SherlockInstallation $sherlock,
+        HoleheInstallation $holehe,
+        SherlockReportParser $sherlockParser,
+        HoleheReportParser $holeheParser,
+    ): void
     {
         $search = $this->claim();
         if ($search === null) {
@@ -67,11 +74,10 @@ class RunOsintSearchJob implements ShouldQueue
                 return;
             }
 
-            $argv = $installation->argv(
-                $search->username,
-                $dir,
-                (int) config('osint.site_timeout')
-            );
+            $isEmail = ($search->query_type ?: 'username') === 'email';
+            $argv = $isEmail
+                ? $holehe->argv($search->username)
+                : $sherlock->argv($search->username, $dir, (int) config('osint.site_timeout'));
 
             if ($argv === null) {
                 $this->finishFailed($search, 'missing');
@@ -91,9 +97,13 @@ class RunOsintSearchJob implements ShouldQueue
                 return;
             }
 
-            $csvPath = $dir.'/'.$search->username.'.csv';
-            $csv = is_file($csvPath) ? file_get_contents($csvPath) : null;
-            $report = $parser->parse(is_string($csv) ? $csv : null, $process->getOutput());
+            if ($isEmail) {
+                $report = $holeheParser->parse($process->getOutput());
+            } else {
+                $csvPath = $dir.'/'.$search->username.'.csv';
+                $csv = is_file($csvPath) ? file_get_contents($csvPath) : null;
+                $report = $sherlockParser->parse(is_string($csv) ? $csv : null, $process->getOutput());
+            }
 
             if (! $process->isSuccessful() && $report['platforms_checked'] === 0) {
                 Log::warning('osint.sherlock.failed', [
@@ -137,7 +147,7 @@ class RunOsintSearchJob implements ShouldQueue
             ->whereIn('status', ['queued', 'running'])
             ->update([
                 'status' => 'failed',
-                'error_message' => self::message('failed'),
+                'error_message' => 'The search could not be completed.',
                 'finished_at' => now(),
             ]);
     }
@@ -215,6 +225,7 @@ class RunOsintSearchJob implements ShouldQueue
         $actor = $search->user;
         $logger = activity('osint')->performedOn($search)->withProperties([
             'username' => $search->username,
+            'query_type' => $search->query_type ?: 'username',
             'platforms_checked' => $report['platforms_checked'],
             'matches_found' => $report['matches_found'],
         ]);
@@ -228,13 +239,14 @@ class RunOsintSearchJob implements ShouldQueue
     {
         $search->forceFill([
             'status' => 'failed',
-            'error_message' => self::message($kind),
+            'error_message' => self::message($kind, $search),
             'finished_at' => now(),
         ])->save();
 
         $actor = $search->user;
         $logger = activity('osint')->performedOn($search)->withProperties([
             'username' => $search->username,
+            'query_type' => $search->query_type ?: 'username',
             'outcome' => $kind,
         ]);
         if ($actor) {
@@ -248,6 +260,7 @@ class RunOsintSearchJob implements ShouldQueue
         $lower = strtolower($stderr);
         if (
             str_contains($lower, 'no module named sherlock')
+            || str_contains($lower, 'no module named holehe')
             || str_contains($lower, 'no such file')
             || str_contains($lower, 'command not found')
         ) {
@@ -257,10 +270,12 @@ class RunOsintSearchJob implements ShouldQueue
         return 'failed';
     }
 
-    private static function message(string $kind): string
+    private static function message(string $kind, OsintSearch $search): string
     {
+        $tool = ($search->query_type ?: 'username') === 'email' ? 'Holehe' : 'Sherlock';
+
         return match ($kind) {
-            'missing' => 'Sherlock is not installed on this server.',
+            'missing' => $tool.' is not installed on this server.',
             'timeout' => 'The search took too long and was stopped.',
             default => 'The search could not be completed.',
         };

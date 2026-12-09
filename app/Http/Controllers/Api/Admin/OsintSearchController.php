@@ -8,6 +8,7 @@ use App\Http\Requests\Osint\StoreOsintSearchRequest;
 use App\Jobs\RunOsintSearchJob;
 use App\Models\OsintSearch;
 use App\Support\Brand\BrandIsolation;
+use App\Support\Osint\HoleheInstallation;
 use App\Support\Osint\SherlockInstallation;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -15,17 +16,21 @@ use Illuminate\Support\Facades\Cache;
 
 class OsintSearchController extends Controller
 {
-    public function availability(Request $request, SherlockInstallation $installation): JsonResponse
+    public function availability(Request $request, SherlockInstallation $sherlock, HoleheInstallation $holehe): JsonResponse
     {
         if ($denied = $this->denied($request)) {
             return $denied;
         }
 
-        $installed = $installation->isAvailable();
+        $usernameReady = $sherlock->isAvailable();
+        $emailReady = $holehe->isAvailable();
 
         return ApiResponse::success([
-            'installed' => $installed,
-            'message' => $installed ? null : 'Sherlock is not installed on this server.',
+            'installed' => $usernameReady,
+            'sherlock' => $usernameReady,
+            'holehe' => $emailReady,
+            'message' => $usernameReady ? null : 'Sherlock is not installed on this server.',
+            'email_message' => $emailReady ? null : 'Holehe is not installed on this server.',
         ]);
     }
 
@@ -51,7 +56,7 @@ class OsintSearchController extends Controller
         ]);
     }
 
-    public function store(StoreOsintSearchRequest $request, SherlockInstallation $installation): JsonResponse
+    public function store(StoreOsintSearchRequest $request, SherlockInstallation $sherlock, HoleheInstallation $holehe): JsonResponse
     {
         if ($denied = $this->denied($request)) {
             return $denied;
@@ -59,15 +64,25 @@ class OsintSearchController extends Controller
 
         $user = $request->user();
         $username = (string) $request->validated('username');
+        $queryType = (string) $request->validated('query_type');
         $this->expireStale($user->id);
+        $ready = $queryType === 'email' ? $holehe->isAvailable() : $sherlock->isAvailable();
 
-        if (! $installation->isAvailable()) {
+        if (! $ready) {
             activity('osint')
                 ->causedBy($user)
-                ->withProperties(['username' => $username, 'outcome' => 'unavailable'])
+                ->withProperties([
+                    'username' => $username,
+                    'query_type' => $queryType,
+                    'outcome' => 'unavailable',
+                ])
                 ->log('osint.search.rejected');
 
-            return ApiResponse::error('Sherlock is not installed on this server.', 503);
+            $message = $queryType === 'email'
+                ? 'Holehe is not installed on this server.'
+                : 'Sherlock is not installed on this server.';
+
+            return ApiResponse::error($message, 503);
         }
 
         $lock = Cache::lock('osint-start:'.$user->id, 10);
@@ -88,6 +103,7 @@ class OsintSearchController extends Controller
             $search = OsintSearch::query()->create([
                 'user_id' => $user->id,
                 'username' => $username,
+                'query_type' => $queryType,
                 'status' => 'queued',
             ]);
 
@@ -96,6 +112,7 @@ class OsintSearchController extends Controller
                 ->performedOn($search)
                 ->withProperties([
                     'username' => $username,
+                    'query_type' => $queryType,
                     'search_id' => $search->id,
                 ])
                 ->log('osint.search.requested');

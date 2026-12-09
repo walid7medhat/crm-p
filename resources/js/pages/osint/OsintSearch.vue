@@ -5,27 +5,48 @@
         <div>
           <div class="osint-title">OSINT Search</div>
           <p class="osint-hint">
-            Public username check across sites Sherlock supports.
+            Public check by username or email.
             Results are potential matches, not verified identities.
           </p>
         </div>
       </div>
 
-      <div v-if="availability && !availability.installed" class="osint-banner osint-banner--warn">
-        Sherlock is not installed on this server, so a search cannot run.
+      <div v-if="toolMissing" class="osint-banner osint-banner--warn">
+        {{ toolMissing }}
+      </div>
+
+      <div class="osint-filters" role="tablist" aria-label="Search type">
+        <button
+          type="button"
+          class="osint-filter"
+          :class="{ 'is-active': mode === 'username' }"
+          :disabled="searching"
+          @click="mode = 'username'"
+        >
+          Username
+        </button>
+        <button
+          type="button"
+          class="osint-filter"
+          :class="{ 'is-active': mode === 'email' }"
+          :disabled="searching"
+          @click="mode = 'email'"
+        >
+          Email
+        </button>
       </div>
 
       <form class="osint-search" @submit.prevent="startSearch">
         <label class="osint-field">
-          <span>Username</span>
+          <span>{{ mode === 'email' ? 'Email' : 'Username' }}</span>
           <input
             v-model="username"
             class="osint-input"
             type="text"
-            name="username"
+            :name="mode"
             autocomplete="off"
-            maxlength="32"
-            placeholder="walidmedhat"
+            :maxlength="mode === 'email' ? 254 : 32"
+            :placeholder="mode === 'email' ? 'name@example.com' : 'walidmedhat'"
             :disabled="searching"
           />
         </label>
@@ -36,7 +57,7 @@
         </button>
       </form>
 
-      <p class="osint-note">{{ disclaimer }}</p>
+      <p class="osint-note">{{ current?.disclaimer || disclaimer }}</p>
 
       <div v-if="error" class="osint-banner osint-banner--err">{{ error }}</div>
 
@@ -92,7 +113,7 @@
             </span>
             <span class="osint-row__name">{{ row.platform }}</span>
             <span class="osint-status" :class="row.status === 'found' ? 'is-found' : 'is-missing'">
-              {{ row.status === 'found' ? 'Found' : 'Not found' }}
+              {{ statusText(row.status) }}
             </span>
             <a
               v-if="safeUrl(row.url)"
@@ -108,7 +129,7 @@
               :href="safeUrl(row.url)"
               target="_blank"
               rel="noopener noreferrer"
-            >Open profile</a>
+            >{{ current.query_type === 'email' ? 'Open site' : 'Open profile' }}</a>
           </li>
         </ul>
       </template>
@@ -139,8 +160,9 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import api from '@/plugins/axios'
 
-const disclaimer = 'These are potential username matches on public websites, not verified identities.'
+const disclaimer = 'These are potential matches on public websites, not verified identities.'
 
+const mode = ref('username')
 const username = ref('')
 const searching = ref(false)
 const error = ref('')
@@ -158,9 +180,25 @@ const filters = [
 let pollTimer = null
 
 const statusLabel = computed(() => {
-  if (current.value?.status === 'running') return 'Searching public profiles…'
+  if (current.value?.status === 'running') {
+    return current.value?.query_type === 'email' ? 'Checking public sites for this email…' : 'Searching public profiles…'
+  }
   return 'Waiting for the queue…'
 })
+
+const toolMissing = computed(() => {
+  if (!availability.value) return ''
+  if (mode.value === 'email') return availability.value.holehe ? '' : (availability.value.email_message || 'Holehe is not installed on this server.')
+  return availability.value.sherlock === false || availability.value.installed === false
+    ? (availability.value.message || 'Sherlock is not installed on this server.')
+    : ''
+})
+
+function statusText(status) {
+  const email = (current.value?.query_type || mode.value) === 'email'
+  if (status === 'found') return email ? 'Registered' : 'Found'
+  return email ? 'Not registered' : 'Not found'
+}
 
 const visibleResults = computed(() => {
   const rows = current.value?.results || []
@@ -255,7 +293,7 @@ async function startSearch() {
   filter.value = 'found'
 
   try {
-    const { data } = await api.post('/admin/osint-searches', { username: name })
+    const { data } = await api.post('/admin/osint-searches', { username: name, query_type: mode.value })
     current.value = data?.data || null
     if (current.value?.id) startPoll(current.value.id)
     else searching.value = false
@@ -270,6 +308,7 @@ async function startSearch() {
 async function openHistory(item) {
   error.value = ''
   username.value = item.username
+  mode.value = item.query_type === 'email' ? 'email' : 'username'
   filter.value = 'found'
   searching.value = item.status === 'queued' || item.status === 'running'
   await refresh(item.id)
@@ -447,7 +486,7 @@ onBeforeUnmount(stopPoll)
 }
 .osint-row {
   display: grid;
-  grid-template-columns: 18px minmax(90px, 140px) 78px minmax(0, 1fr) auto;
+  grid-template-columns: 18px minmax(90px, 160px) 92px minmax(0, 1fr) auto;
   gap: 8px;
   align-items: center;
   padding: 7px 10px;

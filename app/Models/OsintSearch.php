@@ -39,6 +39,15 @@ class OsintSearch extends Model
             ->orderBy('platform');
     }
 
+    public function disclaimerText(): string
+    {
+        if (($this->query_type ?: 'username') === 'email') {
+            return 'These show public sites where this email may be registered. They are not verified identities.';
+        }
+
+        return self::DISCLAIMER;
+    }
+
     public static function publicMessage(?string $message): ?string
     {
         if ($message === null || $message === '') {
@@ -60,6 +69,7 @@ class OsintSearch extends Model
         return [
             'id' => $this->id,
             'username' => $this->username,
+            'query_type' => $this->query_type ?: 'username',
             'status' => $this->status,
             'error_message' => self::publicMessage($this->error_message),
             'summary' => [
@@ -71,7 +81,7 @@ class OsintSearch extends Model
             'created_at' => $this->created_at?->toIso8601String(),
             'started_at' => $this->started_at?->toIso8601String(),
             'finished_at' => $this->finished_at?->toIso8601String(),
-            'disclaimer' => self::DISCLAIMER,
+            'disclaimer' => $this->disclaimerText(),
         ];
     }
 
