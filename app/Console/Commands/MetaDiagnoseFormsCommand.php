@@ -1,0 +1,367 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Models\Integration;
+use App\Models\Lead;
+use Carbon\Carbon;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Http;
+
+/**
+ * Read-only: explains, per Facebook form, why leads do (or don't) arrive automatically.
+ *
+ *   php artisan meta:diagnose-forms                 all integrations with a form id
+ *   php artisan meta:diagnose-forms --form=123      one form
+ *   php artisan meta:diagnose-forms --days=14       compare the last 14 days (default 30)
+ */
+class MetaDiagnoseFormsCommand extends Command
+{
+    protected $signature = 'meta:diagnose-forms
+        {--form= : Only this Facebook form id}
+        {--integration= : Only this integration id}
+        {--days=30 : How many days of Meta leads to compare with the CRM}
+        {--no-logs : Skip scanning storage/logs/laravel.log}';
+
+    protected $description = 'Explain, per Facebook form, why Meta leads are or are not created automatically';
+
+    private const GRAPH = 'https://graph.facebook.com/v18.0';
+
+    private string $token = '';
+    private string $appId = '';
+    /** page_id => page access token (null = token user has no access to the page) */
+    private array $pageTokens = [];
+    /** page_id => [subscribed(bool|null), detail] */
+    private array $pageSubs = [];
+    /** Meta / CRM / missing counts of the form being diagnosed. */
+    private array $counts = [];
+
+    public function handle(): int
+    {
+        $this->token = (string) config('services.meta.access_token');
+        $this->appId = (string) config('services.meta.app_id');
+
+        if ($this->token === '') {
+            $this->error('META_ACCESS_TOKEN is not set — nothing can arrive from Meta.');
+            return self::FAILURE;
+        }
+
+        $this->checkToken();
+        $this->loadPageTokens();
+        $logStats = $this->option('no-logs') ? null : $this->scanLogs();
+
+        $integrations = Integration::query()
+            ->whereNotNull('facebook_form_id')->where('facebook_form_id', '!=', '')
+            ->when($this->option('form'), fn ($q, $f) => $q->where('facebook_form_id', $f))
+            ->when($this->option('integration'), fn ($q, $i) => $q->where('id', $i))
+            ->orderBy('facebook_form_id')->orderBy('id')
+            ->get();
+
+        if ($integrations->isEmpty()) {
+            $this->warn('No integrations with a Facebook form id matched.');
+            return self::SUCCESS;
+        }
+
+        // The webhook picks the first ACTIVE integration per form (same page first, then lowest id).
+        $allForForms = Integration::whereIn('facebook_form_id', $integrations->pluck('facebook_form_id')->unique())
+            ->orderBy('id')->get()->groupBy('facebook_form_id');
+
+        $days = max(1, (int) $this->option('days'));
+        $summary = [];
+
+        // One check per form: the integration the webhook would actually use (others are copies).
+        $perForm = $integrations->groupBy('facebook_form_id')->map(function ($group, $formId) use ($allForForms) {
+            $siblings = $allForForms[$formId] ?? $group;
+            return $siblings->where('status', 'active')->sortBy('id')->first() ?? $group->first();
+        });
+
+        foreach ($perForm as $integration) {
+            $siblings = $allForForms[$integration->facebook_form_id] ?? collect();
+            [$verdict, $lines] = $this->diagnose($integration, $siblings, $days, $logStats);
+
+            $this->newLine();
+            $this->line(str_repeat('─', 90));
+            $this->line(sprintf('<options=bold>Form %s</>  —  integration #%d "%s" [%s]',
+                $integration->facebook_form_id, $integration->id, $integration->name, $integration->status));
+            foreach ($lines as [$level, $text]) {
+                $tag = ['ok' => '<fg=green>  OK </>', 'bad' => '<fg=red> FAIL</>', 'warn' => '<fg=yellow> WARN</>', 'info' => '<fg=gray> info</>'][$level];
+                $this->line("$tag  $text");
+            }
+            $this->line('  <options=bold>→ ' . $verdict . '</>');
+
+            $summary[] = [
+                $integration->facebook_form_id,
+                '#' . $integration->id . ($siblings->count() > 1 ? ' (+' . ($siblings->count() - 1) . ' copies)' : ''),
+                mb_strimwidth($integration->name, 0, 30, '…'),
+                $this->counts['meta'] ?? '-', $this->counts['crm'] ?? '-', $this->counts['missing'] ?? '-',
+                $verdict,
+            ];
+        }
+
+        $this->newLine();
+        $this->table(['Form id', 'Integration', 'Name', "Meta {$days}d", 'CRM', 'Missing', 'Why'], $summary);
+
+        return self::SUCCESS;
+    }
+
+    private function diagnose(Integration $integration, $siblings, int $days, ?array $logStats): array
+    {
+        $lines = [];
+        $verdict = null;
+        $this->counts = [];
+        $fail = function (string $why) use (&$verdict) { $verdict ??= $why; };
+        $formId = (string) $integration->facebook_form_id;
+
+        // 1. Integration state / duplicates ------------------------------------------------
+        if ($integration->status !== 'active') {
+            $lines[] = ['bad', 'Integration is inactive — the webhook ignores inactive integrations.'];
+            $fail('Integration is INACTIVE');
+        }
+
+        $winner = $siblings->where('status', 'active')
+            ->sortBy(fn ($i) => [(string) $i->page_id === (string) $integration->page_id ? 0 : 1, $i->id])
+            ->first();
+        if ($siblings->count() > 1) {
+            $lines[] = ['warn', 'Form is used by ' . $siblings->count() . ' integrations: #' . $siblings->pluck('id')->implode(', #')];
+            if ($winner && $winner->id !== $integration->id && $integration->status === 'active') {
+                $lines[] = ['bad', "Webhook leads go to integration #{$winner->id}, not this one."];
+                $fail("Duplicate — leads go to integration #{$winner->id}");
+            }
+        }
+
+        // 2. Can our token read the form? ---------------------------------------------------
+        $form = $this->get("/{$formId}", ['fields' => 'id,name,status,page{id,name},leads_count']);
+        if (isset($form['error'])) {
+            $lines[] = ['bad', 'Token cannot read the form: ' . $this->err($form)];
+            $fail('Token cannot read form (' . $this->errShort($form) . ')');
+            return [$verdict, $lines];
+        }
+
+        $formPageId = (string) ($form['page']['id'] ?? $integration->page_id);
+        $lines[] = ['ok', sprintf('Form "%s" status=%s, page %s (%s), lifetime leads=%s',
+            $form['name'] ?? '?', $form['status'] ?? '?', $formPageId, $form['page']['name'] ?? '?', $form['leads_count'] ?? '?')];
+
+        if (($form['status'] ?? 'ACTIVE') !== 'ACTIVE') {
+            $lines[] = ['warn', 'Form is ' . $form['status'] . ' on Meta — it no longer collects new leads.'];
+        }
+        if ($integration->page_id && (string) $integration->page_id !== $formPageId) {
+            $lines[] = ['warn', "Integration saved with page {$integration->page_id}, but the form belongs to page {$formPageId}."];
+        }
+
+        // 3. Is the page subscribed to our app for "leadgen"? (no subscription = no webhook) -
+        [$subscribed, $subDetail] = $this->pageSubscription($formPageId);
+        if ($subscribed === true) {
+            $lines[] = ['ok', 'Page is subscribed to the app for leadgen webhooks.'];
+        } elseif ($subscribed === false) {
+            $lines[] = ['bad', 'Page is NOT subscribed to the app for leadgen: ' . $subDetail];
+            $fail('Page not subscribed to webhook (leadgen)');
+        } else {
+            $lines[] = ['warn', 'Could not check page subscription: ' . $subDetail];
+        }
+
+        // 4. Compare Meta leads vs CRM leads for the period ---------------------------------
+        $since = now()->subDays($days);
+        $metaLeads = $this->formLeads($formId, $since);
+        if (isset($metaLeads['error'])) {
+            $lines[] = ['bad', 'Cannot list form leads: ' . $this->err($metaLeads)];
+            $fail('Cannot read form leads (' . $this->errShort($metaLeads) . ')');
+            return [$verdict, $lines];
+        }
+
+        $ids = array_column($metaLeads, 'id');
+        $inCrm = $ids ? Lead::withoutGlobalScopes()->withTrashed()
+            ->whereIn('meta_lead_id', $ids)->get(['id', 'meta_lead_id', 'integration_id', 'deleted_at'])
+            ->keyBy('meta_lead_id') : collect();
+        $missing = array_values(array_filter($metaLeads, fn ($l) => !$inCrm->has($l['id'])));
+        $otherIntegration = $inCrm->filter(fn ($l) => $l->integration_id && (int) $l->integration_id !== (int) $integration->id)->count();
+        $trashed = $inCrm->filter(fn ($l) => $l->deleted_at)->count();
+        $this->counts = ['meta' => count($ids), 'crm' => $inCrm->count(), 'missing' => count($missing)];
+
+        $lines[] = [$missing ? 'bad' : 'ok', sprintf('Last %d days: %d leads on Meta, %d in CRM, %d MISSING%s%s',
+            $days, count($ids), $inCrm->count(), count($missing),
+            $otherIntegration ? ", {$otherIntegration} saved under another integration" : '',
+            $trashed ? ", {$trashed} deleted in CRM" : '')];
+
+        $lastCrm = Lead::withoutGlobalScopes()->where('integration_id', $integration->id)->max('created_at');
+        $lines[] = ['info', 'Last CRM lead for this integration: ' . ($lastCrm ?: 'never')];
+
+        if ($missing) {
+            $newest = $missing[0];
+            $oldest = end($missing);
+            $lines[] = ['info', sprintf('Missing range: %s → %s (UAE)',
+                $this->uae($oldest['created_time']), $this->uae($newest['created_time']))];
+
+            // Can we fetch a missing lead the way the webhook does? If not → that's the reason.
+            $probe = $this->get('/' . $newest['id'], ['fields' => 'created_time,ad_id,field_data']);
+            if (isset($probe['error'])) {
+                $lines[] = ['bad', 'Fetching a missing lead fails (webhook would fail the same way): ' . $this->err($probe)];
+                $fail('Lead fetch fails (' . $this->errShort($probe) . ')');
+            } else {
+                $lines[] = ['ok', 'A missing lead can be fetched now → backfill will work.'];
+            }
+
+            if ($logStats !== null) {
+                $noIntegration = $logStats['no_integration'][$formId] ?? 0;
+                $storeErrors = $logStats['store_errors'][$integration->id] ?? [];
+                $detected = $logStats['detected'][$formId] ?? 0;
+                $lines[] = ['info', "laravel.log: {$detected} webhook hits for this form, {$noIntegration} 'no active integration', " . count($storeErrors) . ' store errors'];
+                if ($storeErrors) {
+                    $lines[] = ['bad', 'Last store error: ' . end($storeErrors)];
+                    $fail('Lead save throws an error (see log)');
+                }
+                if ($detected === 0 && $subscribed !== false) {
+                    $fail('Meta never sent webhooks for this form (check Leads Access / app on the page)');
+                }
+            }
+
+            $fail(count($missing) . ' leads missing — cause unknown, run backfill: /api/get-from-meta-in-day/' . $formId . '?from=' . $since->toDateString());
+        }
+
+        if ($verdict === null && count($ids) === 0) {
+            $verdict = "No leads on Meta in the last {$days} days (nothing to receive)";
+        }
+
+        return [$verdict ?? 'OK — all leads arrived', $lines];
+    }
+
+    // ── Meta helpers ─────────────────────────────────────────────────────────────────────
+
+    private function checkToken(): void
+    {
+        $me = $this->get('/me', ['fields' => 'id,name']);
+        if (isset($me['error'])) {
+            $this->error('META_ACCESS_TOKEN is not valid: ' . $this->err($me));
+            $this->error('If the token is expired, NO form will receive leads. Refresh it first.');
+            return;
+        }
+        $this->info("Token belongs to: {$me['name']} ({$me['id']})");
+
+        $perms = $this->get('/me/permissions');
+        $granted = collect($perms['data'] ?? [])->where('status', 'granted')->pluck('permission')->all();
+        foreach (['leads_retrieval', 'pages_manage_metadata', 'pages_show_list', 'pages_read_engagement'] as $p) {
+            in_array($p, $granted, true)
+                ? $this->line("  <fg=green>OK</>   permission {$p}")
+                : $this->line("  <fg=red>MISS</> permission {$p}");
+        }
+
+        if ($this->appId !== '' && ($secret = (string) config('services.meta.app_secret')) !== '') {
+            $dbg = $this->get('/debug_token', ['input_token' => $this->token, 'access_token' => $this->appId . '|' . $secret]);
+            $exp = $dbg['data']['expires_at'] ?? null;
+            if ($exp !== null) {
+                $this->line('  Token expires: ' . ($exp === 0 ? 'never' : Carbon::createFromTimestamp($exp)->toDateTimeString()));
+            }
+        }
+    }
+
+    private function loadPageTokens(): void
+    {
+        $url = self::GRAPH . '/me/accounts';
+        $params = ['access_token' => $this->token, 'fields' => 'id,name,access_token', 'limit' => 100];
+        for ($i = 0; $i < 20 && $url; $i++) {
+            $res = Http::timeout(20)->get($url, $params)->json() ?? [];
+            foreach ($res['data'] ?? [] as $p) {
+                $this->pageTokens[(string) $p['id']] = $p['access_token'] ?? null;
+            }
+            $url = $res['paging']['next'] ?? null;
+            $params = [];
+        }
+        $this->line('Pages reachable by the token: ' . count($this->pageTokens));
+    }
+
+    private function pageSubscription(string $pageId): array
+    {
+        if (isset($this->pageSubs[$pageId])) {
+            return $this->pageSubs[$pageId];
+        }
+        $pageToken = $this->pageTokens[$pageId] ?? null;
+        if (!$pageToken) {
+            return $this->pageSubs[$pageId] = [null, 'the token user is not admin of this page (not in /me/accounts)'];
+        }
+
+        $res = Http::timeout(20)->get(self::GRAPH . "/{$pageId}/subscribed_apps", ['access_token' => $pageToken])->json() ?? [];
+        if (isset($res['error'])) {
+            return $this->pageSubs[$pageId] = [null, $this->err($res)];
+        }
+
+        foreach ($res['data'] ?? [] as $app) {
+            if ($this->appId === '' || (string) ($app['id'] ?? '') === $this->appId) {
+                $fields = $app['subscribed_fields'] ?? [];
+                return $this->pageSubs[$pageId] = in_array('leadgen', $fields, true)
+                    ? [true, '']
+                    : [false, 'app is installed but subscribed_fields = [' . implode(', ', $fields) . ']'];
+            }
+        }
+
+        return $this->pageSubs[$pageId] = [false, 'our app is not in the page\'s subscribed_apps'];
+    }
+
+    /** Newest first, only id + created_time, since $since. */
+    private function formLeads(string $formId, Carbon $since): array
+    {
+        $url = self::GRAPH . "/{$formId}/leads";
+        $params = [
+            'access_token' => $this->token,
+            'fields' => 'id,created_time',
+            'limit' => 500,
+            'filtering' => json_encode([['field' => 'time_created', 'operator' => 'GREATER_THAN', 'value' => $since->timestamp]]),
+        ];
+        $out = [];
+        for ($i = 0; $i < 50 && $url; $i++) {
+            $res = Http::timeout(30)->get($url, $params)->json() ?? [];
+            if (isset($res['error'])) {
+                return $out ?: $res;
+            }
+            $out = array_merge($out, $res['data'] ?? []);
+            $url = $res['paging']['next'] ?? null;
+            $params = [];
+        }
+        return $out;
+    }
+
+    private function get(string $path, array $params = []): array
+    {
+        try {
+            return Http::timeout(20)->get(self::GRAPH . $path, $params + ['access_token' => $this->token])->json() ?? [];
+        } catch (\Throwable $e) {
+            return ['error' => ['message' => $e->getMessage()]];
+        }
+    }
+
+    private function err(array $res): string
+    {
+        $e = $res['error'] ?? [];
+        return trim(($e['message'] ?? 'unknown') . ' (code ' . ($e['code'] ?? '?') . (isset($e['error_subcode']) ? '/' . $e['error_subcode'] : '') . ')');
+    }
+
+    private function errShort(array $res): string
+    {
+        return 'code ' . ($res['error']['code'] ?? '?');
+    }
+
+    private function uae(string $time): string
+    {
+        return Carbon::parse($time)->setTimezone('Asia/Dubai')->toDateTimeString();
+    }
+
+    /** Count webhook outcomes in laravel.log by form / integration. */
+    private function scanLogs(): ?array
+    {
+        $path = storage_path('logs/laravel.log');
+        if (!is_file($path) || !($fh = fopen($path, 'r'))) {
+            return null;
+        }
+        $stats = ['detected' => [], 'no_integration' => [], 'store_errors' => []];
+        // Read in 64 KB chunks: stack traces make some log lines huge (memory exhaustion otherwise).
+        while (($line = fgets($fh, 65536)) !== false) {
+            if (str_contains($line, 'New lead detected') && preg_match('/"form_id":"([^"]+)"/', $line, $m)) {
+                $stats['detected'][$m[1]] = ($stats['detected'][$m[1]] ?? 0) + 1;
+            } elseif (str_contains($line, 'No active integration found') && preg_match('/"form_id":"([^"]+)"/', $line, $m)) {
+                $stats['no_integration'][$m[1]] = ($stats['no_integration'][$m[1]] ?? 0) + 1;
+            } elseif (str_contains($line, 'Error fetching/storing lead') && preg_match('/"integration_id":(\d+)/', $line, $m)) {
+                $stats['store_errors'][(int) $m[1]][] = mb_strimwidth(trim($line), 0, 300, '…');
+            }
+        }
+        fclose($fh);
+        return $stats;
+    }
+}
