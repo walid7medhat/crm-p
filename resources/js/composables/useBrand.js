@@ -7,7 +7,7 @@ const OIA_FALLBACK = {
   key: 'oia',
   company_name: 'Oia Properties',
   company_name_short: 'Oia',
-  company_name_display: 'OIA PROPERTIES',
+  company_name_display: 'Oia Properties',
   product_name: 'Alt CRM',
   product_mark: 'A',
   document_title: 'Alt CRM',

@@ -55,7 +55,7 @@ class BrandContext
 
     public function companyNameDisplay(): string
     {
-        return (string) ($this->get()['company_name_display'] ?? 'OIA PROPERTIES');
+        return (string) ($this->get()['company_name_display'] ?? 'Oia Properties');
     }
 
     public function companyNameShort(): string

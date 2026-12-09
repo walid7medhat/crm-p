@@ -113,7 +113,7 @@ export function pdfHeader({ reportTitle, clientName, projectLine, todayLabel, ag
     <tr style="background:linear-gradient(135deg,${C.deep} 0%,${C.dark} 55%,${C.purple} 100%);">
       <td style="padding:16px 20px;vertical-align:top;">
         ${showCalculatorBrand()
-          ? `<div style="font-size:17pt;font-weight:800;color:${C.gold};letter-spacing:.04em;font-family:${FF};">OIA PROPERTIES</div>
+          ? `<div style="font-size:17pt;font-weight:800;color:${C.gold};letter-spacing:.04em;font-family:${FF};">Oia Properties</div>
         <div style="font-size:7pt;color:rgba(255,255,255,.65);letter-spacing:.14em;text-transform:uppercase;margin-top:4px;font-family:${FF};">${reportTitle}</div>`
           : `<div style="font-size:13pt;font-weight:800;color:${C.gold};letter-spacing:.04em;text-transform:uppercase;font-family:${FF};">${reportTitle}</div>`}
       </td>
