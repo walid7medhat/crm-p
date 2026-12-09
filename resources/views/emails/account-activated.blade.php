@@ -1,5 +1,5 @@
 {{--
-    Subject line (use in Mailable): Your OIA Properties Listing Portal Account Is Now Active
+    Subject line (use in Mailable): Your Oia Properties Listing Portal Account Is Now Active
     Production-ready HTML email for account activation. Email-safe inline styles.
 --}}
 <!DOCTYPE html>

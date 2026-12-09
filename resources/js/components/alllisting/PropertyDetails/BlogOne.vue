@@ -2095,7 +2095,7 @@ const brandCompanyShort = offerBrand.isLuxvant
   : 'OIA';
 const brandCompanyFull = offerBrand.isLuxvant
   ? (offerBrand.companyName || 'Luxvant Properties')
-  : 'OIA Properties';
+  : 'Oia Properties';
 
 // OIA keeps the existing last-slide art; Luxvant uses a solid emerald panel (no OIA artwork).
 const LastSlide_bg = offerBrand.isLuxvant

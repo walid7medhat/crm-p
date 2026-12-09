@@ -40,7 +40,7 @@
     </style>
 </head>
 <body>
-    <div class="foot">OIA Properties · Marketing daily report · {{ $r['date_label'] }}</div>
+    <div class="foot">Oia Properties · Marketing daily report · {{ $r['date_label'] }}</div>
 
     <div class="head-wrap">
     <table class="head">

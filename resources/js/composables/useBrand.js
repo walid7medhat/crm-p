@@ -5,7 +5,7 @@
 
 const OIA_FALLBACK = {
   key: 'oia',
-  company_name: 'OIA Properties',
+  company_name: 'Oia Properties',
   company_name_short: 'Oia',
   company_name_display: 'OIA PROPERTIES',
   product_name: 'Alt CRM',
@@ -32,7 +32,7 @@ const OIA_FALLBACK = {
       'A Powerful Digital Workspace for Real Estate Professionals and Growing Businesses',
     auth_headline_mobile: "Access OIA'S Exclusive Tools to Boost Your Brokerage",
     loader_label: 'Loading Alt CRM',
-    birthday_sub: 'Warm wishes from OIA Properties',
+    birthday_sub: 'Warm wishes from Oia Properties',
   },
 }
 

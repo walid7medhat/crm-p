@@ -46,9 +46,9 @@ return [
 
         'oia' => [
             'key' => 'oia',
-            'company_name' => 'OIA Properties',
+            'company_name' => 'Oia Properties',
             'company_name_short' => 'OIA',
-            'company_name_display' => 'OIA PROPERTIES',
+            'company_name_display' => 'Oia Properties',
             'product_name' => 'Alt CRM',
             'product_mark' => 'A',
             'document_title' => 'Alt CRM',
@@ -110,7 +110,7 @@ return [
                 'auth_headline_desktop' => 'A Powerful Digital Workspace for Real Estate Professionals and Growing Businesses',
                 'auth_headline_mobile' => "Access OIA'S Exclusive Tools to Boost Your Brokerage",
                 'loader_label' => 'Loading Alt CRM',
-                'birthday_sub' => 'Warm wishes from OIA Properties',
+                'birthday_sub' => 'Warm wishes from Oia Properties',
             ],
         ],
 

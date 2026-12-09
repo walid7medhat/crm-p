@@ -6,7 +6,7 @@
     $pdfSoft = $pdfColors['primary_soft'] ?? '#f7f2f8';
     $pdfBorder = $pdfColors['primary_border'] ?? '#e7dcec';
     $pdfMuted = $pdfColors['primary_muted'] ?? '#d4c0de';
-    $pdfCompany = $pdfBrand->get()['company_name'] ?? 'OIA Properties';
+    $pdfCompany = $pdfBrand->get()['company_name'] ?? 'Oia Properties';
 @endphp
 <!doctype html>
 <html lang="en">

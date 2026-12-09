@@ -25,7 +25,7 @@ class AccountActivatedMail extends Mailable
         $brandKey = $user
             ? \App\Support\Brand\BrandIsolation::brandKeyOfUser($user)
             : app(\App\Support\Brand\BrandContext::class)->key();
-        $this->companyName = $brandKey === 'luxvant' ? 'Luxvant Properties' : 'OIA Properties';
+        $this->companyName = $brandKey === 'luxvant' ? 'Luxvant Properties' : 'Oia Properties';
     }
 
     public function build()

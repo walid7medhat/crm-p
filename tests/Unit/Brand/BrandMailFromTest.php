@@ -20,7 +20,7 @@ class BrandMailFromTest extends TestCase
     private function email(): Email
     {
         return (new Email())
-            ->from(new Address('crm@oiaproperties.com', 'OIA Properties'))
+            ->from(new Address('crm@oiaproperties.com', 'Oia Properties'))
             ->to('someone-new@example.com')
             ->text('hi');
     }
@@ -78,7 +78,7 @@ class BrandMailFromTest extends TestCase
         $mail = $this->email();
         BrandMailFrom::apply($mail);
 
-        $this->assertSame('OIA Properties', $mail->getFrom()[0]->getName());
+        $this->assertSame('Oia Properties', $mail->getFrom()[0]->getName());
         $this->assertSame('crm@oiaproperties.com', $mail->getFrom()[0]->getAddress());
     }
 }

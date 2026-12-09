@@ -10,7 +10,7 @@ use Tests\TestCase;
 use Tymon\JWTAuth\Facades\JWTAuth;
 
 /**
- * Suggestion list scoping and official OIA Properties replies.
+ * Suggestion list scoping and official Oia Properties replies.
  * Uses the live database, same as the other CRM feature suites, and deletes
  * only the rows it creates.
  */
@@ -111,7 +111,7 @@ class SuggestionReplyTest extends TestCase
             'content' => 'Thank you. We will review this with the team.',
         ]);
         $adminReply->assertCreated();
-        $adminReply->assertJsonPath('reply.sender', 'OIA Properties');
+        $adminReply->assertJsonPath('reply.sender', 'Oia Properties');
         $adminReply->assertJsonPath('reply.user_id', $admin->id);
         $adminReply->assertJsonMissingPath('reply.user.name');
         $this->assertDatabaseHas('suggestion_replies', [
@@ -124,7 +124,7 @@ class SuggestionReplyTest extends TestCase
             'content' => 'We have shared this with the product team.',
         ]);
         $superReply->assertCreated();
-        $superReply->assertJsonPath('reply.sender', 'OIA Properties');
+        $superReply->assertJsonPath('reply.sender', 'Oia Properties');
         $superReply->assertJsonPath('reply.user_id', $superAdmin->id);
 
         $employeeView = $this->asUser($employee)->getJson('/api/suggestions');
@@ -132,7 +132,7 @@ class SuggestionReplyTest extends TestCase
         $row = collect($employeeView->json('suggestions'))->firstWhere('id', $suggestion->id);
         $this->assertNotNull($row);
         $this->assertCount(2, $row['replies']);
-        $this->assertSame('OIA Properties', $row['replies'][0]['sender']);
+        $this->assertSame('Oia Properties', $row['replies'][0]['sender']);
         $this->assertSame('Thank you. We will review this with the team.', $row['replies'][0]['content']);
         $this->assertArrayNotHasKey('user_id', $row['replies'][0]);
         $this->assertStringNotContainsString('Reply Admin Secret', $employeeView->getContent());

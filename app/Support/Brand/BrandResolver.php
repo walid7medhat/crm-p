@@ -14,7 +14,7 @@ class BrandResolver
 
         return $brands[$key] ?? ($brands['oia'] ?? [
             'key' => 'oia',
-            'company_name' => 'OIA Properties',
+            'company_name' => 'Oia Properties',
             'company_name_short' => 'OIA',
             'company_name_display' => 'OIA PROPERTIES',
             'product_name' => 'Alt CRM',

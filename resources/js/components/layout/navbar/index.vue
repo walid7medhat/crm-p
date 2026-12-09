@@ -975,7 +975,7 @@ import { BFormInput } from 'bootstrap-vue-3';
 const userPlaceholder = userAvatarPlaceholder;
 const { theme, toggleTheme } = useTheme();
 const { copy: brandCopy } = useBrand();
-const brandBirthdaySub = brandCopy.birthday_sub || 'Warm wishes from OIA Properties';
+const brandBirthdaySub = brandCopy.birthday_sub || 'Warm wishes from Oia Properties';
 const { birthdayBannerVisible, birthdayBannerTitle } = useBirthdayCelebrationBanner();
 const router = useRouter();
 const route = useRoute();

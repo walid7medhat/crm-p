@@ -50,7 +50,7 @@ class BrandContext
 
     public function companyName(): string
     {
-        return (string) ($this->get()['company_name'] ?? 'OIA Properties');
+        return (string) ($this->get()['company_name'] ?? 'Oia Properties');
     }
 
     public function companyNameDisplay(): string

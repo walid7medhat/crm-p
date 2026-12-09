@@ -3,7 +3,7 @@
     <div class="scene-dialog" ref="dialog" tabindex="-1">
       <header class="scene-head">
         <div>
-          <p class="eyebrow">OIA Properties · conceptual study</p>
+          <p class="eyebrow">Oia Properties · conceptual study</p>
           <h2 id="scene-title">{{ plan?.name || 'Floor plan' }}</h2>
           <p class="meta">{{ modeLabel }}</p>
         </div>

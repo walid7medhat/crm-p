@@ -61,7 +61,7 @@ class SuggestionController extends Controller
 
     /**
      * Official reply from Admin / Super Admin. The responding user id is stored
-     * for audit; clients display the reply as "OIA Properties".
+     * for audit; clients display the reply as "Oia Properties".
      */
     public function reply(Request $request, Suggestion $suggestion): JsonResponse
     {

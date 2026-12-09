@@ -57,7 +57,7 @@ class QrCardService
 
         return [
             'key' => $brandKey,
-            'company' => $brand['company_name'] ?? 'OIA Properties',
+            'company' => $brand['company_name'] ?? 'Oia Properties',
             'logo' => $brand['logos']['on_dark'] ?? ($brand['logos']['primary'] ?? null),
             'colors' => [
                 'primary' => $brand['colors']['primary'] ?? '#733E87',
