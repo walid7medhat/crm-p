@@ -872,31 +872,13 @@ public function show(User $user): JsonResponse
                 return ApiResponse::error('Access denied', 403);
             }
 
-            // $descendantIds = ($user->hasRole('super_admin') || $user->hasRole('admin'))
-            //     ? User::where('id', '!=', $user->id)->orderBy('created_at', 'desc')->pluck('id')->toArray()
-            //     : $this->collectDescendantIds($user->id);
-             if (!$currentUser->hasRole('super_admin') && $currentUser->id != 30) {
-
-                    if ($currentUser->id == 33 || $currentUser->hasRole('branch_admin') || $currentUser->hasRole('admin')) {
-                        $descendantIds = $currentUser->getBranchUserIds();
-
-                        // branch_admin also sees users with no parent (orphans), e.g. imported users
-                        if ($currentUser->hasRole('branch_admin')) {
-                            $orphanIds = User::query()
-                                ->whereDoesntHave('parent')
-                                ->whereDoesntHave('roles', fn ($q) => $q->where('name', 'super_admin'))
-                                ->orderBy('created_at', 'desc')
-                                ->pluck('id')
-                                ->toArray();
-
-                            $descendantIds = array_values(array_unique(array_merge($descendantIds, $orphanIds)));
-                        }
-                    } else {
-                        $descendantIds = $currentUser->getAllSubordinatesIds();
-                    }
-                } else {
-                    $descendantIds = User::where('id', '!=', $currentUser->id)->orderBy('created_at', 'desc')->pluck('id')->toArray();
-                }
+            // Direct reporting tree only: the user's direct children, then their
+            // children (e.g. manager -> team leads -> sales), level by level.
+            // No role-based widening to the whole branch / company.
+            $descendantIds = array_values(array_filter(
+                array_map('intval', $user->getAllSubordinatesIds()),
+                fn ($id) => $id !== (int) $user->id
+            ));
             $total = count($descendantIds);
 
             if ($total === 0) {
