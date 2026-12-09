@@ -123,6 +123,8 @@ Route::get('links', [\App\Http\Controllers\QrCardController::class, 'links'])
     ->middleware('throttle:60,1')->name('qr-card.links');
 Route::get('card/{token}/save', [\App\Http\Controllers\QrCardController::class, 'scan'])
     ->where('token', '[a-z0-9]{8,32}')->middleware('throttle:30,1')->name('qr-card.scan');
+Route::get('card/{token}/save.vcf', [\App\Http\Controllers\QrCardController::class, 'download'])
+    ->where('token', '[a-z0-9]{8,32}')->middleware('throttle:30,1')->name('qr-card.download');
 Route::get('card/{token}/contact.vcf', [\App\Http\Controllers\QrCardController::class, 'vcard'])
     ->where('token', '[a-z0-9]{8,32}')->middleware('throttle:30,1')->name('qr-card.vcard');
 

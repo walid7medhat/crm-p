@@ -254,6 +254,29 @@ class QrCardService
         return $out ?: null;
     }
 
+    /**
+     * Android intent that opens the native "Create contact" screen pre-filled
+     * (ContactsContract.Intents.Insert extras). The website goes in the notes,
+     * as the insert screen has no website extra. Falls back to the .vcf file.
+     */
+    public function androidContactIntent(array $p, string $fallbackUrl): string
+    {
+        $extra = fn (string $key, ?string $value) => filled($value) ? 'S.'.$key.'='.rawurlencode($value).';' : '';
+
+        return 'intent:#Intent;'
+            .'action=android.intent.action.INSERT;'
+            .'type=vnd.android.cursor.dir/raw_contact;'
+            .$extra('name', $p['name'] ?? null)
+            .$extra('phone', ! empty($p['mobile_digits']) ? '+'.$p['mobile_digits'] : null)
+            .(! empty($p['mobile_digits']) ? 'i.phone_type=2;' : '')
+            .$extra('email', $p['email'] ?? null)
+            .$extra('company', $p['company'] ?? null)
+            .$extra('job_title', $p['title'] ?? null)
+            .$extra('notes', $p['links_url'] ?? null)
+            .$extra('browser_fallback_url', $fallbackUrl)
+            .'end';
+    }
+
     public function vcard(User $user): string
     {
         $p = $this->profile($user);

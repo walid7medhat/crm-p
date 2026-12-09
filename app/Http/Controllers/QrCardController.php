@@ -163,7 +163,37 @@ class QrCardController extends Controller
      * (always, whatever the Save contact button setting). Inactive agent or
      * QR card switched off → the "no longer available" page.
      */
-    public function scan(string $token)
+    public function scan(Request $request, string $token)
+    {
+        $user = $this->cards->findActiveByToken($token);
+        $settings = $user ? QrCardSetting::forBrand($this->cards->brandKeyOf($user)) : null;
+        if (! $settings || ! $settings->is_enabled) {
+            return response()->view('qr-card.missing', [], 404);
+        }
+
+        // Android browsers only download a .vcf, they don't open Contacts, so
+        // Android gets a page whose button opens the native "Create contact" screen.
+        if (str_contains(strtolower((string) $request->userAgent()), 'android')) {
+            $p = $this->cards->profile($user);
+            $pageUrl = $this->cards->cardUrl($user);
+            $vcfUrl = $pageUrl.'/save.vcf';
+
+            return response()
+                ->view('qr-card.save', [
+                    'p' => $p,
+                    'intent' => $this->cards->androidContactIntent($p, $vcfUrl),
+                    'vcfUrl' => $vcfUrl,
+                    'pageUrl' => $pageUrl,
+                ])
+                ->header('X-Robots-Tag', 'noindex, nofollow')
+                ->header('Cache-Control', 'no-store');
+        }
+
+        return $this->vcardResponse($user);
+    }
+
+    /** The contact file behind the QR (Android fallback), whatever the Save contact button setting. */
+    public function download(string $token)
     {
         $user = $this->cards->findActiveByToken($token);
         $settings = $user ? QrCardSetting::forBrand($this->cards->brandKeyOf($user)) : null;
