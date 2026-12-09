@@ -4,21 +4,21 @@
             { name: 'View Profile' }
         ]" />
 
-        <section v-if="qrCardEnabled" class="vp-qr-section" aria-label="Scan QR">
-            <div class="vp-qr-text">
-                <p class="vp-qr-title">Scan QR</p>
-                <p class="vp-qr-sub">Let clients scan it to open your contact page and save your number. Download the QR to print it or add it to your email signature.</p>
-            </div>
-            <MyQrCard />
-        </section>
+        <div v-if="qrCardEnabled" class="vp-qr-row">
+            <button type="button" class="vp-qr-btn" title="Scan QR" aria-label="Scan QR" @click="qrOpen = true">
+                <iconify-icon icon="lucide:qr-code" />
+            </button>
+        </div>
+        <MyQrCardModal v-if="qrCardEnabled" v-model="qrOpen" />
 
         <ViewProfiles />
     </div>
 </template>
 <script>
+import { ref } from 'vue'
 import Breadcrumb from '@/components/breadcrumb/Breadcrumb.vue';
 import ViewProfiles from '@/components/Users/ViewProfile.vue'
-import MyQrCard from '@/components/qr-card/MyQrCard.vue'
+import MyQrCardModal from '@/components/qr-card/MyQrCardModal.vue'
 import { useQrCardStatus } from '@/composables/useQrCardStatus.js'
 
 export default {
@@ -26,30 +26,30 @@ export default {
   components: {
     Breadcrumb,
     ViewProfiles,
-    MyQrCard,
+    MyQrCardModal,
   },
   setup() {
     const { qrCardEnabled } = useQrCardStatus()
-    return { qrCardEnabled }
+    const qrOpen = ref(false)
+    return { qrCardEnabled, qrOpen }
   },
 }
 </script>
 
 <style scoped>
-.vp-qr-section {
+.vp-qr-row { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+.vp-qr-btn {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 360px);
-    gap: 20px;
-    align-items: center;
-    margin-bottom: 20px;
-    padding: 20px;
-    border-radius: 20px;
+    place-items: center;
     background: #fff;
     border: 1px solid #ece6f0;
+    color: var(--brand-primary, #733E87);
+    font-size: 22px;
+    cursor: pointer;
 }
-.vp-qr-title { margin: 0; font-size: 20px; font-weight: 800; color: #171717; }
-.vp-qr-sub { margin: 6px 0 0; font-size: 14px; color: #6b6380; max-width: 46ch; }
-@media (max-width: 760px) {
-    .vp-qr-section { grid-template-columns: minmax(0, 1fr); }
-}
+.vp-qr-btn:hover { background: var(--primary-soft, #f7f2f8); }
+.vp-qr-btn:focus-visible { outline: 2px solid var(--brand-primary, #733E87); outline-offset: 2px; }
 </style>
