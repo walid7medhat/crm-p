@@ -51,6 +51,7 @@ class QrCardController extends Controller
             'settings' => QrCardSetting::forBrand($brand->key())->toFrontendArray(),
             'platforms' => QrCardSetting::PLATFORMS,
             'preview_profile' => $this->cards->profile($request->user()),
+            'preview_url' => $this->cards->cardUrl($request->user()),
             'company' => $brand->companyName(),
         ]);
     }

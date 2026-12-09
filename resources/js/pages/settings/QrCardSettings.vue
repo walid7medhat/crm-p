@@ -120,9 +120,13 @@
         <div class="qcs__seg qcs__seg--preview" role="tablist" aria-label="Preview page">
           <button type="button" role="tab" :aria-selected="previewView === 'agent'" :class="{ 'is-on': previewView === 'agent' }" @click="previewView = 'agent'">Agent page</button>
           <button type="button" role="tab" :aria-selected="previewView === 'company'" :class="{ 'is-on': previewView === 'company' }" @click="previewView = 'company'">Company page</button>
+          <button type="button" role="tab" :aria-selected="previewView === 'qr'" :class="{ 'is-on': previewView === 'qr' }" @click="previewView = 'qr'">QR card</button>
         </div>
-        <QrCardPagePreview :profile="previewProfile" :settings="form" :view="previewView" />
-        <p class="qcs__help qcs__help--center">Shown with your own profile. Each agent sees their own details.</p>
+        <MyQrCard v-if="previewView === 'qr' && previewUrl" :preview-profile="previewProfile" :preview-url="previewUrl" />
+        <QrCardPagePreview v-else :profile="previewProfile" :settings="form" :view="previewView === 'qr' ? 'agent' : previewView" />
+        <p class="qcs__help qcs__help--center">
+          {{ previewView === 'qr' ? 'The QR card agents open from "Scan QR". Scanning it opens the agent page.' : 'Shown with your own profile. Each agent sees their own details.' }}
+        </p>
       </aside>
     </div>
   </div>
@@ -133,6 +137,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import api from '@/plugins/axios'
 import QrCardPagePreview from '@/components/qr-card/QrCardPagePreview.vue'
+import MyQrCard from '@/components/qr-card/MyQrCard.vue'
 import { platformOf, normalizeUrl } from '@/components/qr-card/qrCardPlatforms.js'
 import { refreshQrCardStatus } from '@/composables/useQrCardStatus.js'
 
@@ -143,6 +148,7 @@ const noticeError = ref(false)
 const company = ref('')
 const platforms = ref([])
 const previewProfile = ref({})
+const previewUrl = ref('')
 const saved = ref('')
 const adding = ref(false)
 const previewView = ref('agent')
@@ -209,6 +215,7 @@ async function load() {
     const { data } = await api.get('/qr-card/settings')
     platforms.value = data.platforms || []
     previewProfile.value = data.preview_profile || {}
+    previewUrl.value = data.preview_url || ''
     company.value = data.company || ''
     apply(data.settings || {})
   } catch {

@@ -34,7 +34,7 @@
       </div>
     </div>
 
-    <div v-if="!loading && !error" class="mqc-actions">
+    <div v-if="!loading && !error && !previewUrl" class="mqc-actions">
       <button type="button" class="mqc-btn" @click="downloadQr">
         <iconify-icon icon="lucide:download" /> Download QR
       </button>
@@ -56,6 +56,13 @@ import { computed, onMounted, ref } from 'vue'
 import QRCode from 'qrcode'
 import api from '@/plugins/axios'
 
+// Settings preview passes these to show a card without calling /qr-card/me
+// (which is 403 while the QR card is switched off).
+const props = defineProps({
+  previewProfile: { type: Object, default: null },
+  previewUrl: { type: String, default: '' },
+})
+
 const loading = ref(true)
 const error = ref('')
 const url = ref('')
@@ -75,7 +82,9 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    const { data } = await api.get('/qr-card/me')
+    const data = props.previewUrl
+      ? { url: props.previewUrl, profile: props.previewProfile || {} }
+      : (await api.get('/qr-card/me')).data
     url.value = data.url
     profile.value = data.profile || {}
     // Library output (generated from our own URL), not user markup.
