@@ -291,7 +291,7 @@ class MetaDiagnoseFormsCommand extends Command
                 . ', last changed ' . $changed->copy()->setTimezone('Asia/Dubai')->format('Y-m-d H:i') . ' (UAE)'];
 
             // B/C: did Meta call us for this form?
-            $hits = $logStats['detected'][$formId] ?? null;
+            $hits = (int) ($logStats['detected'][$formId] ?? 0);
             $rejected = $logStats['no_integration'][$formId] ?? 0;
             if ($logStats !== null) {
                 $lines[] = ['info', "laravel.log: {$hits} webhook calls from Meta for this form, {$rejected} rejected as 'no active integration'"];
@@ -303,7 +303,10 @@ class MetaDiagnoseFormsCommand extends Command
             } elseif ($rejected > 0) {
                 $lines[] = ['bad', "Meta DID call the CRM, but {$rejected} calls found no active integration for this form (integration was off or had another form id then)."];
                 $fail("Meta called, CRM rejected ({$rejected}x) — integration was off/changed" . ($beforeChanged ? ', fixed since ' . $changed->copy()->setTimezone('Asia/Dubai')->format('d M') : ''));
-            } elseif ($logStats !== null && (int) $hits === 0) {
+            } elseif ($logStats !== null && array_sum($logStats['detected']) === 0) {
+                $lines[] = ['warn', 'The logs contain NO webhook calls for ANY form — logging of webhooks is off or logs were cleared, so the logs cannot show the cause.'];
+                $fail('Cannot tell from logs (no webhook lines logged at all) — compare with a working form on the same page');
+            } elseif ($logStats !== null && $hits === 0) {
                 $lines[] = ['bad', 'Meta NEVER called the CRM for this form. Cause is on Meta: Business Settings → Integrations → Leads Access for this page must allow the CRM app.'];
                 $fail('Meta never sends webhooks for this form — check Leads Access in Meta Business');
             } else {
