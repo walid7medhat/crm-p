@@ -40,14 +40,10 @@ h1{font:900 20px/1.2 Lato,sans-serif;margin:12px 0 2px}
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="10" cy="8" r="4"/><path d="M2 21a8 8 0 0116 0M19 8v6M16 11h6"/></svg>
     Add to contacts
   </a>
-  <a class="alt" href="{{ $vcfUrl }}">Download contact file</a>
-  <p class="hint">If Contacts doesn't open, download the file and tap it to save.</p>
+  <p class="hint">Tap the button, then tap Save in Contacts.</p>
+  <a class="alt" href="{{ $vcfUrl }}">Contacts didn't open? Download contact file</a>
 
   <a class="view" href="{{ $pageUrl }}">View full profile</a>
 </main>
-<script>
-// Try opening Android's "Create contact" screen straight away; the button is the fallback.
-(function () { try { location.href = document.getElementById('add').href; } catch (e) {} })();
-</script>
 </body>
 </html>

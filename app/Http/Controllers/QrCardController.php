@@ -30,6 +30,7 @@ class QrCardController extends Controller
             'enabled' => true,
             'url' => $this->cards->cardUrl($user),
             'qr_url' => $this->cards->scanUrl($user),
+            'qr_text' => $this->cards->qrVcard($user),
             'profile' => $this->cards->profile($user),
         ]);
     }
@@ -54,6 +55,7 @@ class QrCardController extends Controller
             'preview_profile' => $this->cards->profile($request->user()),
             'preview_url' => $this->cards->cardUrl($request->user()),
             'preview_qr_url' => $this->cards->scanUrl($request->user()),
+            'preview_qr_text' => $this->cards->qrVcard($request->user()),
             'company' => $brand->companyName(),
         ]);
     }
@@ -181,7 +183,7 @@ class QrCardController extends Controller
             return response()
                 ->view('qr-card.save', [
                     'p' => $p,
-                    'intent' => $this->cards->androidContactIntent($p, $vcfUrl),
+                    'intent' => $this->cards->androidContactIntent($p),
                     'vcfUrl' => $vcfUrl,
                     'pageUrl' => $pageUrl,
                 ])

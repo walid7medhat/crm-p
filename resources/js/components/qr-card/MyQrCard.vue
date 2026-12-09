@@ -62,6 +62,7 @@ const props = defineProps({
   previewProfile: { type: Object, default: null },
   previewUrl: { type: String, default: '' },
   previewQrUrl: { type: String, default: '' },
+  previewQrText: { type: String, default: '' },
 })
 
 // The QR opens the phone's "Add contact" screen; Copy link / Share / Open page use the agent page.
@@ -87,10 +88,11 @@ async function load() {
   error.value = ''
   try {
     const data = props.previewUrl
-      ? { url: props.previewUrl, qr_url: props.previewQrUrl, profile: props.previewProfile || {} }
+      ? { url: props.previewUrl, qr_url: props.previewQrUrl, qr_text: props.previewQrText, profile: props.previewProfile || {} }
       : (await api.get('/qr-card/me')).data
     url.value = data.url
-    qrUrl.value = data.qr_url || data.url
+    // The QR holds the contact itself (camera shows "Add contact" on Android and iPhone).
+    qrUrl.value = data.qr_text || data.qr_url || data.url
     profile.value = data.profile || {}
     // Library output (generated from our own URL), not user markup.
     qrSvg.value = await QRCode.toString(qrUrl.value, { type: 'svg', margin: 0, errorCorrectionLevel: 'M', color: { dark: '#0b0736', light: '#ffffff' } })

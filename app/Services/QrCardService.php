@@ -257,15 +257,16 @@ class QrCardService
     /**
      * Android intent that opens the native "Create contact" screen pre-filled
      * (ContactsContract.Intents.Insert extras). The website goes in the notes,
-     * as the insert screen has no website extra. Falls back to the .vcf file.
+     * as the insert screen has no website extra. No browser fallback: a failed
+     * intent must not turn into a file download.
      */
-    public function androidContactIntent(array $p, string $fallbackUrl): string
+    public function androidContactIntent(array $p): string
     {
         $extra = fn (string $key, ?string $value) => filled($value) ? 'S.'.$key.'='.rawurlencode($value).';' : '';
 
         return 'intent:#Intent;'
             .'action=android.intent.action.INSERT;'
-            .'type=vnd.android.cursor.dir/raw_contact;'
+            .'type=vnd.android.cursor.dir/contact;'
             .$extra('name', $p['name'] ?? null)
             .$extra('phone', ! empty($p['mobile_digits']) ? '+'.$p['mobile_digits'] : null)
             .(! empty($p['mobile_digits']) ? 'i.phone_type=2;' : '')
@@ -273,11 +274,26 @@ class QrCardService
             .$extra('company', $p['company'] ?? null)
             .$extra('job_title', $p['title'] ?? null)
             .$extra('notes', $p['links_url'] ?? null)
-            .$extra('browser_fallback_url', $fallbackUrl)
             .'end';
     }
 
+    /**
+     * The contact itself, encoded straight into the QR: every Android and iPhone
+     * camera then offers "Add contact" with no web page or download. No photo
+     * (it would make the QR too dense); the website is the company links page.
+     */
+    public function qrVcard(User $user): string
+    {
+        return $this->vcardText($user, false);
+    }
+
+    /** The downloadable contact file (with photo). */
     public function vcard(User $user): string
+    {
+        return $this->vcardText($user, true);
+    }
+
+    private function vcardText(User $user, bool $withPhoto): string
     {
         $p = $this->profile($user);
         $esc = fn ($v) => str_replace(["\\", ";", ",", "\r", "\n"], ["\\\\", "\\;", "\\,", '', ' '], (string) $v);
@@ -296,14 +312,14 @@ class QrCardService
             $lines[] = 'TITLE:'.$esc($p['title']);
         }
         if ($p['mobile_digits']) {
-            $lines[] = 'TEL;TYPE=CELL,VOICE:+'.$p['mobile_digits'];
+            $lines[] = 'TEL;TYPE=CELL:+'.$p['mobile_digits'];
         }
         if ($p['email']) {
-            $lines[] = 'EMAIL;TYPE=WORK,INTERNET:'.$esc($p['email']);
+            $lines[] = 'EMAIL:'.$esc($p['email']);
         }
         // Homepage = the company links page (like a Linktree link on a business card).
-        $lines[] = 'URL;TYPE=HOME:'.$esc($p['links_url']);
-        if ($photo = $this->vcardPhoto($user)) {
+        $lines[] = 'URL:'.$esc($p['links_url']);
+        if ($withPhoto && ($photo = $this->vcardPhoto($user))) {
             $lines[] = $photo;
         }
         $lines[] = 'END:VCARD';
