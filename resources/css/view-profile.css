@@ -146,6 +146,24 @@
 }
 
 /* Gradient ring around the avatar */
+.vp-hero__qr {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid #e7dcec;
+  background: #fff;
+  color: var(--brand-primary, #733E87);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.vp-hero__qr iconify-icon { font-size: 16px; }
+.vp-hero__qr:hover { background: var(--primary-soft, #f7f2f8); }
+.vp-hero__qr:focus-visible { outline: 2px solid var(--brand-primary, #733E87); outline-offset: 2px; }
+
 .vp-hero__avatar-wrap {
   position: relative;
   flex-shrink: 0;

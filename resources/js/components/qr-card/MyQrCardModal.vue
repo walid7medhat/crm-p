@@ -42,7 +42,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey))
 </script>
 
 <style scoped>
-.mqm-backdrop { position: fixed; inset: 0; z-index: 3000; display: grid; place-items: center; padding: 16px; background: rgba(11, 7, 54, .55); backdrop-filter: blur(4px); overflow-y: auto; }
+.mqm-backdrop { position: fixed; inset: 0; z-index: 20000; display: grid; place-items: center; padding: 16px; background: rgba(11, 7, 54, .55); backdrop-filter: blur(4px); overflow-y: auto; }
 .mqm-panel { position: relative; width: 100%; max-width: 400px; background: #fff; border-radius: 24px; padding: 22px 18px 20px; box-shadow: 0 30px 60px -30px rgba(0, 0, 0, .5); max-height: calc(100dvh - 32px); overflow-y: auto; }
 .mqm-close { position: absolute; top: 12px; right: 12px; width: 40px; height: 40px; border-radius: 50%; border: 0; background: #f3f0f6; color: #3f2148; display: grid; place-items: center; cursor: pointer; font-size: 18px; }
 .mqm-title { margin: 0; font-weight: 800; font-size: 18px; color: #171717; }

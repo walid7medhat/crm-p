@@ -37,6 +37,18 @@
             @change="onImageChange"
           />
         </div>
+        <button
+          v-if="qrCardEnabled"
+          type="button"
+          class="vp-hero__qr"
+          title="Scan QR"
+          aria-label="Scan QR"
+          @click="qrOpen = true"
+        >
+          <iconify-icon icon="lucide:qr-code" />
+          <span>Scan QR</span>
+        </button>
+        <MyQrCardModal v-if="qrCardEnabled" v-model="qrOpen" />
 
         <div class="vp-hero__meta">
           <h3 class="vp-hero__name">{{ user.name || 'User' }}</h3>
@@ -1677,6 +1689,8 @@ import AdvancedDatePicker from '@/components/shared/AdvancedDatePicker.vue';
 import { aiSalesIntelligenceApi } from '@/services/aiSalesIntelligenceApi';
 import Swal from 'sweetalert2';
 import { useMobileNavigation } from '@/composables/useMobileNavigation.js';
+import MyQrCardModal from '@/components/qr-card/MyQrCardModal.vue';
+import { useQrCardStatus } from '@/composables/useQrCardStatus.js';
 import { publishPageHeaderTabs, clearPageHeaderTabs } from '@/composables/usePageHeaderTabs.js';
 export default {
   name: 'UserProfile',
@@ -1685,9 +1699,12 @@ export default {
     UserDeviceLocation,
     SearchableSelect,
     AdvancedDatePicker,
+    MyQrCardModal,
   },
   setup() {
     const instance = getCurrentInstance();
+    const { qrCardEnabled } = useQrCardStatus();
+    const qrOpen = ref(false);
     const user = ref({});
     const activeTab = ref('edit-profile');
     const editProfileSubTab = ref('info');
@@ -3337,6 +3354,8 @@ watch(
 
 onBeforeUnmount(() => clearPageHeaderTabs(headerTabsOwner));
     return {
+      qrCardEnabled,
+      qrOpen,
       isMobileViewport,
       user,
       activeTab,
