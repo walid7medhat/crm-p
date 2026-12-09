@@ -122,10 +122,10 @@
           <button type="button" role="tab" :aria-selected="previewView === 'company'" :class="{ 'is-on': previewView === 'company' }" @click="previewView = 'company'">Company page</button>
           <button type="button" role="tab" :aria-selected="previewView === 'qr'" :class="{ 'is-on': previewView === 'qr' }" @click="previewView = 'qr'">QR card</button>
         </div>
-        <MyQrCard v-if="previewView === 'qr' && previewUrl" :preview-profile="previewProfile" :preview-url="previewUrl" />
+        <MyQrCard v-if="previewView === 'qr' && previewUrl" :preview-profile="previewProfile" :preview-url="previewUrl" :preview-qr-url="previewQrUrl" />
         <QrCardPagePreview v-else :profile="previewProfile" :settings="form" :view="previewView === 'qr' ? 'agent' : previewView" />
         <p class="qcs__help qcs__help--center">
-          {{ previewView === 'qr' ? 'The QR card agents open from "Scan QR". Scanning it opens the agent page.' : 'Shown with your own profile. Each agent sees their own details.' }}
+          {{ previewView === 'qr' ? 'The QR card agents open from "Scan QR". Scanning it saves the agent as a contact on the client’s phone.' : 'Shown with your own profile. Each agent sees their own details.' }}
         </p>
       </aside>
     </div>
@@ -149,6 +149,7 @@ const company = ref('')
 const platforms = ref([])
 const previewProfile = ref({})
 const previewUrl = ref('')
+const previewQrUrl = ref('')
 const saved = ref('')
 const adding = ref(false)
 const previewView = ref('agent')
@@ -216,6 +217,7 @@ async function load() {
     platforms.value = data.platforms || []
     previewProfile.value = data.preview_profile || {}
     previewUrl.value = data.preview_url || ''
+    previewQrUrl.value = data.preview_qr_url || ''
     company.value = data.company || ''
     apply(data.settings || {})
   } catch {

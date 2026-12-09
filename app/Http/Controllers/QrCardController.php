@@ -29,6 +29,7 @@ class QrCardController extends Controller
         return response()->json([
             'enabled' => true,
             'url' => $this->cards->cardUrl($user),
+            'qr_url' => $this->cards->scanUrl($user),
             'profile' => $this->cards->profile($user),
         ]);
     }
@@ -52,6 +53,7 @@ class QrCardController extends Controller
             'platforms' => QrCardSetting::PLATFORMS,
             'preview_profile' => $this->cards->profile($request->user()),
             'preview_url' => $this->cards->cardUrl($request->user()),
+            'preview_qr_url' => $this->cards->scanUrl($request->user()),
             'company' => $brand->companyName(),
         ]);
     }
@@ -153,12 +155,34 @@ class QrCardController extends Controller
             abort(404);
         }
 
-        $file = preg_replace('/[^A-Za-z0-9]+/', '-', $user->name ?: 'contact');
+        return $this->vcardResponse($user);
+    }
+
+    /**
+     * What the QR encodes: opens the phone's "Add contact" screen straight away
+     * (always, whatever the Save contact button setting). Inactive agent or
+     * QR card switched off → the "no longer available" page.
+     */
+    public function scan(string $token)
+    {
+        $user = $this->cards->findActiveByToken($token);
+        $settings = $user ? QrCardSetting::forBrand($this->cards->brandKeyOf($user)) : null;
+        if (! $settings || ! $settings->is_enabled) {
+            return response()->view('qr-card.missing', [], 404);
+        }
+
+        return $this->vcardResponse($user);
+    }
+
+    private function vcardResponse($user)
+    {
+        $file = trim(preg_replace('/[^A-Za-z0-9]+/', '-', $user->name ?: 'contact'), '-') ?: 'contact';
 
         return response($this->cards->vcard($user), 200, [
             'Content-Type' => 'text/vcard; charset=utf-8',
-            'Content-Disposition' => 'attachment; filename="'.trim($file, '-').'.vcf"',
+            'Content-Disposition' => 'attachment; filename="'.$file.'.vcf"',
             'X-Robots-Tag' => 'noindex, nofollow',
+            'Cache-Control' => 'no-store',
         ]);
     }
 }

@@ -61,7 +61,11 @@ import api from '@/plugins/axios'
 const props = defineProps({
   previewProfile: { type: Object, default: null },
   previewUrl: { type: String, default: '' },
+  previewQrUrl: { type: String, default: '' },
 })
+
+// The QR opens the phone's "Add contact" screen; Copy link / Share / Open page use the agent page.
+const qrUrl = ref('')
 
 const loading = ref(true)
 const error = ref('')
@@ -83,12 +87,13 @@ async function load() {
   error.value = ''
   try {
     const data = props.previewUrl
-      ? { url: props.previewUrl, profile: props.previewProfile || {} }
+      ? { url: props.previewUrl, qr_url: props.previewQrUrl, profile: props.previewProfile || {} }
       : (await api.get('/qr-card/me')).data
     url.value = data.url
+    qrUrl.value = data.qr_url || data.url
     profile.value = data.profile || {}
     // Library output (generated from our own URL), not user markup.
-    qrSvg.value = await QRCode.toString(data.url, { type: 'svg', margin: 0, errorCorrectionLevel: 'M', color: { dark: '#0b0736', light: '#ffffff' } })
+    qrSvg.value = await QRCode.toString(qrUrl.value, { type: 'svg', margin: 0, errorCorrectionLevel: 'M', color: { dark: '#0b0736', light: '#ffffff' } })
   } catch (e) {
     error.value = 'Could not load your QR card.'
   } finally {
@@ -97,7 +102,7 @@ async function load() {
 }
 
 async function downloadQr() {
-  const png = await QRCode.toDataURL(url.value, { width: 1024, margin: 2, errorCorrectionLevel: 'M', color: { dark: '#0b0736', light: '#ffffff' } })
+  const png = await QRCode.toDataURL(qrUrl.value, { width: 1024, margin: 2, errorCorrectionLevel: 'M', color: { dark: '#0b0736', light: '#ffffff' } })
   const a = document.createElement('a')
   a.href = png
   a.download = `${(profile.value.name || 'my').replace(/[^A-Za-z0-9]+/g, '-')}-qr-card.png`

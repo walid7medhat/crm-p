@@ -7,7 +7,7 @@
             <iconify-icon icon="lucide:x" />
           </button>
           <p class="mqm-title">Scan QR</p>
-          <p class="mqm-sub">Clients scan it to see your details and save your number.</p>
+          <p class="mqm-sub">Clients scan it to save you as a contact on their phone.</p>
           <MyQrCard />
         </div>
       </div>

@@ -44,6 +44,12 @@ class QrCardService
         return BrandUrl::forUser($user).'/card/'.$this->tokenFor($user);
     }
 
+    /** What the QR code encodes: scanning opens the phone's "Add contact" screen directly. */
+    public function scanUrl(User $user): string
+    {
+        return $this->cardUrl($user).'/save';
+    }
+
     /** Public company links page of a brand (also the "homepage" in saved contacts). */
     public function linksUrl(string $brandKey): string
     {
@@ -198,6 +204,56 @@ class QrCardService
     }
 
     /** vCard 3.0 text for "Save contact". */
+    /** Agent photo for the saved contact (base64, folded per RFC 2426), if a small JPEG/PNG exists locally. */
+    private function vcardPhoto(User $user): ?string
+    {
+        $rel = ltrim((string) $user->avatar, '/');
+        if ($rel === '' || str_contains($rel, '..')) {
+            return null;
+        }
+        foreach ([storage_path('app/public/'.$rel), public_path('storage/'.$rel)] as $path) {
+            if (! is_file($path) || filesize($path) > 8 * 1024 * 1024) {
+                continue;
+            }
+            $jpeg = $this->smallJpeg((string) file_get_contents($path));
+            if ($jpeg === null) {
+                return null;
+            }
+            $line = 'PHOTO;ENCODING=b;TYPE=JPEG:'.base64_encode($jpeg);
+
+            return rtrim(chunk_split($line, 74, "\r\n "));
+        }
+
+        return null;
+    }
+
+    /** Re-encode a photo as a ~300px JPEG so the contact file stays small. */
+    private function smallJpeg(string $bytes): ?string
+    {
+        if (! function_exists('imagecreatefromstring')) {
+            return null;
+        }
+        $src = @imagecreatefromstring($bytes);
+        if (! $src) {
+            return null;
+        }
+        $w = imagesx($src);
+        $h = imagesy($src);
+        $side = min($w, $h);
+        $size = min(300, $side);
+        $dst = imagecreatetruecolor($size, $size);
+        imagefill($dst, 0, 0, imagecolorallocate($dst, 255, 255, 255));
+        // Centre square crop, like the round photo on the card.
+        imagecopyresampled($dst, $src, 0, 0, (int) (($w - $side) / 2), (int) (($h - $side) / 2), $size, $size, $side, $side);
+        ob_start();
+        imagejpeg($dst, null, 80);
+        $out = ob_get_clean();
+        imagedestroy($src);
+        imagedestroy($dst);
+
+        return $out ?: null;
+    }
+
     public function vcard(User $user): string
     {
         $p = $this->profile($user);
@@ -224,6 +280,9 @@ class QrCardService
         }
         // Homepage = the company links page (like a Linktree link on a business card).
         $lines[] = 'URL;TYPE=HOME:'.$esc($p['links_url']);
+        if ($photo = $this->vcardPhoto($user)) {
+            $lines[] = $photo;
+        }
         $lines[] = 'END:VCARD';
 
         return implode("\r\n", $lines)."\r\n";
