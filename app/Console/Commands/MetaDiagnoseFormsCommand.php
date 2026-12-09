@@ -111,14 +111,14 @@ class MetaDiagnoseFormsCommand extends Command
                 $integration->facebook_form_id,
                 '#' . $integration->id . ($siblings->count() > 1 ? ' (+' . ($siblings->count() - 1) . ' copies)' : ''),
                 mb_strimwidth($integration->name, 0, 30, '…'),
-                $this->counts['meta'] ?? '-', $this->counts['crm'] ?? '-', $this->counts['missing'] ?? '-',
+                $this->counts['meta'] ?? '-', $this->counts['auto'] ?? '-', $this->counts['late'] ?? '-', $this->counts['missing'] ?? '-',
                 $verdict,
             ];
         }
 
         $this->newLine();
         $this->line('Period: ' . $this->period);
-        $this->table(['Form id', 'Integration', 'Name', 'Meta', 'CRM', 'Missing', 'Why'], $summary);
+        $this->table(['Form id', 'Integration', 'Name', 'Meta', 'Auto', 'Imported', 'Missing', 'Why'], $summary);
 
         return self::SUCCESS;
     }
@@ -196,18 +196,44 @@ class MetaDiagnoseFormsCommand extends Command
         $otherIntegration = $inCrm->filter(fn ($l) => $l->integration_id && (int) $l->integration_id !== (int) $integration->id)->count();
         $trashed = $inCrm->filter(fn ($l) => $l->deleted_at)->count();
         $merged = $inCrm->filter(fn ($l) => $l->merged_into_lead_id)->count();
-        $this->counts = ['meta' => count($ids), 'crm' => $inCrm->count(), 'missing' => count($missing)];
+        // How did each lead get in? created_at is Meta's submit time; the first history row is
+        // when the CRM really saved it. Saved within 15 min = webhook (auto); later = backfill/import.
+        $savedAt = $inCrm->isEmpty() ? collect() : \Illuminate\Support\Facades\DB::table('lead_histories')
+            ->whereIn('lead_id', $inCrm->pluck('id'))
+            ->groupBy('lead_id')
+            ->selectRaw('lead_id, MIN(created_at) as saved_at')
+            ->pluck('saved_at', 'lead_id');
+        $delayMin = function ($crm, string $metaTime) use ($savedAt): ?int {
+            $saved = $savedAt[$crm->id] ?? null;
+            return $saved ? (int) round((Carbon::parse($saved)->timestamp - Carbon::parse($metaTime)->timestamp) / 60) : null;
+        };
+        $auto = 0;
+        $late = 0;
+        foreach ($metaLeads as $ml) {
+            if ($crm = $inCrm->get($ml['id'])) {
+                $d = $delayMin($crm, $ml['created_time']);
+                $d !== null && $d > 15 ? $late++ : $auto++;
+            }
+        }
+        $this->counts = ['meta' => count($ids), 'crm' => $inCrm->count(), 'auto' => $auto, 'late' => $late, 'missing' => count($missing)];
 
         $lines[] = [$missing ? 'bad' : 'ok', sprintf('%s: %d leads on Meta, %d in CRM, %d MISSING%s%s%s',
             $this->period, count($ids), $inCrm->count(), count($missing),
             $otherIntegration ? ", {$otherIntegration} saved under another integration" : '',
             $trashed ? ", {$trashed} deleted in CRM (hidden in CRM screens)" : '',
             $merged ? ", {$merged} merged into another lead (hidden in CRM screens)" : '')];
+        if ($inCrm->isNotEmpty()) {
+            $lines[] = [$late ? 'bad' : 'ok', "Of the CRM leads: {$auto} arrived automatically (webhook), {$late} were saved late (backfill/import, NOT automatic)"];
+        }
 
         if ($this->option('list')) {
             foreach ($metaLeads as $ml) {
                 $crm = $inCrm->get($ml['id']);
-                $state = !$crm ? '<fg=red>MISSING</>' : ('CRM #' . $crm->id
+                $d = $crm ? $delayMin($crm, $ml['created_time']) : null;
+                $how = $crm ? ($d === null ? ' (save time unknown)' : ($d > 15
+                    ? ' <fg=yellow>imported ' . $this->humanDelay($d) . ' later</>'
+                    : ' <fg=green>auto</>')) : '';
+                $state = !$crm ? '<fg=red>MISSING</>' : ('CRM #' . $crm->id . $how
                     . ($crm->deleted_at ? ' <fg=yellow>[deleted]</>' : '')
                     . ($crm->merged_into_lead_id ? " <fg=yellow>[merged into #{$crm->merged_into_lead_id}]</>" : '')
                     . ($crm->integration_id && (int) $crm->integration_id !== (int) $integration->id ? " [integration #{$crm->integration_id}]" : '')
@@ -251,11 +277,21 @@ class MetaDiagnoseFormsCommand extends Command
             $fail(count($missing) . ' leads missing — cause unknown, run backfill: /api/get-from-meta-in-day/' . $formId . '?from=' . $since->toDateString());
         }
 
+        if ($late > 0) {
+            if ($logStats !== null) {
+                $lines[] = ['info', 'laravel.log: ' . ($logStats['detected'][$formId] ?? 0) . ' webhook hits for this form, '
+                    . ($logStats['no_integration'][$formId] ?? 0) . " 'no active integration'"];
+            }
+            $fail($auto === 0
+                ? "Webhook NOT delivering — all {$late} leads came by import"
+                : "Webhook partly failing — {$late} of " . ($auto + $late) . ' leads came by import');
+        }
+
         if ($verdict === null && count($ids) === 0) {
             $verdict = 'No leads on Meta in this period (nothing to receive)';
         }
 
-        return [$verdict ?? 'OK — all leads arrived', $lines];
+        return [$verdict ?? 'OK — all leads arrived automatically', $lines];
     }
 
     // ── Meta helpers ─────────────────────────────────────────────────────────────────────
@@ -373,6 +409,11 @@ class MetaDiagnoseFormsCommand extends Command
     private function errShort(array $res): string
     {
         return 'code ' . ($res['error']['code'] ?? '?');
+    }
+
+    private function humanDelay(int $minutes): string
+    {
+        return $minutes >= 1440 ? round($minutes / 1440, 1) . 'd' : ($minutes >= 60 ? round($minutes / 60, 1) . 'h' : $minutes . 'm');
     }
 
     private function uae(string $time): string

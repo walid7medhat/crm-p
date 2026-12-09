@@ -734,6 +734,10 @@ class IntegrationController extends Controller
         // إضافة field_mappings_data
         $leadDataArray['field_mappings_data'] = json_encode($fieldMappingsData, JSON_UNESCAPED_UNICODE);
 
+        // Form answers are free text: a value longer than its column made MySQL reject
+        // the whole lead (e.g. a sentence typed into "full name"). Full answers stay in raw_meta_data.
+        $leadDataArray = $this->fitLeadColumns($leadDataArray);
+
         // إنشاء الليد
         $lead = Lead::create($leadDataArray);
         // ======================================
@@ -761,6 +765,41 @@ class IntegrationController extends Controller
     }
 }
     
+    /**
+     * Trim Meta form values to the leads columns (varchar 255) and drop an unparseable
+     * date_of_birth, so one odd answer can't stop the lead from being created.
+     */
+    private function fitLeadColumns(array $data): array
+    {
+        $varchar = [
+            'lead_name', 'first_name', 'last_name', 'email', 'secondary_email',
+            'work_phone', 'work_phone_2', 'whatsapp_number', 'source_information',
+            'lead_source', 'ad_id', 'meta_lead_id',
+        ];
+
+        foreach ($varchar as $column) {
+            if (isset($data[$column]) && is_string($data[$column])) {
+                $value = trim($data[$column]);
+                $data[$column] = mb_strlen($value) > 255 ? rtrim(mb_substr($value, 0, 255)) : $value;
+            }
+        }
+
+        if (!empty($data['date_of_birth'])) {
+            try {
+                $data['date_of_birth'] = Carbon::parse($data['date_of_birth'])->toDateString();
+            } catch (\Throwable $e) {
+                $data['date_of_birth'] = null;
+            }
+        }
+
+        // first_name is NOT NULL.
+        if (($data['first_name'] ?? '') === '') {
+            $data['first_name'] = 'Facebook Lead';
+        }
+
+        return $data;
+    }
+
         private function mapMetaFields(array $fields): array
         {
             $mapped = [];
