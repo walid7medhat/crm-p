@@ -53,7 +53,36 @@ class QrCardService
     /** Public company links page of a brand (also the "homepage" in saved contacts). */
     public function linksUrl(string $brandKey): string
     {
-        return BrandUrl::base($brandKey).'/links';
+        // A brand can host its company page on its own website (e.g. https://oiaproperties.com/links).
+        $external = trim((string) config('brands.brands.'.$brandKey.'.company_links_url', ''));
+
+        return $external !== '' ? $external : BrandUrl::base($brandKey).'/links';
+    }
+
+    /**
+     * Public data for the company links page, for a brand website that shows
+     * the page on its own domain (/links.json). WhatsApp first, website last.
+     */
+    public function companyLinksFeed(string $brandKey, QrCardSetting $settings): array
+    {
+        $b = $this->brandInfo($brandKey);
+        $rank = fn (array $l) => $l['platform'] === 'whatsapp' ? 0 : ($l['platform'] === 'website' ? 2 : 1);
+        $links = collect($settings->visibleLinks())->values()
+            ->sortBy(fn ($l, $i) => $rank($l) * 1000 + $i)->values()
+            ->map(fn ($l) => [
+                'platform' => $l['platform'],
+                'label' => $l['label'],
+                'url' => $l['url'],
+                'handle' => self::handle($l['url']),
+            ])->all();
+
+        return [
+            'company' => $b['company'],
+            'logo' => $b['logo'] ? asset(ltrim($b['logo'], '/')) : null,
+            'colors' => $b['colors'],
+            'email' => filled($settings->company_email) ? trim($settings->company_email) : null,
+            'links' => $links,
+        ];
     }
 
     /** Brand identity for the public pages: name, logo on dark, colours. */

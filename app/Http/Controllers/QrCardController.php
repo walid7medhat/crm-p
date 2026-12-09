@@ -148,6 +148,19 @@ class QrCardController extends Controller
             ->header('Cache-Control', 'no-store');
     }
 
+    /** Public JSON of the company links page, read server-to-server by the brand website. */
+    public function linksJson(BrandContext $brand)
+    {
+        $settings = QrCardSetting::forBrand($brand->key());
+        if (! $settings->is_enabled) {
+            return response()->json(['enabled' => false], 404);
+        }
+
+        return response()
+            ->json(['enabled' => true] + $this->cards->companyLinksFeed($brand->key(), $settings))
+            ->header('Cache-Control', 'public, max-age=300');
+    }
+
     /** "Save contact" — vCard download. */
     public function vcard(string $token)
     {

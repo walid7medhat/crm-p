@@ -119,6 +119,8 @@ Route::get('storage/luxvant/{path}', function (string $path) {
 // Public agent QR card (no login). Only active users; inactive users' links stop working.
 Route::get('card/{token}', [\App\Http\Controllers\QrCardController::class, 'show'])
     ->where('token', '[a-z0-9]{8,32}')->middleware('throttle:60,1')->name('qr-card.show');
+Route::get('links.json', [\App\Http\Controllers\QrCardController::class, 'linksJson'])
+    ->middleware('throttle:120,1')->name('qr-card.links-json');
 Route::get('links', [\App\Http\Controllers\QrCardController::class, 'links'])
     ->middleware('throttle:60,1')->name('qr-card.links');
 Route::get('card/{token}/save', [\App\Http\Controllers\QrCardController::class, 'scan'])

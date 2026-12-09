@@ -47,6 +47,8 @@ return [
         'oia' => [
             'key' => 'oia',
             'company_name' => 'Oia Properties',
+            // Company links page on the brand website (empty = the CRM's own /links page).
+            'company_links_url' => env('OIA_COMPANY_LINKS_URL', ''),
             'company_name_short' => 'OIA',
             'company_name_display' => 'Oia Properties',
             'product_name' => 'Alt CRM',
@@ -117,6 +119,7 @@ return [
         'luxvant' => [
             'key' => 'luxvant',
             'company_name' => 'Luxvant Properties',
+            'company_links_url' => env('LUXVANT_COMPANY_LINKS_URL', ''),
             'company_name_short' => 'LUXVANT',
             'company_name_display' => 'LUXVANT',
             'product_name' => 'Luxvant CRM',
