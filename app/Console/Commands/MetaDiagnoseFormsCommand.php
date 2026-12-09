@@ -21,6 +21,9 @@ class MetaDiagnoseFormsCommand extends Command
         {--form= : Only this Facebook form id}
         {--integration= : Only this integration id}
         {--days=30 : How many days of Meta leads to compare with the CRM}
+        {--from= : Start date Y-m-d, UAE calendar day (overrides --days)}
+        {--to= : End date Y-m-d, UAE calendar day (default today)}
+        {--list : Print every Meta lead with its CRM status}
         {--no-logs : Skip scanning storage/logs/laravel.log}';
 
     protected $description = 'Explain, per Facebook form, why Meta leads are or are not created automatically';
@@ -35,6 +38,9 @@ class MetaDiagnoseFormsCommand extends Command
     private array $pageSubs = [];
     /** Meta / CRM / missing counts of the form being diagnosed. */
     private array $counts = [];
+    private Carbon $since;
+    private Carbon $until;
+    private string $period = '';
 
     public function handle(): int
     {
@@ -67,6 +73,18 @@ class MetaDiagnoseFormsCommand extends Command
             ->orderBy('id')->get()->groupBy('facebook_form_id');
 
         $days = max(1, (int) $this->option('days'));
+        $tz = 'Asia/Dubai';
+        if ($this->option('from')) {
+            // Calendar days in UAE time — same as Meta Leads Center / Ads Manager date pickers.
+            $this->since = Carbon::parse($this->option('from'), $tz)->startOfDay();
+            $this->until = $this->option('to') ? Carbon::parse($this->option('to'), $tz)->endOfDay() : now($tz)->endOfDay();
+            $this->period = $this->since->toDateString() . ' → ' . $this->until->toDateString() . ' (UAE)';
+        } else {
+            $this->since = now()->subDays($days);
+            $this->until = now();
+            $this->period = "Last {$days} days (rolling, from " . $this->since->copy()->setTimezone($tz)->format('Y-m-d H:i') . ' UAE)';
+        }
+        $this->line('Period: ' . $this->period);
         $summary = [];
 
         // One check per form: the integration the webhook would actually use (others are copies).
@@ -99,7 +117,8 @@ class MetaDiagnoseFormsCommand extends Command
         }
 
         $this->newLine();
-        $this->table(['Form id', 'Integration', 'Name', "Meta {$days}d", 'CRM', 'Missing', 'Why'], $summary);
+        $this->line('Period: ' . $this->period);
+        $this->table(['Form id', 'Integration', 'Name', 'Meta', 'CRM', 'Missing', 'Why'], $summary);
 
         return self::SUCCESS;
     }
@@ -160,8 +179,8 @@ class MetaDiagnoseFormsCommand extends Command
         }
 
         // 4. Compare Meta leads vs CRM leads for the period ---------------------------------
-        $since = now()->subDays($days);
-        $metaLeads = $this->formLeads($formId, $since);
+        $since = $this->since;
+        $metaLeads = $this->formLeads($formId, $this->since, $this->until);
         if (isset($metaLeads['error'])) {
             $lines[] = ['bad', 'Cannot list form leads: ' . $this->err($metaLeads)];
             $fail('Cannot read form leads (' . $this->errShort($metaLeads) . ')');
@@ -170,17 +189,32 @@ class MetaDiagnoseFormsCommand extends Command
 
         $ids = array_column($metaLeads, 'id');
         $inCrm = $ids ? Lead::withoutGlobalScopes()->withTrashed()
-            ->whereIn('meta_lead_id', $ids)->get(['id', 'meta_lead_id', 'integration_id', 'deleted_at'])
+            ->whereIn('meta_lead_id', $ids)
+            ->get(['id', 'meta_lead_id', 'integration_id', 'deleted_at', 'merged_into_lead_id', 'brand_key', 'created_at'])
             ->keyBy('meta_lead_id') : collect();
         $missing = array_values(array_filter($metaLeads, fn ($l) => !$inCrm->has($l['id'])));
         $otherIntegration = $inCrm->filter(fn ($l) => $l->integration_id && (int) $l->integration_id !== (int) $integration->id)->count();
         $trashed = $inCrm->filter(fn ($l) => $l->deleted_at)->count();
+        $merged = $inCrm->filter(fn ($l) => $l->merged_into_lead_id)->count();
         $this->counts = ['meta' => count($ids), 'crm' => $inCrm->count(), 'missing' => count($missing)];
 
-        $lines[] = [$missing ? 'bad' : 'ok', sprintf('Last %d days: %d leads on Meta, %d in CRM, %d MISSING%s%s',
-            $days, count($ids), $inCrm->count(), count($missing),
+        $lines[] = [$missing ? 'bad' : 'ok', sprintf('%s: %d leads on Meta, %d in CRM, %d MISSING%s%s%s',
+            $this->period, count($ids), $inCrm->count(), count($missing),
             $otherIntegration ? ", {$otherIntegration} saved under another integration" : '',
-            $trashed ? ", {$trashed} deleted in CRM" : '')];
+            $trashed ? ", {$trashed} deleted in CRM (hidden in CRM screens)" : '',
+            $merged ? ", {$merged} merged into another lead (hidden in CRM screens)" : '')];
+
+        if ($this->option('list')) {
+            foreach ($metaLeads as $ml) {
+                $crm = $inCrm->get($ml['id']);
+                $state = !$crm ? '<fg=red>MISSING</>' : ('CRM #' . $crm->id
+                    . ($crm->deleted_at ? ' <fg=yellow>[deleted]</>' : '')
+                    . ($crm->merged_into_lead_id ? " <fg=yellow>[merged into #{$crm->merged_into_lead_id}]</>" : '')
+                    . ($crm->integration_id && (int) $crm->integration_id !== (int) $integration->id ? " [integration #{$crm->integration_id}]" : '')
+                    . ($crm->brand_key ? " [{$crm->brand_key}]" : ''));
+                $lines[] = ['info', sprintf('  %s  %s  %s', $this->uae($ml['created_time']), str_pad($ml['id'], 18), $state)];
+            }
+        }
 
         $lastCrm = Lead::withoutGlobalScopes()->where('integration_id', $integration->id)->max('created_at');
         $lines[] = ['info', 'Last CRM lead for this integration: ' . ($lastCrm ?: 'never')];
@@ -218,7 +252,7 @@ class MetaDiagnoseFormsCommand extends Command
         }
 
         if ($verdict === null && count($ids) === 0) {
-            $verdict = "No leads on Meta in the last {$days} days (nothing to receive)";
+            $verdict = 'No leads on Meta in this period (nothing to receive)';
         }
 
         return [$verdict ?? 'OK — all leads arrived', $lines];
@@ -296,14 +330,17 @@ class MetaDiagnoseFormsCommand extends Command
     }
 
     /** Newest first, only id + created_time, since $since. */
-    private function formLeads(string $formId, Carbon $since): array
+    private function formLeads(string $formId, Carbon $since, Carbon $until): array
     {
         $url = self::GRAPH . "/{$formId}/leads";
         $params = [
             'access_token' => $this->token,
             'fields' => 'id,created_time',
             'limit' => 500,
-            'filtering' => json_encode([['field' => 'time_created', 'operator' => 'GREATER_THAN', 'value' => $since->timestamp]]),
+            'filtering' => json_encode([
+                ['field' => 'time_created', 'operator' => 'GREATER_THAN', 'value' => $since->timestamp - 1],
+                ['field' => 'time_created', 'operator' => 'LESS_THAN', 'value' => $until->timestamp + 1],
+            ]),
         ];
         $out = [];
         for ($i = 0; $i < 50 && $url; $i++) {
