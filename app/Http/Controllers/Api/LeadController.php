@@ -577,6 +577,11 @@ class LeadController extends Controller
                                 'has_more_pages' => $paginator->hasMorePages(),
                             ],
                             'search_ranking_disabled' => $skipSearchRanking,
+                            // Lead Pool Rent chip (also in the counts), so the chip never depends
+                            // on the counts request succeeding.
+                            'rent_allowed' => (int) $request->stage_id === \App\Services\Leads\BrokerDetector::POOL_STAGE_ID
+                                ? ! $rentBlocked
+                                : null,
                             'message' => 'Leads retrieved successfully',
                         ]);
                     } finally {

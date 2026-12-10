@@ -488,9 +488,13 @@ const LEAD_TYPE_CHIPS = [
     { value: 'none', label: 'Not specified', icon: 'lucide:help-circle' },
 ]
 // Rent chip: Sales/Leasing people (own department or their team lead's) — the server decides
-// (rent_allowed in the counts). Admins see it right away; others once the counts confirm it.
+// (rent_allowed in the lead list and in the counts). Admins see it right away; others once
+// either response confirms it, so a failed counts request no longer hides the chip.
+const listRentAllowed = ref(null)
 const rentAllowed = computed(() =>
-    typeCounts.value.rent_allowed ?? (isAdminOrSuper || currentUserRoles.includes('branch_admin'))
+    typeCounts.value.rent_allowed
+        ?? listRentAllowed.value
+        ?? (isAdminOrSuper || currentUserRoles.includes('branch_admin'))
 )
 const leadTypeChips = computed(() => LEAD_TYPE_CHIPS.filter((t) => t.value !== 'rent' || rentAllowed.value))
 
@@ -595,6 +599,7 @@ function toggleLeadType(value) {
 }
 function applyPoolBody(body) {
     const data = body?.data || []
+    if (typeof body?.rent_allowed === 'boolean') listRentAllowed.value = body.rent_allowed
     if (Array.isArray(data) && body?.pagination) {
         leads.value = data
         lastPage.value = Number(body.pagination.last_page) || 1
