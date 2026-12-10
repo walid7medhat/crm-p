@@ -408,7 +408,8 @@ const getActionLabel = (action) => {
         'created': 'Lead Created',
         'merged': 'Leads Merged',
         'merged_into': 'Merged Into Lead',
-        'broker_changed': 'Broker Label Changed'
+        'broker_changed': 'Broker Label Changed',
+        'archived': 'Lead Archived'
     }
     return labels[action] || action
 }
@@ -607,7 +608,8 @@ const transformHistoryEntry = (entry) => {
         'created': 'Lead Created',
         'merged': 'Leads Merged',
         'merged_into': 'Merged Into Lead',
-        'broker_changed': 'Broker Label Changed'
+        'broker_changed': 'Broker Label Changed',
+        'archived': 'Lead Archived'
     }
     const isMergeEvent = eventType === 'merged' || eventType === 'merged_into'
     const fieldLabels = {
@@ -668,6 +670,12 @@ const transformHistoryEntry = (entry) => {
             const how = changes.mode === 'manual' ? 'Manual' : 'Automatic'
             const why = changes.matched ? ` <small class="text-muted">(matched ${escapeHtml(changes.matched)})</small>` : ''
             changesHtml = `<span class="change-old">${label(changes.old_broker)}</span> <span class="change-arrow">→</span> <span class="change-new">${label(changes.new_broker)}</span> <span class="change-tag">${how}</span>${why}`
+        } else if (changes.action === 'archived') {
+            // Lead::archiveLead — e.g. 6th Lead Pool entry (reason pool_visits_limit).
+            const why = changes.reason === 'pool_visits_limit'
+                ? `Entered the Lead Pool ${escapeHtml(changes.lead_pool_visits ?? 6)} times`
+                : 'Lead Pool visits / no-answer limit'
+            changesHtml = `<span class="change-old">${escapeHtml(changes.old_stage || '—')}</span> <span class="change-arrow">→</span> <span class="change-new">Archived</span> <small class="text-muted">(${why})</small>`
         } else if (changes.old_stage && changes.new_stage) {
             changesHtml = `<span class="change-old">${changes.old_stage}</span> <span class="change-arrow">→</span> <span class="change-new">${changes.new_stage}</span>`
             count = 3

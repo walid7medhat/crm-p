@@ -181,7 +181,8 @@ const defaultLeadEventTypeOptions = [
     { label: 'Lead Created', value: 'created' },
     { label: 'Leads Merged', value: 'merged' },
     { label: 'Merged Into Lead', value: 'merged_into' },
-    { label: 'Broker Label Changed', value: 'broker_changed' }
+    { label: 'Broker Label Changed', value: 'broker_changed' },
+    { label: 'Lead Archived', value: 'archived' }
 ]
 const resolvedEventTypeOptions = computed(() =>
     Array.isArray(props.eventTypeOptions) && props.eventTypeOptions.length

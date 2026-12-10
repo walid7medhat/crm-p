@@ -477,6 +477,40 @@ class User extends Authenticatable implements JWTSubject, CanResetPasswordContra
         return $this->hasRole(['super_admin', 'admin']) || $this->can(self::VIEW_BROKER_LEADS_PERMISSION);
     }
 
+    /** Department name that unlocks the Lead Pool "Rent" chip ("Sales/Leasing"). */
+    public const LEASING_DEPARTMENT_MATCH = 'leasing';
+
+    /**
+     * Lead Pool "Rent" chip: super_admin / admin / branch_admin, or a salesperson whose own
+     * department is Sales/Leasing, or whose team lead (parent in the team tree) is in it.
+     */
+    public function canSeeRentLeads(): bool
+    {
+        if ($this->hasRole(['super_admin', 'admin', 'branch_admin'])) {
+            return true;
+        }
+
+        try {
+            $leasingIds = \Illuminate\Support\Facades\Cache::remember('departments.leasing_ids.v1', 600, fn () =>
+                \Illuminate\Support\Facades\DB::table('departments')
+                    ->whereRaw('LOWER(name) LIKE ?', ['%'.self::LEASING_DEPARTMENT_MATCH.'%'])
+                    ->pluck('id')->map(fn ($id) => (int) $id)->all());
+            if ($leasingIds === []) {
+                return false;
+            }
+
+            // Own department, or the team lead's (direct parent in the team tree).
+            $userIds = array_values(array_filter([(int) $this->id, (int) $this->parent_id]));
+
+            return \Illuminate\Support\Facades\DB::table('employee_profiles')
+                ->whereIn('user_id', $userIds)
+                ->whereIn('department_id', $leasingIds)
+                ->exists();
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
     /** User id that may "Switch account" into sales users (besides super_admin, who may switch into anyone). */
     public const SALES_SWITCHER_USER_ID = 30;
 

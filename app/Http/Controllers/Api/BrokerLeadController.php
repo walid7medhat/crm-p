@@ -80,8 +80,8 @@ class BrokerLeadController extends Controller
         $override = $override === null ? null : (bool) $request->boolean('is_broker');
 
         $model = Lead::query()->findOrFail($lead);
-        if (! BrokerDetector::inPool($model->stage_id)) {
-            return response()->json(['success' => false, 'message' => 'The broker label is only for leads in the Lead Pool.'], 422);
+        if (! BrokerDetector::inBrokerStage($model->stage_id)) {
+            return response()->json(['success' => false, 'message' => 'The broker label is only for leads in Lead Pool, New Lead, Lost or Unqualified.'], 422);
         }
         $reason = app(BrokerDetector::class)->reason($model->getAttributes());
         $flag = $override === null ? $reason !== null : $override;

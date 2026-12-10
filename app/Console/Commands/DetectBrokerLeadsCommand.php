@@ -6,19 +6,19 @@ use App\Services\Leads\BrokerDetector;
 use Illuminate\Console\Command;
 
 /**
- * Set leads.is_broker on Lead Pool leads (run once after deploy; the scheduler re-checks the
- * pool every 10 minutes for leads moved in/out without model events, e.g. raw updates) and
- * clear it on leads that are no longer in the pool.
+ * Set leads.is_broker on Lead Pool / New Lead / Lost / Unqualified leads (run once after deploy;
+ * the scheduler re-checks those stages every 10 minutes for leads moved in/out without model
+ * events, e.g. raw updates) and clear it on leads that are no longer in one of them.
  */
 class DetectBrokerLeadsCommand extends Command
 {
     protected $signature = 'leads:detect-brokers
-        {--recent= : Only pool leads created/updated in the last N minutes}
+        {--recent= : Only leads created/updated in the last N minutes}
         {--chunk=1000 : Leads per batch}
         {--dry-run : Count only, write nothing}
         {--show=0 : List up to N broker leads found (id, name, email, reason)}';
 
-    protected $description = 'Flag Lead Pool (stage 10) broker leads from the broker words / email domains list';
+    protected $description = 'Flag Lead Pool, New Lead, Lost and Unqualified broker leads from the broker words / email domains list';
 
     public function handle(BrokerDetector $detector): int
     {

@@ -10,9 +10,9 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Lead Pool "Broker" flag — Lead Pool (stage 10) leads only.
+ * Lead Pool "Broker" flag — Lead Pool, New Lead, Lost and Unqualified leads only.
  *
- * A pool lead is a broker when one of the client-entered fields below contains a word from
+ * Such a lead is a broker when one of the client-entered fields below contains a word from
  * broker_keywords (whole word, any case) or an email/text with a listed domain.
  * The result is stored in leads.is_broker when the lead is saved, so the pool only
  * reads an indexed column. broker_override (admin's manual choice) always wins.
@@ -32,8 +32,38 @@ class BrokerDetector
         'source_information' => 'more information',
     ];
 
-    /** Lead Pool stage — the only stage where leads get the Broker flag. */
+    /** Lead Pool stage. */
     public const POOL_STAGE_ID = 10;
+
+    /**
+     * Stages where leads get the Broker flag: Lead Pool, New Lead, Lost, Unqualified
+     * (ids from config/lead_merge.php). Everywhere else is_broker is always 0.
+     *
+     * @return int[]
+     */
+    public static function stageIds(): array
+    {
+        return array_values(array_unique(array_filter([
+            (int) config('lead_merge.lead_pool_stage_id', self::POOL_STAGE_ID),
+            (int) config('lead_merge.new_lead_stage_id', 3),
+            (int) config('lead_merge.lost_stage_id', 2),
+            (int) config('lead_merge.unqualified_stage_id', 11),
+        ])));
+    }
+
+    /**
+     * Stages whose broker leads leave the Leads board column and show in the Lead Pool
+     * "Broker" tab instead (they keep their stage): Lost, Unqualified.
+     *
+     * @return int[]
+     */
+    public static function parkedStageIds(): array
+    {
+        return array_values(array_filter([
+            (int) config('lead_merge.lost_stage_id', 2),
+            (int) config('lead_merge.unqualified_stage_id', 11),
+        ]));
+    }
 
     private const CACHE_KEY = 'broker_keywords.v1';
 
@@ -123,16 +153,16 @@ class BrokerDetector
         return null;
     }
 
-    /** Broker flag applies to Lead Pool leads only. */
-    public static function inPool($stageId): bool
+    /** Broker flag applies to Lead Pool, New Lead, Lost and Unqualified leads only. */
+    public static function inBrokerStage($stageId): bool
     {
-        return (int) $stageId === self::POOL_STAGE_ID;
+        return in_array((int) $stageId, self::stageIds(), true);
     }
 
     /**
      * Set is_broker / broker_match on an unsaved model (called from Lead::saving).
      * Only re-checks when the stage, a checked field or the override changed.
-     * Leads outside the Lead Pool are never flagged (the override is kept for when it returns).
+     * Leads outside the broker stages are never flagged (the override is kept for when it returns).
      */
     public function applyToModel(Lead $lead): void
     {
@@ -147,7 +177,7 @@ class BrokerDetector
             return;
         }
 
-        if (! self::inPool($lead->stage_id)) {
+        if (! self::inBrokerStage($lead->stage_id)) {
             $lead->is_broker = false;
             $lead->broker_match = null;
 
@@ -168,11 +198,11 @@ class BrokerDetector
     }
 
     /**
-     * Re-check the Lead Pool in batches (all brands, merged included) and clear any flag left
-     * on leads that are no longer in the pool. Writes only rows whose flag or reason changed.
+     * Re-check the broker stages in batches (all brands, merged included) and clear any flag left
+     * on leads that left them. Writes only rows whose flag or reason changed.
      * Returns [checked, changed, brokers].
      *
-     * @param  \DateTimeInterface|null  $since  only pool leads created/updated since then
+     * @param  \DateTimeInterface|null  $since  only leads created/updated since then
      */
     public function recompute(?\DateTimeInterface $since = null, int $chunk = 1000, bool $dryRun = false, ?callable $progress = null, ?callable $onBroker = null): array
     {
@@ -184,12 +214,12 @@ class BrokerDetector
         $checked = $changed = $brokers = 0;
         $columns = array_merge(['id', 'is_broker', 'broker_override', 'broker_match'], array_keys(self::FIELDS));
 
-        // Left the pool (also by raw updates that skip model events): drop the flag.
-        $stale = DB::table('leads')->where('is_broker', true)->where('stage_id', '<>', self::POOL_STAGE_ID);
+        // Left the broker stages (also by raw updates that skip model events): drop the flag.
+        $stale = DB::table('leads')->where('is_broker', true)->whereNotIn('stage_id', self::stageIds());
         $changed += $dryRun ? $stale->count() : $stale->update(['is_broker' => false, 'broker_match' => null]);
 
         $query = DB::table('leads')->select($columns)
-            ->where('stage_id', self::POOL_STAGE_ID)
+            ->whereIn('stage_id', self::stageIds())
             ->whereNull('deleted_at');
         if ($since) {
             $query->where(fn ($q) => $q->where('created_at', '>=', $since)->orWhere('updated_at', '>=', $since));

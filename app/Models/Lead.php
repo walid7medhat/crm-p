@@ -139,6 +139,28 @@ protected const NON_ENGAGEMENT_FIELDS = [
      */
     public const EXTERNAL_RESPONSIBLE_REMAP = [25 => 1690];
 
+    /** Lead Pool entries allowed: 5. Entering the pool for the 6th time archives the lead. */
+    public const POOL_VISITS_ARCHIVE_AT = 6;
+
+    /**
+     * The lead just entered the Lead Pool: count it (lead_pool_visits, atomic, no events) and,
+     * on the 6th entry, archive it right after the current save commits (ArchiveRepeatPoolLeadJob).
+     */
+    public function recordPoolEntry(): int
+    {
+        DB::table('leads')->where('id', $this->id)->increment('lead_pool_visits');
+        $visits = (int) DB::table('leads')->where('id', $this->id)->value('lead_pool_visits');
+
+        $this->lead_pool_visits = $visits;
+        $this->syncOriginalAttribute('lead_pool_visits');
+
+        if ($visits >= self::POOL_VISITS_ARCHIVE_AT) {
+            \App\Jobs\ArchiveRepeatPoolLeadJob::dispatch((int) $this->id)->afterCommit();
+        }
+
+        return $visits;
+    }
+
     /** Branch source for API output — each word capitalised ("abu dhabi" → "Abu Dhabi"). */
     public static function branchLabel($branch): ?string
     {
@@ -205,6 +227,10 @@ protected const NON_ENGAGEMENT_FIELDS = [
                 app(DubaiNewLeadNotifier::class)->notifyIfEligible($lead);
                 ZapierLeadWebhook::queueIfEligible($lead);
                 LeadKanbanHeatCache::bump();
+                // Created straight into the Lead Pool = pool entry #1.
+                if ((int) $lead->stage_id === \App\Services\Leads\BrokerDetector::POOL_STAGE_ID) {
+                    $lead->recordPoolEntry();
+                }
             //       if ($lead->shouldSyncToAltCRM()) {
             //     $lead->sendToAltCRM();
             // }
@@ -251,6 +277,12 @@ protected const NON_ENGAGEMENT_FIELDS = [
 
                 if ($lead->wasChanged('stage_id')) {
                     ZapierLeadWebhook::queueIfEligible($lead);
+
+                    // Moved into the Lead Pool (change-stage, edits): count it; 6th entry → archive.
+                    $poolStageId = \App\Services\Leads\BrokerDetector::POOL_STAGE_ID;
+                    if ((int) $lead->stage_id === $poolStageId && (int) $lead->getOriginal('stage_id') !== $poolStageId) {
+                        $lead->recordPoolEntry();
+                    }
                 }
 
                 if ($lead->wasChanged(['status_lead', 'stage_id', 'interaction_result', 'responsible_person_id', 'revert'])) {
@@ -295,6 +327,22 @@ protected const NON_ENGAGEMENT_FIELDS = [
         {
             if (\App\Services\Leads\BrokerDetector::enabled()) {
                 $query->where($query->getModel()->getTable().'.is_broker', false);
+            }
+
+            return $query;
+        }
+
+        /**
+         * Leads board columns: broker leads in Lost / Unqualified are not shown in their stage —
+         * they are listed in the Lead Pool "Broker" tab instead (they keep their stage).
+         */
+        public function scopeHideParkedBrokers($query)
+        {
+            if (\App\Services\Leads\BrokerDetector::enabled()) {
+                $table = $query->getModel()->getTable();
+                $parked = \App\Services\Leads\BrokerDetector::parkedStageIds();
+                $query->where(fn ($q) => $q->whereNotIn("{$table}.stage_id", $parked)
+                    ->orWhere("{$table}.is_broker", false));
             }
 
             return $query;
@@ -899,8 +947,10 @@ public function activitiesWithTrashed()
                     });
             });
 
+        // whereNotNull keeps it NULL-safe, so whereNot(hasBlacklistDuplicate) (Lead Pool "Pool"
+        // tab) still returns leads whose status_lead is NULL.
         return $query->where(fn ($q) => $q
-            ->where("{$table}.status_lead", 'blacklist')
+            ->where(fn ($s) => $s->whereNotNull("{$table}.status_lead")->where("{$table}.status_lead", 'blacklist'))
             ->orWhere($duplicateOfBlacklisted));
     }
 
@@ -1155,10 +1205,12 @@ public function shouldSendRevertNotificationAt($minutesBefore): bool
                 'revert'                  => now(),
                 'notified_revert'         => false,
                 'notification_times_sent' => [],
-                'lead_pool_visits'        => $isLeadPool
-                    ? ((int) $this->lead_pool_visits + 1)
-                    : (int) $this->lead_pool_visits,
             ]);
+
+        // Pool entry (counts lead_pool_visits; 6th entry → archived after this save).
+        if ($isLeadPool) {
+            $this->recordPoolEntry();
+        }
 
         $this->refresh();
 
@@ -1182,18 +1234,20 @@ public function shouldSendRevertNotificationAt($minutesBefore): bool
         broadcast(new LeadUpdated($this, 'revert', null, $changes));
     }
 
-    public function archiveLead(): void
+    /** @param  string|null  $reason  e.g. 'pool_visits_limit' (6th Lead Pool entry) */
+    public function archiveLead(?string $reason = null): void
     {
         $oldStage = $this->stage;
 
         $this->updateQuietly(['archived_at' => now()]);
 
-        LeadHistoryHelper::log($this->id, [
+        LeadHistoryHelper::log($this->id, array_filter([
             'action'           => 'archived',
+            'reason'           => $reason,
             'old_stage'        => $oldStage?->name,
             'lead_pool_visits' => (int) $this->lead_pool_visits,
             'no_answer_count'  => (int) $this->no_answer_count,
-        ]);
+        ], fn ($v) => $v !== null));
 
         broadcast(new LeadUpdated($this, 'deleted', null, ['reason' => 'archived']));
 

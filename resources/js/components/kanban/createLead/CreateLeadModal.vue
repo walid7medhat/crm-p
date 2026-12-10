@@ -1261,6 +1261,7 @@ watch(selectedExistingClient, (client) => {
                 const user = JSON.parse(userData)
                 const role = user.roles.includes('sales')
                 isSalesUser.value = role
+                isAdminOrBranchAdmin.value = (user.roles || []).some((r) => ['super_admin', 'admin', 'branch_admin'].includes(r))
                 isListingTeamUser.value = !!user.is_listing_team
                 // assign-branch-leads: full source list, like listing-team sales.
                 hasAllSourcesPermission.value = (user.permissions || []).includes('assign-branch-leads')
@@ -1274,8 +1275,12 @@ watch(selectedExistingClient, (client) => {
     }
 
 
+        // Referral source (+ Existing Client / Other panel): sales, super_admin, admin and branch_admin.
+        const isAdminOrBranchAdmin = ref(false)
+        const canUseReferral = computed(() => isSalesUser.value || isAdminOrBranchAdmin.value)
+
         const isReferralSelected = computed(() => {
-            return isSalesUser.value && form.value.lead_source === 'referral'
+            return canUseReferral.value && form.value.lead_source === 'referral'
         })
 
 
@@ -1518,6 +1523,10 @@ watch(selectedExistingClient, (client) => {
                         text: source.name
                     }))
                 ]
+                // Super admin / admin / branch_admin: same Referral option as sales (not in the sources table).
+                if (isAdminOrBranchAdmin.value && !sourceOptions.value.some((o) => o.value === 'referral')) {
+                    sourceOptions.value.push({ value: 'referral', text: 'Referral' })
+                }
             }
         } catch (error) {
             console.error('Error fetching sources:', error)
@@ -1583,12 +1592,13 @@ watch(selectedExistingClient, (client) => {
         // leaving the budget dropdown stuck open no matter what else gets clicked.
         document.addEventListener('click', onDocumentClick, true)
         document.addEventListener('pointerdown', closeOpenLeadSelects, true)
+        // Role first: fetchSources() needs it (sales shortlist, admin Referral option).
+        fetchCurrentUserRole()
         fetchUsers()
         fetchSources()
          fetchStages()
         fetchAreas()
         fetchPropertyTypes()
-         fetchCurrentUserRole()
     })
 
     onBeforeUnmount(() => {
@@ -2085,7 +2095,7 @@ watch(selectedExistingClient, (client) => {
                 $showNotification('Secondary phone is not valid', 'warning')
                 return false
             }
-           if (isSalesUser.value && form.value.lead_source === 'referral') {
+           if (canUseReferral.value && form.value.lead_source === 'referral') {
                 if (!form.value.referral_type) {
                     validationErrors.value.referral_type = ['Please select referral type']
                     $showNotification('Please select referral type', 'warning')
@@ -2135,7 +2145,7 @@ watch(selectedExistingClient, (client) => {
             // so a lead created straight into Lost never kept its reason.
             payload.why_lost_lead = form.value.lost_reason || null
             delete payload.lost_reason
-            if (isSalesUser.value && form.value.lead_source === 'referral') {
+            if (canUseReferral.value && form.value.lead_source === 'referral') {
                     payload.referral_type = form.value.referral_type
                     payload.source_client_name = form.value.source_client_name
                     payload.source_client_phone = form.value.source_client_phone

@@ -121,7 +121,10 @@ class EligibleStagesAutoMergeService
 
         $newId = $this->newLeadStageId();
         if ($newId && (int) $lead->stage_id === $newId) {
-            return $this->absorbEligibleIntoNewLead($lead);
+            // Same person submitted again: newest New Lead absorbs the older New Lead copies.
+            $repeatIds = $this->mergeNewLeadRepeats($lead);
+
+            return array_values(array_unique(array_merge($repeatIds, $this->absorbEligibleIntoNewLead($lead))));
         }
 
         $mainIds = array_keys($this->mainStagePriorities());
@@ -341,6 +344,9 @@ class EligibleStagesAutoMergeService
                             ]);
 
                         $primary->stage_id = $pool;
+                        $primary->syncOriginalAttribute('stage_id');
+                        // Raw update (no model events): count the pool entry here; 6th → archive.
+                        $primary->recordPoolEntry();
                         $this->mergeLog('Primary moved to Lead Pool', [
                             'primary_id' => (int) $primary->id,
                             'from_stage_id' => $fromStageId,
@@ -368,6 +374,88 @@ class EligibleStagesAutoMergeService
         }
 
         return $result;
+    }
+
+    /**
+     * Repeat submissions: the same person sent the form several times, so several leads sit in
+     * New Lead. The newest lead absorbs the older New Lead leads with the same phone digits or
+     * email, in the same branch (any branch — not limited to auto_merge_branch_keys).
+     * Soft-merge only: merged leads keep their data and show in "Merged leads".
+     *
+     * @return int[] merged lead IDs
+     */
+    public function mergeNewLeadRepeats(Lead $newLead): array
+    {
+        if (self::$running) {
+            return [];
+        }
+
+        $newStageId = $this->newLeadStageId();
+        if (! $newStageId || (int) $newLead->stage_id !== $newStageId || $newLead->merged_into_lead_id) {
+            return [];
+        }
+
+        $digits = Lead::phoneDigits($newLead->work_phone);
+        $email = Lead::normalizeEmail($newLead->email);
+        if ($digits === '' && $email === '') {
+            return [];
+        }
+
+        $mergedIds = [];
+        $mergeEvents = [];
+
+        self::$running = true;
+        try {
+            DB::transaction(function () use ($newLead, $digits, $email, $newStageId, &$mergedIds, &$mergeEvents) {
+                $primary = Lead::query()
+                    ->where('id', $newLead->id)
+                    ->where('stage_id', $newStageId)
+                    ->whereNull('merged_into_lead_id')
+                    ->lockForUpdate()
+                    ->first();
+                if (! $primary) {
+                    return;
+                }
+
+                $contactIds = $this->safeContactIds($digits, $email);
+                if ($contactIds === []) {
+                    return;
+                }
+
+                $primary->loadMissing(['responsiblePerson', 'addedBy']);
+                $candidates = Lead::query()
+                    ->whereIn('id', $contactIds)
+                    ->where('stage_id', $newStageId)
+                    ->where('id', '<', $primary->id)
+                    ->whereNull('converted_to_deal_id')
+                    ->whereNull('merged_into_lead_id')
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get()
+                    ->load(['responsiblePerson', 'addedBy'])
+                    ->filter(fn (Lead $candidate) => $primary->sameBranchAs($candidate))
+                    ->values();
+
+                if ($candidates->isEmpty()) {
+                    return;
+                }
+
+                $ids = $candidates->pluck('id')->map(fn ($id) => (int) $id)->all();
+                if ($this->softMergeInto($primary, $ids, 'new_lead_repeat') > 0) {
+                    $mergedIds = $ids;
+                    $mergeEvents[] = ['primary_id' => (int) $primary->id, 'merged_ids' => $ids];
+                }
+            });
+        } finally {
+            self::$running = false;
+        }
+
+        $this->dispatchMergeNotifications($mergeEvents);
+        if ($mergedIds) {
+            LeadKanbanHeatCache::bump();
+        }
+
+        return $mergedIds;
     }
 
     /**

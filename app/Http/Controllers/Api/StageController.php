@@ -915,6 +915,9 @@ class StageController extends Controller
         // Luxvant host: Admin Luxvant branch only (no-op on OIA).
         \App\Support\Brand\BrandCrmScope::constrainLeads($baseLeadsQuery);
 
+        // Broker leads in Lost / Unqualified live in the Lead Pool "Broker" tab, not these columns.
+        $baseLeadsQuery->hideParkedBrokers();
+
         // Lead search "Integration ID" — super_admin + admin only.
         \App\Support\LeadIntegrationFilter::apply($baseLeadsQuery, $request, $user);
         // Lead search "Country Code" — super_admin + admin only.
@@ -1116,6 +1119,8 @@ class StageController extends Controller
                 'propertyType:id,name',
                 'area:id,name',
             ]);
+            // Broker leads in Lost / Unqualified live in the Lead Pool "Broker" tab, not these columns.
+            $leadsQuery->hideParkedBrokers();
 
             if ($user->hasRole('super_admin')  || auth()->user()->id ==30 || auth()->user()->id ==33) {
             } 

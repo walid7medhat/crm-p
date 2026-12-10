@@ -506,6 +506,13 @@
                                                         >
                                                            Blacklisted
                                                         </span>
+                                                        <span
+                                                            v-if="canSeeBrokers && task.is_broker"
+                                                            class="lead-broker-badge"
+                                                            :title="brokerTitle(task)"
+                                                        >
+                                                            Broker
+                                                        </span>
                                                         <div
                                                             v-if="canSeeDuplicates && task.duplicate_no > 0"
                                                             class="duplicate-badge position-relative cursor-pointer"
@@ -893,6 +900,7 @@
                                             </span>
                                         </button>
                                         <span v-if="row.task.has_service_duplicate" class="lead-list-chip lead-list-chip--alert">Blacklisted</span>
+                                        <span v-if="canSeeBrokers && row.task.is_broker" class="lead-list-chip lead-list-chip--broker" :title="brokerTitle(row.task)">Broker</span>
                                         <button
                                             v-if="canSeeDuplicates && row.task.duplicate_no > 0"
                                             type="button"
@@ -1936,6 +1944,19 @@ const isAdminOrSuperAdmin = computed(() => {
     return user.value.roles?.includes('super_admin') || user.value.roles?.includes('admin') || user.value.roles?.includes('branch_admin')
 })
 
+// Broker badge: super_admin, admin, or the view-broker-leads permission (same as the API).
+const canSeeBrokers = computed(() => {
+    if (!user.value) return false
+    const roles = user.value.roles || []
+    const perms = Array.isArray(user.value.permissions) ? user.value.permissions : []
+    return roles.includes('super_admin') || roles.includes('admin') || perms.includes('view-broker-leads')
+})
+
+function brokerTitle(lead) {
+    if (lead?.broker_override === true) return 'Broker — marked by admin'
+    return lead?.broker_match ? `Broker — matched ${lead.broker_match}` : 'Broker'
+}
+
 // Duplicate badge: super_admin, admin, branch_admin.
 const canSeeDuplicates = computed(() => {
     if (!user.value) return false
@@ -2685,8 +2706,15 @@ function leadMatchesBlacklistOnly(lead) {
     return !liveBlacklistOnly.value || !!lead?.has_service_duplicate
 }
 
+/** Brokers in Lost / Unqualified live in the Lead Pool Broker tab, not on the board (server rule). */
+const PARKED_BROKER_STAGE_IDS = [2, 11]
+function leadIsParkedBroker(lead) {
+    return !!lead?.is_broker && PARKED_BROKER_STAGE_IDS.includes(Number(lead?.stage_id))
+}
+
 function leadCardIsVisible(lead) {
-    return leadMatchesShortcutFilter(lead) && leadMatchesLiveText(lead)
+    return !leadIsParkedBroker(lead)
+        && leadMatchesShortcutFilter(lead) && leadMatchesLiveText(lead)
         && leadMatchesDuplicatesOnly(lead) && leadMatchesBlacklistOnly(lead)
 }
 
@@ -9204,6 +9232,27 @@ const fetchRevertNotifications = async () => {
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
 }
 
+/* Broker pill — same shape as Blacklisted, amber (admins / view-broker-leads only). */
+.lead-broker-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-family: Montserrat, system-ui, sans-serif;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    line-height: 1;
+    white-space: nowrap;
+    color: #fff;
+    background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+    border: 1px solid rgba(120, 53, 15, 0.35);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
+}
+
 .duplicate-badge {
     flex-shrink: 0;
     position: relative;
@@ -11348,6 +11397,12 @@ const fetchRevertNotifications = async () => {
 .lead-list-chip--alert {
     background: #fee2e2;
     color: #b91c1c;
+}
+
+.lead-list-chip--broker {
+    background: #fef3c7;
+    color: #b45309;
+    border: 1px solid #fcd34d;
 }
 
 .lead-list-chip--dup {

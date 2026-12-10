@@ -147,7 +147,11 @@ class LeadController extends Controller
                 if ($responsiblePersonIds) {
                     $leadsQuery->whereIn('responsible_person_id', $responsiblePersonIds);
                 }
-                if ($request->filled('stage_id')) {
+                // Lead Pool with broker detection: the stage filter is applied per tab further down
+                // (the "Broker" tab also lists Lost / Unqualified brokers).
+                $poolTabs = (int) $request->stage_id === \App\Services\Leads\BrokerDetector::POOL_STAGE_ID
+                    && \App\Services\Leads\BrokerDetector::enabled();
+                if ($request->filled('stage_id') && ! $poolTabs) {
                     $leadsQuery->where('stage_id', $request->stage_id);
                 }
                 if ($addedByIds = $this->requestedAddedByIds($request)) {
@@ -371,18 +375,48 @@ class LeadController extends Controller
                 // Luxvant host: Admin Luxvant branch only (no-op on OIA).
                 \App\Support\Brand\BrandCrmScope::constrainLeads($leadsQuery);
 
-                // Lead Pool "Broker" leads (leads.is_broker, set on save): only super_admin +
-                // admin see them; for everyone else they are not in the pool at all.
-                $brokerQuery = null;
-                if (\App\Services\Leads\BrokerDetector::enabled() && (int) $request->stage_id === 10) {
-                    if ($user->canSeeBrokerLeads()) {
-                        $brokerQuery = clone $leadsQuery;
-                        if ($request->boolean('is_broker')) {
-                            $leadsQuery->where('leads.is_broker', true);
-                        }
-                    } else {
-                        $leadsQuery->where('leads.is_broker', false);
+                // Lead Pool tabs (pool_tab): all | pool | broker | blacklist. No pool_tab = legacy
+                // behaviour (= all). Broker leads (leads.is_broker, set on save) are only for
+                // super_admin / admin / view-broker-leads; for everyone else they are not in the pool.
+                //   all       — stage 10
+                //   pool      — stage 10, not broker, not Blacklisted
+                //   broker    — brokers in Lead Pool + Lost + Unqualified (they keep their stage)
+                //   blacklist — stage 10 with the Blacklisted label
+                // Rent leads are for Sales/Leasing people only (User::canSeeRentLeads): everyone
+                // else never gets a Rent-only lead in the Lead Pool ("both" stays — it is a sale too).
+                $rentBlocked = (int) $request->stage_id === \App\Services\Leads\BrokerDetector::POOL_STAGE_ID
+                    && ! $user->canSeeRentLeads();
+                if ($rentBlocked) {
+                    $leadsQuery->whereRaw('LOWER('.$this->normalizedLeadTypeSql().") <> 'rent'");
+                }
+
+                $tabQueries = null;
+                if ($poolTabs) {
+                    $poolStageId = \App\Services\Leads\BrokerDetector::POOL_STAGE_ID;
+                    $canSeeBrokers = $user->canSeeBrokerLeads();
+
+                    $allQ = (clone $leadsQuery)->where('leads.stage_id', $poolStageId);
+                    if (! $canSeeBrokers) {
+                        $allQ->where('leads.is_broker', false);
                     }
+                    $tabQueries = [
+                        'all' => $allQ,
+                        'pool' => (clone $allQ)->where('leads.is_broker', false)
+                            ->whereNot(fn ($q) => $q->hasBlacklistDuplicate()),
+                        'blacklist' => (clone $allQ)->hasBlacklistDuplicate(),
+                    ];
+                    if ($canSeeBrokers) {
+                        $tabQueries['broker'] = (clone $leadsQuery)
+                            ->whereIn('leads.stage_id', array_merge([$poolStageId], \App\Services\Leads\BrokerDetector::parkedStageIds()))
+                            ->where('leads.is_broker', true);
+                    }
+
+                    $tab = (string) $request->input('pool_tab', $request->boolean('is_broker') ? 'broker' : 'all');
+                    if (! in_array($tab, ['all', 'pool', 'broker', 'blacklist'], true)) {
+                        $tab = 'all';
+                    }
+                    // Broker tab without permission → empty, never the brokers.
+                    $leadsQuery = clone ($tabQueries[$tab] ?? (clone $allQ)->whereRaw('1 = 0'));
                 }
 
               $typeSql = $this->selectedLeadTypeSql();
@@ -400,7 +434,7 @@ class LeadController extends Controller
                             'version' => (int) \Illuminate\Support\Facades\Cache::get(\App\Services\LeadKanbanHeatCache::VERSION_KEY, 0),
                         ]));
 
-                        $typeCounts = \Illuminate\Support\Facades\Cache::remember($typeCountsKey, 60, function () use ($leadsQuery, $normalizedTypeSql, $brokerQuery) {
+                        $typeCounts = \Illuminate\Support\Facades\Cache::remember($typeCountsKey, 60, function () use ($leadsQuery, $normalizedTypeSql, $tabQueries) {
                             $rows = (clone $leadsQuery)->setEagerLoads([])
                                 ->toBase()
                                 ->cloneWithout(['columns', 'orders'])
@@ -415,17 +449,25 @@ class LeadController extends Controller
                                 'sale' => (int) ($rows['sale'] ?? 0) + $both,
                                 'none' => (int) ($rows['none'] ?? 0),
                             ];
-                            // Broker chip (admins only): brokers in the pool, uses the stage+is_broker index.
-                            if ($brokerQuery) {
-                                $counts['broker'] = (int) (clone $brokerQuery)->setEagerLoads([])
-                                    ->toBase()
-                                    ->cloneWithout(['columns', 'orders'])
-                                    ->where('leads.is_broker', true)
-                                    ->count();
+                            // Lead Pool tab counts (broker only for viewers who may see brokers).
+                            if ($tabQueries) {
+                                foreach ($tabQueries as $name => $tabQuery) {
+                                    $counts['tabs'][$name] = (int) (clone $tabQuery)->setEagerLoads([])
+                                        ->toBase()
+                                        ->cloneWithout(['columns', 'orders'])
+                                        ->count();
+                                }
                             }
 
                             return $counts;
                         });
+
+                        if ((int) $request->stage_id === \App\Services\Leads\BrokerDetector::POOL_STAGE_ID) {
+                            $typeCounts['rent_allowed'] = $user->canSeeRentLeads();
+                            if (! $typeCounts['rent_allowed']) {
+                                unset($typeCounts['rent']);
+                            }
+                        }
 
                         return response()->json(['success' => true, 'data' => $typeCounts]);
                     }
@@ -459,7 +501,8 @@ class LeadController extends Controller
                     ]);
                 }
 
-                if ($request->filled('lead_type')) {
+                // Lead Pool "Rent" chip: Sales/Leasing people only ($rentBlocked above).
+                if ($request->filled('lead_type') && ! ($rentBlocked && $request->lead_type === 'rent')) {
                     if (in_array($request->lead_type, ['rent', 'sale'], true)) {
                         $leadsQuery->whereRaw("($typeSql) IN (?, 'both')", [$request->lead_type]);
                     } elseif ($request->lead_type === 'none') {

@@ -69,6 +69,10 @@ class KanbanLeadCardResource extends JsonResource
             'leads.intent',
             'leads.next_action',
             'leads.converted_to_deal_id',
+            // Broker badge (sent only to viewers who may see brokers — see viewerSeesBrokers()).
+            ...(\App\Services\Leads\BrokerDetector::enabled()
+                ? ['leads.is_broker', 'leads.broker_override', 'leads.broker_match']
+                : []),
         ];
     }
 

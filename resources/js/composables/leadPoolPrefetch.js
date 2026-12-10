@@ -1,6 +1,7 @@
 import api from '@/plugins/axios'
 
-const CACHE_KEY = 'crm.leadPool.firstPage'
+// v2: the default page is the Pool tab (no brokers, no blacklisted leads).
+const CACHE_KEY = 'crm.leadPool.firstPage.v2'
 const MAX_AGE_MS = 3 * 60 * 1000
 
 export const LEAD_POOL_FIRST_PAGE = {
@@ -8,6 +9,7 @@ export const LEAD_POOL_FIRST_PAGE = {
   paginate: 1,
   page: 1,
   per_page: 24,
+  pool_tab: 'pool',
 }
 
 let pending = null
@@ -18,12 +20,13 @@ let requestSeq = 0
 export function isDefaultLeadPoolParams(params) {
   if (!params || typeof params !== 'object') return false
   const extra = Object.keys(params).filter((key) => {
-    if (['stage_id', 'paginate', 'page', 'per_page'].includes(key)) return false
+    if (['stage_id', 'paginate', 'page', 'per_page', 'pool_tab'].includes(key)) return false
     const value = params[key]
     return value != null && value !== ''
   })
   if (extra.length) return false
   return Number(params.stage_id) === 10
+    && params.pool_tab === LEAD_POOL_FIRST_PAGE.pool_tab
     && String(params.paginate) === '1'
     && Number(params.page) === 1
     && Number(params.per_page) === LEAD_POOL_FIRST_PAGE.per_page

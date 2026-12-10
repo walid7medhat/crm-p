@@ -4,6 +4,34 @@
         <div v-if="assignmentStatus.enabled === false" class="lead-pool-disabled-notice" role="status">
             Lead Pool is not enabled for your account. Please contact your branch admin.
         </div>
+        <!-- Lead Pool tabs: All · Pool · Broker (permitted viewers) · Blacklist. -->
+        <div class="lead-pool-tabs" role="tablist" aria-label="Lead Pool lists">
+            <button
+                v-for="t in visiblePoolTabs"
+                :key="t.value"
+                type="button"
+                role="tab"
+                class="pool-tab"
+                :class="[`pool-tab--${t.value}`, { active: poolTab === t.value }]"
+                :aria-selected="poolTab === t.value"
+                :disabled="loading && poolTab !== t.value"
+                @click="setPoolTab(t.value)"
+            >
+                <iconify-icon :icon="t.icon" />
+                <span>{{ t.label }}</span>
+                <b class="pool-tab__count">{{ tabCounts[t.value] ?? 0 }}</b>
+            </button>
+            <button
+                v-if="canSeeBrokers && isSuperAdmin"
+                type="button"
+                class="pool-tab pool-tab--icon"
+                title="Broker words & email domains"
+                aria-label="Broker words and email domains"
+                @click="showBrokerKeywords = true"
+            >
+                <iconify-icon icon="lucide:settings-2" />
+            </button>
+        </div>
         <div class="lead-pool-filterbar">
             <span class="lead-pool-filterbar__label">TYPE</span>
             <button
@@ -19,32 +47,6 @@
                 <span class="type-chip__name">{{ t.label }}</span>
                 <b class="type-chip__count">{{ typeCounts[t.value] }}</b>
             </button>
-            <!-- Broker filter: super_admin / admin only (agents never get broker leads). -->
-            <template v-if="canSeeBrokers">
-                <span class="lead-pool-filterbar__sep" aria-hidden="true"></span>
-                <button
-                    type="button"
-                    class="type-chip type-chip--broker"
-                    :class="{ active: brokerFilter }"
-                    :disabled="loading"
-                    title="Leads that look like brokers / agents"
-                    @click="toggleBrokerFilter"
-                >
-                    <iconify-icon icon="lucide:briefcase" />
-                    <span class="type-chip__name">Broker</span>
-                    <b class="type-chip__count">{{ typeCounts.broker ?? 0 }}</b>
-                </button>
-                <button
-                    v-if="isSuperAdmin"
-                    type="button"
-                    class="type-chip type-chip--icon"
-                    title="Broker words & email domains"
-                    aria-label="Broker words and email domains"
-                    @click="showBrokerKeywords = true"
-                >
-                    <iconify-icon icon="lucide:settings-2" />
-                </button>
-            </template>
         </div>
         <div v-if="loading && leads.length === 0" class="lead-pool-loading">
             <div class="spinner-border text-primary" role="status">
@@ -127,7 +129,7 @@
             <LeadPoolCard
                 v-for="lead in leads"
                 :key="lead.id"
-                v-memo="[lead.id, selection.isSelected(lead.id), selectMode, lead.merged_count, lead.has_service_duplicate, lead.is_broker, lead.broker_override, brokerSaving[lead.id]]"
+                v-memo="[lead.id, selection.isSelected(lead.id), selectMode, lead.merged_count, lead.has_service_duplicate, lead.is_broker, lead.broker_override, lead.stage_id, brokerSaving[lead.id]]"
                 :selected="selection.isSelected(lead.id)"
                 :select-mode="selectMode"
                 @toggle="(e) => selection.handleCardClick(lead.id, e)"
@@ -149,6 +151,13 @@
                             :title="brokerTitle(lead)"
                         >
                             Broker
+                        </span>
+                        <span
+                            v-if="parkedStageLabel(lead)"
+                            class="lead-stage-chip"
+                            :title="`Still in ${parkedStageLabel(lead)} — shown here because it is a broker`"
+                        >
+                            {{ parkedStageLabel(lead) }}
                         </span>
                         <button
                             v-if="canSeeBrokers"
@@ -473,21 +482,43 @@ const total = ref(0)
 // ---- Lead type filter (Rent / Sale) ----
 const leadTypeFilter = ref(null) // 'rent' | 'sale' | null
 const typeCounts = ref({ rent: 0, sale: 0, none: 0 })
-const leadTypeChips = [
+const LEAD_TYPE_CHIPS = [
     { value: 'rent', label: 'Rent', icon: 'lucide:key-round' },
     { value: 'sale', label: 'Sale', icon: 'lucide:tag' },
     { value: 'none', label: 'Not specified', icon: 'lucide:help-circle' },
 ]
+// Rent chip: Sales/Leasing people (own department or their team lead's) — the server decides
+// (rent_allowed in the counts). Admins see it right away; others once the counts confirm it.
+const rentAllowed = computed(() =>
+    typeCounts.value.rent_allowed ?? (isAdminOrSuper || currentUserRoles.includes('branch_admin'))
+)
+const leadTypeChips = computed(() => LEAD_TYPE_CHIPS.filter((t) => t.value !== 'rent' || rentAllowed.value))
 
-// ---- Broker filter (super_admin / admin; the server hides broker leads from everyone else) ----
-const brokerFilter = ref(false)
+// ---- Lead Pool tabs (the server hides broker leads from viewers without permission) ----
+const POOL_TABS = [
+    { value: 'all', label: 'All', icon: 'lucide:layers' },
+    { value: 'pool', label: 'Pool', icon: 'lucide:inbox' },
+    { value: 'broker', label: 'Broker', icon: 'lucide:briefcase' },
+    { value: 'blacklist', label: 'Blacklist', icon: 'lucide:ban' },
+]
+const poolTab = ref('pool')
+const visiblePoolTabs = computed(() => POOL_TABS.filter((t) => t.value !== 'broker' || canSeeBrokers))
+const tabCounts = computed(() => typeCounts.value.tabs || {})
 const brokerSaving = reactive({})
 const showBrokerKeywords = ref(false)
 const BrokerKeywordsModal = defineAsyncComponent(() => import('./BrokerKeywordsModal.vue'))
 
-function toggleBrokerFilter() {
-    brokerFilter.value = !brokerFilter.value
+// Brokers in Lost / Unqualified keep their stage; the Broker tab labels them.
+const PARKED_STAGE_LABELS = { 2: 'Lost', 11: 'Unqualified' }
+function parkedStageLabel(lead) {
+    return PARKED_STAGE_LABELS[Number(lead?.stage_id)] || ''
+}
+
+function setPoolTab(value) {
+    if (poolTab.value === value) return
+    poolTab.value = value
     currentPage.value = 1
+    if (selectMode.value) selection.clear()
     fetchLeadPool()
     fetchTypeCounts()
 }
@@ -506,12 +537,16 @@ async function setBrokerFlag(lead, value) {
         const idx = leads.value.findIndex((l) => l.id === lead.id)
         if (idx !== -1) {
             const updated = { ...leads.value[idx], is_broker: !!row.is_broker, broker_override: row.broker_override ?? null, broker_match: row.broker_match ?? null }
-            // In the Broker filter, a lead that is no longer a broker leaves the list.
-            if (brokerFilter.value && !updated.is_broker) leads.value.splice(idx, 1)
+            // The lead leaves the open tab when the label moves it to another list:
+            // unmarked in Broker (it returns to Pool / Lost / Unqualified), marked in Pool.
+            const leavesTab = (poolTab.value === 'broker' && !updated.is_broker)
+                || (poolTab.value === 'pool' && updated.is_broker)
+            if (leavesTab) leads.value.splice(idx, 1)
             else leads.value.splice(idx, 1, updated)
         }
-        if (typeof typeCounts.value.broker === 'number' && !!row.is_broker !== !!lead.is_broker) {
-            typeCounts.value = { ...typeCounts.value, broker: Math.max(0, typeCounts.value.broker + (row.is_broker ? 1 : -1)) }
+        if (!!row.is_broker !== !!lead.is_broker) {
+            // Exact totals (blacklist overlap, parked stages) come from the server.
+            fetchTypeCounts()
         }
         Swal.fire({
             toast: true,
@@ -540,9 +575,14 @@ async function fetchTypeCounts() {
     try {
         const { lead_type, page, per_page, ...filters } = currentQuery.value || {}
         const response = await api.get('/leads', {
-            params: { ...filters, stage_id: 10, paginate: 1, type_counts_only: 1, ...(brokerFilter.value ? { is_broker: 1 } : {}) },
+            params: { ...filters, stage_id: 10, paginate: 1, type_counts_only: 1, pool_tab: poolTab.value },
         })
         typeCounts.value = { rent: 0, sale: 0, none: 0, ...(response?.data?.data ?? {}) }
+        if (typeCounts.value.rent_allowed === false && leadTypeFilter.value === 'rent') {
+            leadTypeFilter.value = null
+            currentPage.value = 1
+            fetchLeadPool()
+        }
     } catch (e) {
         console.error('Failed to load lead type counts', e)
     }
@@ -883,7 +923,7 @@ const buildFetchParams = () => {
     }
     params.stage_id = 10
     if (leadTypeFilter.value) params.lead_type = leadTypeFilter.value
-    if (brokerFilter.value) params.is_broker = 1
+    params.pool_tab = poolTab.value
     return params
 }
 
@@ -1947,16 +1987,78 @@ defineExpose({
 .type-chip--sale.active { background: #e0f7fa; border-color: #0891b2; }
 .type-chip--none { color: #64748b; }
 .type-chip--none.active { background: #f1f5f9; border-color: #64748b; }
-.type-chip--broker { color: #b45309; }
-.type-chip--broker.active { background: #fef3c7; border-color: #b45309; }
-.type-chip--icon { color: #64748b; padding: 6px 10px; }
-.type-chip--icon:hover { color: #b45309; }
-.lead-pool-filterbar__sep {
+
+/* Lead Pool tabs: All · Pool · Broker · Blacklist */
+.lead-pool-tabs {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 8px;
+    padding: 4px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.6);
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+}
+.lead-pool-tabs::-webkit-scrollbar { display: none; }
+.pool-tab {
     flex-shrink: 0;
-    width: 1px;
-    height: 22px;
-    background: #e2e8f0;
-    margin: 0 4px;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 14px;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: #64748b;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+.pool-tab:hover:not(:disabled) { background: rgba(255, 255, 255, 0.9); color: #1e1b2e; }
+.pool-tab:disabled { opacity: 0.6; cursor: not-allowed; }
+.pool-tab__count {
+    min-width: 22px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: #eef2f7;
+    color: #475569;
+    font-size: 11px;
+    font-weight: 700;
+    text-align: center;
+}
+.pool-tab.active {
+    background: #fff;
+    color: var(--color-primary, #733e87);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+}
+.pool-tab.active .pool-tab__count { background: var(--color-primary, #733e87); color: #fff; }
+.pool-tab--broker.active { color: #b45309; }
+.pool-tab--broker.active .pool-tab__count { background: #b45309; }
+.pool-tab--blacklist.active { color: #b91c1c; }
+.pool-tab--blacklist.active .pool-tab__count { background: #b91c1c; }
+.pool-tab--icon { margin-left: auto; padding: 7px 10px; }
+.pool-tab--icon:hover { color: #b45309; }
+
+/* Broker tab: the lead's real stage when it is parked in Lost / Unqualified. */
+.lead-pool-wrapper .lead-stage-chip {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    line-height: 1;
+    white-space: nowrap;
+    color: #475569;
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
 }
 
 /* Broker pill — same shape as the Blacklisted pill, amber. */

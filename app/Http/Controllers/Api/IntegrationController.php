@@ -747,6 +747,7 @@ class IntegrationController extends Controller
             $lead->id,
             ['action' => 'created', 'source' => 'facebook_webhook','name'=>$lead->lead_name,'lead_branch_source'=>$lead->responsiblePerson?->admin_parent?->name]
         );
+        $this->mergeRepeatSubmission($lead);
         
         broadcast(new LeadUpdated($lead, 'created'));
         
@@ -939,6 +940,7 @@ $fieldMappings = [
           $lead->save();
 
     LeadHistoryHelper::log($lead->id, ['action' => 'created','name'=>$lead->lead_name,'lead_branch_source'=>$lead->responsiblePerson?->admin_parent?->name]);
+    $this->mergeRepeatSubmission($lead);
     broadcast(new LeadUpdated($lead, 'created'));
 
     return response()->json([
@@ -1029,11 +1031,25 @@ $fieldMappings = [
     ]);
 
     LeadHistoryHelper::log($lead->id, ['action' => 'created','name'=>$lead->lead_name,'lead_branch_source'=>$lead->responsiblePerson?->admin_parent?->name]);
+    $this->mergeRepeatSubmission($lead);
     broadcast(new LeadUpdated($lead, 'created'));
 
     return response()->json([
         'status' => 'success'
     ]);
+}
+
+/**
+ * Same person submitted the form again: the new New Lead absorbs the older New Lead copies
+ * (same phone / email, same branch). Never blocks a lead coming in.
+ */
+private function mergeRepeatSubmission(Lead $lead): void
+{
+    try {
+        app(\App\Services\EligibleStagesAutoMergeService::class)->mergeNewLeadRepeats($lead->fresh() ?? $lead);
+    } catch (\Throwable $e) {
+        Log::warning('Repeat-submission merge failed', ['lead_id' => $lead->id, 'error' => $e->getMessage()]);
+    }
 }
 
 public function getFormFields($formId)

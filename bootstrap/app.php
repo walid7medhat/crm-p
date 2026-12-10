@@ -146,8 +146,8 @@ return Application::configure(basePath: dirname(__DIR__))
             ->dailyAt('08:15')->name('brand:evaluations:check-due');
         $schedule->command('brand:run', ['leads:score'])
             ->everyTenMinutes()->name('brand:leads:score')->withoutOverlapping()->runInBackground();
-        // Broker flag (Lead Pool only): re-check the pool, incl. leads moved in/out by raw
-        // updates that skip model events, and clear the flag on leads that left the pool.
+        // Broker flag (Lead Pool / New Lead / Lost / Unqualified): re-check those stages, incl.
+        // leads moved in/out by raw updates that skip model events; clear it on leads that left.
         $schedule->command('brand:run', ['leads:detect-brokers'])
             ->everyTenMinutes()->name('brand:leads:detect-brokers')->withoutOverlapping()->runInBackground();
         $schedule->command('brand:run', ['meta:refresh-app-token'])
