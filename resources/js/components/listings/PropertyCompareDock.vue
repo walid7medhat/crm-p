@@ -74,7 +74,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import PropertyCompareResults from '@/pages/listings/property-compare.vue'
-import { canUsePropertyCompare, listingPurpose, usePropertyCompareSelection } from '@/composables/propertyCompareSelection'
+import { canUsePropertyCompare, compareTourUnlocked, listingPurpose, usePropertyCompareSelection } from '@/composables/propertyCompareSelection'
 import { findListingCardImage, flyToCompare, restartClass } from '@/utils/listingFx'
 
 const route = useRoute()
@@ -188,6 +188,14 @@ watch(() => route.fullPath, () => {
   } catch {
     /* ignore */
   }
+}, { immediate: true })
+
+// Compare lives only on the listing grids. Leaving them closes it; it comes back
+// only when the user starts Compare again.
+const COMPARE_PAGES = ['/alllisting', '/my-listing']
+watch(() => route.path, (path) => {
+  if (COMPARE_PAGES.includes(path) || compareTourUnlocked.value) return
+  if (compareMode.value || selected.value.length || resultOpen.value) cancelCompare()
 }, { immediate: true })
 
 onBeforeUnmount(() => {
