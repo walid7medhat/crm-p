@@ -45,7 +45,7 @@ class LeadController extends Controller
     {
         $this->middleware('permission:leads-list', ['only' => ['index', 'show', 'export']]);
         $this->middleware('permission:leads-create', ['only' => ['store']]);
-        $this->middleware('permission:leads-edit', ['only' => ['update', 'updateName', 'changeStage', 'assignResponsiblePerson', 'updateExtraClientRequirements']]);
+        $this->middleware('permission:leads-edit', ['only' => ['update', 'updateName', 'updateSource', 'changeStage', 'assignResponsiblePerson', 'updateExtraClientRequirements']]);
         // leads-delete is assigned to super_admin only; admin must be able to archive leads too.
         $this->middleware('role_or_permission:super_admin|admin|leads-delete', ['only' => ['destroy']]);
     }
@@ -1323,6 +1323,91 @@ class LeadController extends Controller
             ['id' => $lead->id, 'lead_name' => $lead->lead_name],
             'Lead name updated successfully'
         );
+    }
+
+    /**
+     * Change a lead's source (and referral details) from the "Lead Created" card.
+     * Same rule as update(): only users with canEditLeadSource(). The referral fields
+     * follow store(): an existing client is kept on source_relation as
+     * "existing_client:<lead id>", any other referrer as name + phone.
+     */
+    public function updateSource(Request $request, Lead $lead): JsonResponse
+    {
+        $user = auth()->user();
+
+        if (! $user->canViewLead($lead) || ! $user->canEditLeadSource()) {
+            return ApiResponse::error('You are not authorized to change the lead source', 403);
+        }
+
+        $data = $request->validate([
+            'lead_source' => 'required|string|max:255',
+            'referral_type' => 'nullable|required_if:lead_source,referral|in:existing,other',
+            'source_client_id' => 'nullable|required_if:referral_type,existing|integer',
+            'source_client_name' => 'nullable|required_if:referral_type,other|string|max:255',
+            'source_client_phone' => 'nullable|required_if:referral_type,other|string|max:50',
+        ]);
+
+        $source = trim($data['lead_source']);
+        $known = $source === 'referral'
+            || $source === $lead->lead_source
+            || \App\Models\Source::where('name', $source)->exists();
+        if (! $known) {
+            return ApiResponse::error('Unknown lead source', 422);
+        }
+
+        $changes = [
+            'lead_source' => $source,
+            'source_client_name' => null,
+            'source_client_phone' => null,
+            'source_client_email' => null,
+            'source_relation' => null,
+        ];
+
+        if ($source === 'referral') {
+            if ($data['referral_type'] === 'existing') {
+                $referrer = Lead::find((int) $data['source_client_id']);
+                if (! $referrer || $referrer->id === $lead->id || ! $user->canViewLead($referrer)) {
+                    return ApiResponse::error('The referring client was not found', 422);
+                }
+                $changes['source_client_name'] = $referrer->lead_name
+                    ?: trim(($referrer->first_name ?? '').' '.($referrer->last_name ?? ''));
+                $changes['source_client_phone'] = $referrer->work_phone;
+                $changes['source_relation'] = Lead::existingClientRelation($referrer->id);
+            } else {
+                $changes['source_client_name'] = trim((string) $data['source_client_name']);
+                $changes['source_client_phone'] = $data['source_client_phone'];
+            }
+        }
+
+        $fields = [];
+        foreach ($changes as $key => $value) {
+            $old = $lead->getAttribute($key);
+            if ((string) $old !== (string) $value) {
+                $fields[$key] = ['old' => $old, 'new' => $value];
+            }
+        }
+
+        if ($fields) {
+            $lead->update($changes);
+
+            LeadHistoryHelper::log($lead->id, [
+                'action' => 'updated',
+                'fields' => $fields,
+            ]);
+
+            $this->broadcastLeadUpdated($lead, 'updated');
+        }
+
+        return ApiResponse::success([
+            'id' => $lead->id,
+            'lead_source' => $lead->lead_source,
+            'source_client_name' => $lead->source_client_name,
+            'source_client_phone' => $lead->source_client_phone,
+            'source_client_email' => $lead->source_client_email,
+            'source_relation' => $lead->source_relation,
+            'is_existing_client_referral' => Lead::isExistingClientRelation($lead->source_relation),
+            'referrer_lead_source' => Lead::referrerLeadSource($lead->source_relation),
+        ], 'Lead source updated successfully');
     }
 
     /**

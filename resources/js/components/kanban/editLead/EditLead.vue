@@ -1,19 +1,9 @@
 <template>
-    <div>
+    <div class="edit-lead-root">
+        <!-- Lead Information: contact fields only. The lead name is edited in the
+             view header; form.lead_name is still sent unchanged with the form. -->
         <div class="info-section section-highlight"  v-if="!showOnlySection || showOnlySection === 'leadInfo'">
              <div class="info-section-title mb-2">Lead Information</div>
-        <div class="info-group edit">
-            <label class="form-label-custom">Lead Name</label>
-            <b-form-input 
-                v-model="form.lead_name" 
-                placeholder="Enter Lead Name" 
-                class="custom-input"
-                :class="{ 'is-invalid': validationErrors.lead_name }"
-            />
-            <div v-if="validationErrors.lead_name" class="invalid-feedback d-block">
-                {{ validationErrors.lead_name[0] }}
-            </div>
-        </div>
 
         <div class="info-group">
             <label class="form-label-custom">Salutation</label>
@@ -174,33 +164,11 @@
         <!--    </div>-->
         <!--</div>-->
     </div>
-     <div class="info-section section-highlight"  v-if="!showOnlySection || showOnlySection === 'leadInfo'">
-            <!-- Source: editable by super_admin / admin / branch_admin only (can_edit_source).
-                 Changes are logged in the lead history. -->
-            <div class="info-group mb-3" v-if="canEditSource">
-                <label class="form-label-custom">Source <span class="text-danger">*</span></label>
-                <v-select
-                    v-model="form.lead_source"
-                    :options="editSourceOptions"
-                    :reduce="option => option.value"
-                    label="text"
-                    placeholder="Select Source"
-                    :loading="isLoadingSources"
-                    :clearable="false"
-                    class="custom-v-select"
-                    :class="{ 'is-invalid-select': validationErrors.lead_source }"
-                >
-                    <template #open-indicator="{ attributes }">
-                        <span v-bind="attributes">
-                            <iconify-icon icon="lucide:chevron-down" class="vs__open-indicator-icon"></iconify-icon>
-                        </span>
-                    </template>
-                </v-select>
-                <div v-if="validationErrors.lead_source" class="invalid-feedback d-block">
-                    {{ validationErrors.lead_source[0] }}
-                </div>
-            </div>
-            <div class="info-group mb-3">
+     <!-- More Information has its own edit. The source is edited from the
+          "Lead Created" card (LeadCreatedCard.vue, PATCH /leads/{id}/source). -->
+     <div class="info-section section-highlight"  v-if="!showOnlySection || showOnlySection === 'moreInfo'">
+            <div class="info-section-title mb-2">More Information</div>
+            <div class="info-group mb-0">
                 <label class="form-label-custom">More Information</label>
                 <b-form-textarea 
                     v-model="form.source_information" 
@@ -1198,38 +1166,7 @@ function enableStoredAdditionalFields(source) {
 const canEditPhoneEmail = computed(() => {
     return props.lead?.can_edit_phone_email ?? false
 })
-// Lead source: super_admin / admin / branch_admin only (LeadResource can_edit_source;
-// LeadController::update ignores it from anyone else).
-const canEditSource = computed(() => !!props.lead?.can_edit_source)
-
-// Same list as the create form (GET /sources), plus the lead's current source when it
-// isn't in that list (old / imported values) so saving never silently changes it.
-const apiSourceOptions = ref([])
-const isLoadingSources = ref(false)
-const editSourceOptions = computed(() => {
-    const list = [...apiSourceOptions.value]
-    const current = props.lead?.lead_source
-    if (current && !list.some(o => o.value === current)) {
-        list.unshift({ value: current, text: current })
-    }
-    return list
-})
-
-async function fetchEditSources() {
-    if (!canEditSource.value) return
-    isLoadingSources.value = true
-    try {
-        const response = await api.get('/sources')
-        const data = response.data?.data || response.data || []
-        apiSourceOptions.value = (Array.isArray(data) ? data : [])
-            .filter(source => source?.name)
-            .map(source => ({ value: source.name, text: source.name }))
-    } catch (error) {
-        console.error('Error fetching sources:', error)
-    } finally {
-        isLoadingSources.value = false
-    }
-}
+// Lead source is edited from the "Lead Created" card (LeadCreatedCard.vue), not here.
 
 // Primary phone: admin / super_admin only (branch_admin can edit the rest of the lead).
 // Older payloads without the flag fall back to can_edit_phone_email.
@@ -1402,7 +1339,6 @@ onMounted(async () => {
     // otherwise stop the click before it ever reaches this document listener,
     // leaving the budget dropdown stuck open no matter what else gets clicked.
     document.addEventListener('click', onDocumentClick, true)
-    fetchEditSources()
     await fetchUsers()
 
     if (form.value.area_id || form.value.property_type_id) {
@@ -1610,8 +1546,8 @@ defineExpose({
 .info-section {
     border: 1px solid #e2e8f0;
     border-radius: 14px;
-    padding: 14px;
-    margin-bottom: 18px;
+    padding: 12px 14px;
+    margin-bottom: 12px;
     background: #ffffff;
     overflow: visible;
 }
@@ -2553,6 +2489,15 @@ defineExpose({
     background: linear-gradient(90deg, #FFF8E7, #FFFFFF) !important;
     box-shadow: 0 0 0 2px rgba(250, 163, 0, 0.2) !important;
     transition: all 0.3s ease;
+}
+
+/* No empty band above the edit form */
+.edit-lead-root > .info-section:first-child {
+    margin-top: 0;
+}
+
+.edit-lead-root > .info-section:last-child {
+    margin-bottom: 0;
 }
 
 @keyframes highlight-pulse {

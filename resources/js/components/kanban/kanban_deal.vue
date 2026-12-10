@@ -74,8 +74,9 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onUnmounted, nextTick, provide, defineAsyncComponent, h } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, nextTick, provide, inject, defineAsyncComponent, h } from 'vue'
 import KanbanBoardSkeleton from './KanbanBoardSkeleton.vue'
+import BoardLoadingSkeleton from './BoardLoadingSkeleton.vue'
 import { openDealView, useDealViewModal, dealUrlSyncedId, setDealQuery, clearDealQuery } from '@/composables/useDealViewModal.js'
 import { readKanbanUrlFilter } from '@/utils/kanbanUrlFilter.js'
 
@@ -91,15 +92,25 @@ import { rememberCrmSection, CRM_SECTIONS, DEAL_TYPE_KEY } from '@/composables/u
 // Split board + modals into separate chunks so first open of Leads or Deals
 // does not download/parse both boards (~800KB shared bundle before).
 // Board-shaped placeholder while a board's code downloads (was a blank page before).
+// Desktop gets the board-shaped placeholder (with its head bar, since the board's own head
+// isn't loaded yet); mobile keeps the compact one.
+const boardLoading = (label, variant) => ({
+    setup() {
+        const isMobile = inject('kanbanIsMobile', ref(false))
+        return () => (isMobile.value
+            ? h(KanbanBoardSkeleton, { label })
+            : h(BoardLoadingSkeleton, { label, variant, showHead: true, headPills: variant === 'deal' ? 4 : 5 }))
+    },
+})
 const Deals = defineAsyncComponent({
     loader: () => import('./deals/Deals.vue'),
     delay: 0,
-    loadingComponent: { render: () => h(KanbanBoardSkeleton, { label: 'Loading deals' }) },
+    loadingComponent: boardLoading('Loading deals', 'deal'),
 })
 const Leads = defineAsyncComponent({
     loader: () => import('./leadList/leads.vue'),
     delay: 0,
-    loadingComponent: { render: () => h(KanbanBoardSkeleton, { label: 'Loading leads' }) },
+    loadingComponent: boardLoading('Loading leads', 'lead'),
 })
 const LeadPool = defineAsyncComponent({
     loader: () => import('./leadList/LeadPool.vue'),

@@ -179,6 +179,14 @@
             <p class="kanban-empty-text">{{ error }}</p>
             <button type="button" class="kanban-empty-btn" @click="fetchLeads(true)">Try again</button>
         </div>
+        <!-- Desktop: board-shaped placeholder shared with deals (the board head above is already on screen). -->
+        <BoardLoadingSkeleton
+            v-else-if="loading && columns.length === 0 && !kanbanIsMobile"
+            label="Loading leads"
+            variant="lead"
+            :view="boardView"
+            :columns="skeletonColumns"
+        />
         <div
             v-else-if="loading && columns.length === 0"
             class="kanban-board-skeleton"
@@ -1641,6 +1649,7 @@ import avatar1 from '@/assets/images/users/user1.png'
 import leadsIcon from '@/assets/images/kanban/leads-icon.png'
 import avatar2 from '@/assets/images/users/user2.png'
 import LeadSourceMark from './LeadSourceMark.vue'
+import BoardLoadingSkeleton from '../BoardLoadingSkeleton.vue'
 import LeadAnalyticsShortcuts from './LeadAnalyticsShortcuts.vue'
 import StageChangeReasonModal from './StageChangeReasonModal.vue'
 const DuplicateLeadsModal = defineAsyncComponent(() => import('./DuplicateLeadsModal.vue'))

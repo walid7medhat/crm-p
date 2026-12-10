@@ -379,12 +379,16 @@ class DealController extends Controller
             ->filter($request)
             ->whereIn('stage_id', $stageIds);
 
-        $countsByStage = (clone $baseQuery)
+        // Count and total amount per stage in one grouped query (board header + stage headers).
+        $totalsByStage = (clone $baseQuery)
             ->reorder()
             ->toBase()
-            ->selectRaw('stage_id, COUNT(*) as cnt')
+            ->selectRaw('stage_id, COUNT(*) as cnt, COALESCE(SUM(deals.deal_total_amount), 0) as amount')
             ->groupBy('stage_id')
-            ->pluck('cnt', 'stage_id');
+            ->get()
+            ->keyBy('stage_id');
+        $countsByStage = $totalsByStage->map(fn ($row) => (int) $row->cnt);
+        $amountsByStage = $totalsByStage->map(fn ($row) => (float) $row->amount);
 
         // ID-first: top (per_page + 1) deal ids per stage via window (MySQL 8+).
         $rankedQuery = (clone $baseQuery)
@@ -445,7 +449,7 @@ class DealController extends Controller
             DealKanbanCardResource::primeForCollection($dealsById->values());
             DealKanbanCardResource::warmCardUsers($dealsById->values());
 
-            $result = $stages->map(function ($stage) use ($idsByStage, $dealsById, $countsByStage, $perPage) {
+            $result = $stages->map(function ($stage) use ($idsByStage, $dealsById, $countsByStage, $amountsByStage, $perPage) {
                 $stageIdList = $idsByStage[$stage->id] ?? [];
                 $hasMoreFromIds = count($stageIdList) > $perPage;
                 $pageStageIds = array_slice($stageIdList, 0, $perPage);
@@ -465,6 +469,7 @@ class DealController extends Controller
                     'order' => $stage->order,
                     'deals_count' => $totalCount,
                     'total_count' => $totalCount,
+                    'total_amount' => round((float) ($amountsByStage[$stage->id] ?? 0), 2),
                     'current_page' => 1,
                     'per_page' => $perPage,
                     'deals' => DealKanbanCardResource::collection($stageDeals)->resolve(),

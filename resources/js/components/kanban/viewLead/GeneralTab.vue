@@ -234,7 +234,7 @@
 
             <!-- Lead Created (first section from bottom) -->
             <div v-if="lead?.id" class="lead-created-section">
-                <LeadCreatedCard :lead="lead" />
+                <LeadCreatedCard :lead="lead" @source-updated="onSourceUpdated" />
             </div>
             </div>
         </div>
@@ -344,6 +344,13 @@ const props = defineProps({
 
 const emit = defineEmits(['update:lead', 'section-change'])
 const editingSection = ref(null)
+
+// Source changed from the "Lead Created" card (PATCH /leads/{id}/source).
+function onSourceUpdated(patch) {
+    if (!patch || typeof patch !== 'object') return
+    const { id, ...fields } = patch
+    emit('update:lead', { ...props.lead, ...fields })
+}
 
 const isEditMode = ref(false)
 const selectedStageId = ref(props.stageId || props.lead?.stage?.id || null)
@@ -476,8 +483,10 @@ const scrollEditSectionIntoView = async () => {
         modalBody.scrollTo({ top: 0, behavior: 'smooth' })
     }
 
-    if (editSectionAnchorRef.value?.scrollIntoView) {
-        editSectionAnchorRef.value.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    // Scroll only the left column to its top (scrollIntoView also scrolled the modal,
+    // which left an empty band above the edit form).
+    if (editSectionAnchorRef.value) {
+        editSectionAnchorRef.value.scrollTop = 0
     }
 }
 

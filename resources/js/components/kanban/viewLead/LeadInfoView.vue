@@ -179,7 +179,7 @@
                     v-if="showEditIcon && canEdit"
                     class="lead-edit-inline-btn"
                     title="Edit more information"
-                    @click="emit('edit-section', 'leadInfo')"
+                    @click="emit('edit-section', 'moreInfo')"
                 >
                     <iconify-icon class="edit-icon-btn" color="var(--color-primary)" icon="lucide:pencil"></iconify-icon>
                 </button>

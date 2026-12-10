@@ -40,19 +40,22 @@
             >
                 <button type="button" class="rp-person" @click.stop="openPersonProfile(lead, 'responsible', $event)">
                     <img
-                        v-if="lead?.responsible_person?.avatar"
-                        :src="lead?.responsible_person?.avatar"
+                        v-if="personAvatar && !avatarBroken"
+                        :src="personAvatar"
                         alt=""
                         class="rp-avatar"
+                        @error="avatarBroken = true"
                     />
+                    <!-- Missing or broken photo: initials, never a broken image. -->
                     <span v-else class="rp-avatar rp-avatar--fallback" aria-hidden="true">
-                        <iconify-icon icon="lucide:user"></iconify-icon>
+                        <template v-if="personInitials">{{ personInitials }}</template>
+                        <iconify-icon v-else icon="lucide:user"></iconify-icon>
                     </span>
                     <span class="rp-copy">
                         <span class="rp-kicker">Responsible</span>
                         <span class="rp-name">
-                            <span class="rp-name-text">{{ lead?.responsible_person?.name || 'Unassigned' }}</span>
-                            <span v-if="personRole" class="user-position-badge">{{ personRole }}</span>
+                            <span class="rp-name-text" :class="{ 'rp-name-text--empty': !personName }">{{ personName || 'Unassigned' }}</span>
+                            <span v-if="personRole" class="rp-role">{{ personRole }}</span>
                         </span>
                     </span>
                 </button>
@@ -62,12 +65,21 @@
                     :disabled="isUpdatingPerson"
                     @click="openPersonModal"
                 >
+                    <iconify-icon icon="lucide:arrow-left-right" aria-hidden="true" />
                     Change
                 </button>
             </div>
             <div v-if="reportsToLabel || branchLabel" class="rp-meta">
-                <span v-if="reportsToLabel">Reports to {{ reportsToLabel }}</span>
-                <span v-if="branchLabel">{{ branchLabel }}</span>
+                <span v-if="reportsToLabel" class="rp-meta-item">
+                    <iconify-icon icon="lucide:network" aria-hidden="true" />
+                    <span class="rp-meta-key">Reports to</span>
+                    <b>{{ reportsToLabel }}</b>
+                </span>
+                <span v-if="branchLabel" class="rp-meta-item">
+                    <iconify-icon icon="lucide:building-2" aria-hidden="true" />
+                    <span class="rp-meta-key">Branch</span>
+                    <b>{{ branchLabel }}</b>
+                </span>
             </div>
             <Teleport to="body">
                 <transition name="person-card-pop">
@@ -263,6 +275,13 @@ function presentLabel(...values) {
     return ''
 }
 
+const personName = computed(() => presentLabel(props.lead?.responsible_person?.name))
+const personAvatar = computed(() => props.lead?.responsible_person?.avatar || '')
+const personInitials = computed(() => personName.value
+    .split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase())
+// A photo that fails to load shows initials; reset when the person or photo changes.
+const avatarBroken = ref(false)
+watch(personAvatar, () => { avatarBroken.value = false })
 const personRole = computed(() => presentLabel(props.lead?.responsible_person?.position, props.lead?.responsible_person?.role_name))
 const reportsToLabel = computed(() => presentLabel(
     props.lead?.responsible_person?.parent_name,
@@ -553,22 +572,43 @@ const updateResponsiblePerson = async () => {
   position: relative;
 }
 
+/* Desktop card: one font (Montserrat, like the rest of the lead view), one size (12px).
+   Weight and colour tell the parts apart. */
+.responsible-card:not(.responsible-card--compact) {
+  padding: 10px 12px;
+  margin-bottom: 10px;
+  border: 1px solid rgba(var(--color-primary-rgb), 0.14);
+  border-radius: 12px;
+  background: var(--color-surface, #fff);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  font-family: 'Montserrat', sans-serif;
+  font-size: 12px;
+  line-height: 1.3;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.responsible-card:not(.responsible-card--compact):hover {
+  border-color: rgba(var(--color-primary-rgb), 0.24);
+  box-shadow: 0 4px 14px -8px rgba(var(--color-primary-rgb), 0.3);
+}
+
 .rp-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
 }
 
 .rp-person {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-width: 0;
   flex: 1 1 auto;
   padding: 0;
   border: 0;
   background: transparent;
+  font: inherit;
   text-align: left;
   cursor: pointer;
 }
@@ -579,37 +619,33 @@ const updateResponsiblePerson = async () => {
   flex: 0 0 auto;
   border-radius: 999px;
   object-fit: cover;
+  box-shadow: 0 0 0 2px #fff, 0 0 0 3px rgba(var(--color-primary-rgb), 0.2);
 }
 
 .rp-avatar--fallback {
   display: grid;
   place-items: center;
-  background: #f4eef7;
+  background: rgba(var(--color-primary-rgb), 0.1);
   color: var(--color-primary);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.rp-avatar--fallback iconify-icon {
   font-size: 16px;
 }
 
 .rp-copy {
   display: flex;
   flex-direction: column;
+  gap: 2px;
   min-width: 0;
-}
-
-.responsible-card:not(.responsible-card--compact) {
-  border: 1px solid var(--color-border);
-  border-radius: 16px;
-  background: var(--color-surface);
-  padding: 12px 14px;
-  margin-bottom: 10px;
 }
 
 .rp-kicker {
   color: #8b8498;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  line-height: 1.1;
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .rp-name {
@@ -617,39 +653,65 @@ const updateResponsiblePerson = async () => {
   align-items: center;
   gap: 6px;
   min-width: 0;
-  color: #1c1424;
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1.2;
+  font-size: 12px;
 }
 
 .rp-name-text {
   min-width: 0;
+  color: #1c1424;
+  font-weight: 700;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.rp-name .user-position-badge {
-  margin-left: 0;
-  flex: 0 1 auto;
-  max-width: 42%;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.rp-name-text--empty {
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+.rp-role {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(var(--color-primary-rgb), 0.08);
+  color: var(--color-primary);
+  font-size: 12px;
+  font-weight: 600;
   white-space: nowrap;
 }
 
 .rp-change {
   flex: 0 0 auto;
-  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
   padding: 0 10px;
-  border: 0;
+  border: 1px solid rgba(var(--color-primary-rgb), 0.22);
   border-radius: 999px;
-  background: #f7f1fa;
+  background: #fff;
   color: var(--color-primary);
+  font-family: inherit;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.rp-change iconify-icon {
+  font-size: 12px;
+}
+
+.rp-change:hover:not(:disabled) {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #fff;
+}
+
+.rp-change:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 
 .rp-change:disabled {
@@ -660,13 +722,41 @@ const updateResponsiblePerson = async () => {
 .rp-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 10px;
-  margin-top: 6px;
-  padding-left: 40px;
-  color: #64748b;
-  font-size: 11px;
-  font-weight: 600;
+  gap: 4px 14px;
+  margin-top: 8px;
+  padding: 8px 0 0 42px;
+  border-top: 1px solid rgba(var(--color-primary-rgb), 0.08);
+  font-size: 12px;
 }
+
+.rp-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.rp-meta-item iconify-icon {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: #a39bb0;
+}
+
+.rp-meta-key {
+  color: #94a3b8;
+  font-weight: 500;
+}
+
+.rp-meta-item b {
+  min-width: 0;
+  color: #334155;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .info-section-title { font-size: 12px; font-weight: 700; color: var(--color-primary); }
 .form-label-custom { font-size: 13px; font-weight: 500; color: #64748B; margin-bottom: 6px; }
 .info-value { font-size: 14px; color: #1E293B; }

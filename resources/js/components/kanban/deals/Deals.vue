@@ -1,5 +1,66 @@
 <template>
   <div class="deals-tab-content deal-figma-ui" :class="{ 'deals-tab-content--mobile': kanbanIsMobile, 'deals-tab-content--list': boardView === 'list' }">
+    <!-- Desktop board head (same as the leads board): quick stats + Kanban/List switch.
+         Shown above both views; the list view has no switch of its own. -->
+    <div v-if="!kanbanIsMobile" class="board-head">
+      <section v-if="loading && columns.length === 0" class="lfs" aria-hidden="true">
+        <span v-for="n in 4" :key="'stat-sk-' + n" class="lfs-pill lfs-pill--skeleton" />
+      </section>
+      <section v-else class="lfs" role="group" aria-label="Deal summary">
+        <span class="lfs-label">Deals</span>
+        <span class="lfs-pill" :title="`${boardSummary.total} deals`">
+          <iconify-icon icon="lucide:handshake" class="lfs-pill__icon" />
+          <span class="lfs-pill__label">Total</span>
+          <span class="lfs-pill__count">{{ boardSummary.total.toLocaleString() }}</span>
+        </span>
+        <span class="lfs-pill lfs-pill--value" title="Total value of all deals">
+          <iconify-icon icon="lucide:wallet" class="lfs-pill__icon" />
+          <span class="lfs-pill__label">Value</span>
+          <span class="lfs-pill__count">{{ formatCompactAed(boardSummary.value) }}</span>
+        </span>
+        <template v-if="boardSummary.hasResult">
+          <span class="lfs-divider" aria-hidden="true" />
+          <span class="lfs-label">Result</span>
+          <span class="lfs-pill lfs-pill--won">
+            <iconify-icon icon="lucide:trophy" class="lfs-pill__icon" />
+            <span class="lfs-pill__label">Won</span>
+            <span class="lfs-pill__count">{{ boardSummary.won.toLocaleString() }}</span>
+          </span>
+          <span class="lfs-pill lfs-pill--lost">
+            <iconify-icon icon="lucide:circle-x" class="lfs-pill__icon" />
+            <span class="lfs-pill__label">Lost</span>
+            <span class="lfs-pill__count">{{ boardSummary.lost.toLocaleString() }}</span>
+          </span>
+        </template>
+      </section>
+      <div class="board-view-switch" role="tablist" aria-label="Deal layout">
+        <button
+          type="button"
+          class="board-view-switch__btn"
+          role="tab"
+          :aria-selected="boardView === 'kanban'"
+          :class="{ 'is-active': boardView === 'kanban' }"
+          aria-label="Kanban view"
+          title="Kanban"
+          @click="setBoardView('kanban')"
+        >
+          <iconify-icon icon="lucide:columns-3" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          class="board-view-switch__btn"
+          role="tab"
+          :aria-selected="boardView === 'list'"
+          :class="{ 'is-active': boardView === 'list' }"
+          aria-label="List view"
+          title="List"
+          @click="setBoardView('list')"
+        >
+          <iconify-icon icon="lucide:list" aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+
     <DealListView
       v-if="boardView === 'list'"
       ref="dealListViewRef"
@@ -45,10 +106,17 @@
       >
         <!-- Loading state -->
         <KanbanBoardSkeleton
-          v-if="loading && columns.length === 0"
+          v-if="loading && columns.length === 0 && kanbanIsMobile"
           label="Loading deals"
           :columns="shownDealSkeletonColumns"
-          :class="{ 'deal-skeleton--mobile': kanbanIsMobile }"
+          class="deal-skeleton--mobile"
+        />
+        <!-- Desktop: board-shaped placeholder (the board head above is already on screen). -->
+        <BoardLoadingSkeleton
+          v-else-if="loading && columns.length === 0"
+          label="Loading deals"
+          variant="deal"
+          :columns="shownDealSkeletonColumns"
         />
         
         <!-- Error state -->
@@ -90,11 +158,20 @@
               <div class="p-0 overflow-hidden shadow-none border-0 bg-transparent h-100 d-flex flex-column">
                 <div class="card-body p-0 d-flex flex-column h-100">
                   <!-- Column Header with editing capability -->
-                  <div 
-                    class="column-header d-flex align-items-center justify-content-between cursor-move flex-shrink-0" 
-                    :style="{ background: column.headerBg }"
+                  <div
+                    class="column-header d-flex align-items-center justify-content-between cursor-move flex-shrink-0"
+                    :class="{ 'column-header--solid': !kanbanIsMobile }"
+                    :style="kanbanIsMobile
+                      ? { background: column.headerBg }
+                      : { backgroundColor: column.color || 'var(--color-primary)', color: stageTextOn(column.color) }"
                   >
                     <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1">
+                      <span
+                        v-if="!kanbanIsMobile"
+                        class="column-header__dot"
+                        :style="{ backgroundColor: stageTextOn(column.color) }"
+                        aria-hidden="true"
+                      />
                       <div v-if="editingStageId !== column.stage_id" class="header-title-wrapper" @click="startEditingStage(column)">
                         <p class="header-title">{{ column.title }}</p>
                       </div>
@@ -188,130 +265,111 @@
                               <span class="mdeal__when">{{ formatDealCardAgo(getAssignedTimestamp(deal)) }}</span>
                             </div>
                           </div>
+                          <!-- Desktop deal card: same layout as the desktop lead card (leads.vue). -->
                           <template v-else>
-                          <div class="kanban-card-top d-flex align-items-start">
-                            <p class="task-title flex-grow-1 mb-0">{{ deal.deal_name || 'Untitled Deal' }}</p>
+                          <div class="task-header d-flex align-items-center gap-2 min-w-0">
+                            <p class="task-title flex-grow-1 mb-0 min-w-0 text-truncate" :title="deal.deal_name">{{ deal.deal_name || 'Untitled Deal' }}</p>
+                            <span
+                              v-if="Number(deal.deal_total_amount) > 0"
+                              class="deal-price-tag"
+                              :title="`Deal amount ${formatCompactAed(deal.deal_total_amount)}`"
+                            >
+                              <iconify-icon icon="lucide:wallet" aria-hidden="true" />
+                              {{ formatCompactAed(deal.deal_total_amount) }}
+                            </span>
                           </div>
 
                           <div class="task-info">
-                            <div class="info-item date-created-line">
-                              <span class="date-created-label info-label">Created :</span>
-                              <span class="date-created-value info-value">{{ formatDealCardCreated(deal.created_at) }}</span>
+                            <div v-if="deal.buyer_name" class="client-name" :title="`Buyer: ${deal.buyer_name}`">
+                              <span class="client-name-text">{{ deal.buyer_name }}</span>
                             </div>
-
-                            <div class="info-item">
-                              <div class="info-label">Buyer Name</div>
-                              <div class="info-value info-value--primary">{{ deal.buyer_name || '—' }}</div>
+                            <div v-if="deal.parent?.name || deal.created_at" class="card-meta">
+                              <span
+                                v-if="deal.parent?.name"
+                                class="card-meta-item card-meta-item--by"
+                                :title="`Assigned by ${deal.parent.name}`"
+                              ><span class="card-meta-label">by</span> {{ deal.parent.name }}</span>
+                              <span
+                                v-if="deal.created_at"
+                                class="card-meta-item card-meta-item--fixed"
+                                :title="`Created ${formatDealCardCreated(deal.created_at)}`"
+                              ><span class="card-meta-label">at</span> {{ formatDealCardCreated(deal.created_at) }}</span>
                             </div>
-
-                            <div class="info-item">
-                              <div class="info-label">Source</div>
-                              <div class="info-value">{{ deal.source || '—' }}</div>
+                            <div v-if="deal.assigned_at" class="req-row">
+                              <span class="req-item" :title="`Assigned ${formatDate(deal.assigned_at)}`">
+                                <iconify-icon icon="lucide:calendar-check" aria-hidden="true" />
+                                <span>Assigned {{ formatDealShortDate(deal.assigned_at) }}</span>
+                              </span>
                             </div>
+                          </div>
 
-                            <!-- Responsible Person -->
-                            <div v-if="hasResponsiblePerson(deal)" class="responsible-info d-flex align-items-center justify-content-between">
-                              <div class="d-flex align-items-center gap-2">
-                                <div
-                                  class="person-hover-anchor"
-                                  @mouseenter.stop="showPersonHoverCard(deal, 'responsible')"
-                                  @mouseleave.stop="hidePersonHoverCard"
-                                  @click.stop="openPersonProfile(deal, 'responsible', $event)"
-                                >
-                                  <img v-if="deal.responsible_person?.avatar" :src="deal.responsible_person.avatar" alt="" class="avatar-sm rounded-circle" />
-                                  <div v-else class="avatar-sm rounded-circle bg-neutral-200 d-flex align-items-center justify-content-center">
-                                    <iconify-icon icon="solar:user-bold" class="text-neutral-600"></iconify-icon>
-                                  </div>
-                                  <transition name="person-hover-pop">
-                                    <div
-                                      v-if="isPersonHoverVisible(deal, 'responsible') && activePersonHover?.data"
-                                      class="person-hover-card"
-                                      @mouseenter.stop="cancelPersonHoverHide"
-                                      @mouseleave.stop="hidePersonHoverCard"
-                                      @click.stop="openPersonProfile(deal, 'responsible', $event)"
-                                    >
-                                      <div class="person-hover-head">
-                                        <img
-                                          v-if="activePersonHover.data.avatar"
-                                          :src="activePersonHover.data.avatar"
-                                          alt=""
-                                          class="person-hover-avatar"
-                                        />
-                                        <div v-else class="person-hover-avatar person-hover-avatar-fallback d-flex align-items-center justify-content-center">
-                                          <iconify-icon icon="solar:user-bold" class="text-neutral-600" />
-                                        </div>
-                                        <div class="person-hover-head-text">
-                                          <div class="person-hover-name">{{ activePersonHover.data.name }}</div>
-                                          <div class="person-hover-role">{{ activePersonHover.data.position }}</div>
-                                        </div>
-                                      </div>
-                                      <div class="person-hover-line"><span>Reports To</span><b>{{ activePersonHover.data.manager }}</b></div>
-                                      <div class="person-hover-line"><span>Branch</span><b>{{ activePersonHover.data.branch }}</b></div>
-                                    </div>
-                                  </transition>
-                                </div>
-                                <div>
+                          <div
+                            v-if="hasResponsiblePerson(deal) || deal.source || dealLastUpdated(deal)"
+                            class="card-foot"
+                          >
+                            <div v-if="hasResponsiblePerson(deal)" class="card-foot-person">
+                              <div
+                                class="person-hover-anchor"
+                                @mouseenter.stop="showPersonHoverCard(deal, 'responsible')"
+                                @mouseleave.stop="hidePersonHoverCard"
+                                @click.stop="openPersonProfile(deal, 'responsible', $event)"
+                              >
+                                <img
+                                  v-if="deal.responsible_person?.avatar && !brokenDealAvatars[deal.id]"
+                                  :src="deal.responsible_person.avatar"
+                                  alt=""
+                                  class="avatar-sm rounded-circle"
+                                  @error="brokenDealAvatars[deal.id] = true"
+                                />
+                                <span v-else class="card-foot-avatar" aria-hidden="true">
+                                  <iconify-icon icon="lucide:user-round" />
+                                </span>
+                                <transition name="person-hover-pop">
                                   <div
-                                    class="info-value"
-                                    @mouseenter.stop="showPersonHoverCard(deal, 'responsible')"
+                                    v-if="isPersonHoverVisible(deal, 'responsible') && activePersonHover?.data"
+                                    class="person-hover-card"
+                                    @mouseenter.stop="cancelPersonHoverHide"
                                     @mouseleave.stop="hidePersonHoverCard"
                                     @click.stop="openPersonProfile(deal, 'responsible', $event)"
-                                  >{{ deal.responsible_person?.name }}</div>
-                                </div>
+                                  >
+                                    <div class="person-hover-head">
+                                      <img
+                                        v-if="activePersonHover.data.avatar"
+                                        :src="activePersonHover.data.avatar"
+                                        alt=""
+                                        class="person-hover-avatar"
+                                      />
+                                      <div v-else class="person-hover-avatar person-hover-avatar-fallback d-flex align-items-center justify-content-center">
+                                        <iconify-icon icon="solar:user-bold" class="text-neutral-600" />
+                                      </div>
+                                      <div class="person-hover-head-text">
+                                        <div class="person-hover-name">{{ activePersonHover.data.name }}</div>
+                                        <div class="person-hover-role">{{ activePersonHover.data.position }}</div>
+                                      </div>
+                                    </div>
+                                    <div class="person-hover-line"><span>Reports To</span><b>{{ activePersonHover.data.manager }}</b></div>
+                                    <div class="person-hover-line"><span>Branch</span><b>{{ activePersonHover.data.branch }}</b></div>
+                                  </div>
+                                </transition>
                               </div>
+                              <span
+                                class="card-foot-name"
+                                :title="deal.responsible_person?.name || ''"
+                                @mouseenter.stop="showPersonHoverCard(deal, 'responsible')"
+                                @mouseleave.stop="hidePersonHoverCard"
+                                @click.stop="openPersonProfile(deal, 'responsible', $event)"
+                              >{{ deal.responsible_person?.name }}</span>
                             </div>
-
-                            <!-- <hr class="kanban-card-divider my-10"> -->
-
-                              <!-- Assigned By -->
-                                          <div>
-                                              <hr class="kanban-card-divider">
-                                              <div class="d-flex align-items-center justify-content-between assignedBy">
-                                                  <div class="info-item">
-                                                      <div class="info-label">Assigned </div>
-                                                      <div class="info-value">{{ formatDate(deal.assigned_at) }}</div>
-                                                  </div>
-                                                  <div
-                                                      class="person-hover-anchor"
-                                                      @mouseenter.stop="showPersonHoverCard(deal, 'assigned')"
-                                                      @mouseleave.stop="hidePersonHoverCard"
-                                                        @click.stop="openPersonProfile(deal, 'assigned', $event)"
-                                                  >
-                                                      <img v-if="deal?.parent?.avatar" :src="deal.parent.avatar"   alt="" class="avatar-sm rounded-circle" />
-                                                      <div v-else class="avatar-sm rounded-circle bg-neutral-200 d-flex align-items-center justify-content-center">
-                                                          <iconify-icon icon="solar:user-bold" class="text-neutral-600"></iconify-icon>
-                                                      </div>
-                                                      <transition name="person-hover-pop">
-                                                          <div
-                                                              v-if="isPersonHoverVisible(deal, 'assigned') && activePersonHover?.data"
-                                                              class="person-hover-card person-hover-card-right"
-                                                              @mouseenter.stop="cancelPersonHoverHide"
-                                                              @mouseleave.stop="hidePersonHoverCard"
-                                                                @click.stop="openPersonProfile(deal, 'assigned', $event)"
-                                                          >
-                                                              <div class="person-hover-head">
-                                                                  <img
-                                                                      v-if="activePersonHover.data.avatar"
-                                                                      :src="activePersonHover.data.avatar"
-                                                                      alt=""
-                                                                      class="person-hover-avatar"
-                                                                  />
-                                                                  <div v-else class="person-hover-avatar person-hover-avatar-fallback d-flex align-items-center justify-content-center">
-                                                                      <iconify-icon icon="solar:user-bold" class="text-neutral-600" />
-                                                                  </div>
-                                                                  <div class="person-hover-head-text">
-                                                                      <div class="person-hover-name">{{ activePersonHover.data.name }}</div>
-                                                                      <div class="person-hover-role">{{ activePersonHover.data.position }}</div>
-                                                                  </div>
-                                                              </div>
-                                                              <!-- Assigned By hover card -->
-                                                                <div class="person-hover-line"><span>Reports To</span><b>{{ activePersonHover.data.manager }}</b></div>
-                                                                <div class="person-hover-line"><span>Branch</span><b>{{ activePersonHover.data.branch }}</b></div>
-                                                          </div>
-                                                      </transition>
-                                                  </div>
-                                              </div>
-                                          </div>
+                            <div class="card-foot-end">
+                              <span
+                                v-if="dealLastUpdated(deal)"
+                                class="card-foot-activity-date"
+                                :title="`Last updated ${formatDate(dealLastUpdated(deal))}`"
+                              >{{ formatDealCardAgo(dealLastUpdated(deal)) }}</span>
+                              <span v-if="deal.source" class="card-foot-source" :title="deal.source">
+                                <LeadSourceMark :source="deal.source" />
+                              </span>
+                            </div>
                           </div>
                           </template>
                         </div>
@@ -546,6 +604,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { setDealQuery, clearDealQuery } from '@/composables/useDealViewModal.js'
 import draggable from 'vuedraggable'
 import KanbanBoardSkeleton from '../KanbanBoardSkeleton.vue'
+import BoardLoadingSkeleton from '../BoardLoadingSkeleton.vue'
 import axios, { getApiErrorMessage } from '@/plugins/axios'
 import { markKanbanReady } from '@/composables/useKanbanReady.js'
 import { useIntersectionObserver } from '@vueuse/core' 
@@ -556,6 +615,7 @@ import StageChangeReasonModal from './StageChangeReasonModal.vue'
 import CompleteStageFieldsModal from './CompleteStageFieldsModal.vue'
 import { useStageTransition } from '@/composables/useStageTransition'
 import ProfilePopup from '../shared/ProfilePopup.vue'
+import LeadSourceMark from '../leadList/LeadSourceMark.vue'
 import {
   getDealColumnHeaderStyle,
   resolveDealStageStyle,
@@ -652,7 +712,8 @@ function readDealStageShells(typeId) {
 function saveDealStageShells(typeId, stages) {
   try {
     const all = JSON.parse(localStorage.getItem(DEAL_STAGE_SHELLS_KEY) || '{}') || {}
-    all[typeId] = stages.map((s) => ({ title: s.title, color: s.headerGradient || s.color || '' }))
+    // color: gradient for the mobile placeholder; solid: stage colour for the desktop one.
+    all[typeId] = stages.map((s) => ({ title: s.title, color: s.headerGradient || s.color || '', solid: s.color || '' }))
     localStorage.setItem(DEAL_STAGE_SHELLS_KEY, JSON.stringify(all))
   } catch {
     /* ignore */
@@ -944,10 +1005,49 @@ function formatCompactAed(amount) {
   return `${new Intl.NumberFormat('en-AE', { maximumFractionDigits: 0 }).format(num)} AED`
 }
 
+function sumDealAmounts(deals) {
+  return (deals || []).reduce((acc, deal) => acc + (Number(deal?.deal_total_amount) || 0), 0)
+}
+
+/**
+ * Stage total: the API's sum over every deal in the stage, plus whatever moved in or out
+ * of the loaded cards since (drag, realtime, edits). Loaded cards only as a fallback.
+ */
+function stageAmountForColumn(column) {
+  const loaded = sumDealAmounts(column?.deals)
+  const fromApi = Number(column?.total_amount)
+  if (column?.total_amount == null || !Number.isFinite(fromApi)) return loaded
+  return Math.max(0, fromApi + loaded - (Number(column.loaded_amount_base) || 0))
+}
+
 function stageValueForColumn(column) {
-  const deals = column?.deals || []
-  const sum = deals.reduce((acc, deal) => acc + (Number(deal?.deal_total_amount) || 0), 0)
-  return formatCompactAed(sum)
+  return formatCompactAed(stageAmountForColumn(column))
+}
+
+/** Stage header text colour on a solid stage fill (same rule as the leads board). */
+function stageTextOn(hex) {
+  const raw = String(hex || '').trim().replace('#', '')
+  const full = raw.length === 3 ? raw.split('').map((part) => part + part).join('') : raw
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return '#ffffff'
+  const r = parseInt(full.slice(0, 2), 16)
+  const g = parseInt(full.slice(2, 4), 16)
+  const b = parseInt(full.slice(4, 6), 16)
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.62 ? '#1c1730' : '#ffffff'
+}
+
+/** "3 Dec" (year added when it is not this year). */
+function formatDealShortDate(dateString) {
+  if (!dateString) return ''
+  const date = new Date(dateString)
+  if (Number.isNaN(date.getTime())) return ''
+  const sameYear = date.getFullYear() === new Date().getFullYear()
+  return date.toLocaleDateString('en-GB', sameYear
+    ? { day: 'numeric', month: 'short' }
+    : { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+function dealLastUpdated(deal) {
+  return deal?.updated_at || deal?.created_at || null
 }
 
 /** Figma card footer: "21 Dec 2025 | 12:05 PM" (uses best available timestamp from API) */
@@ -1223,6 +1323,7 @@ const loadMoreDealsForColumn = async (column, reset = false) => {
       // أول تحميل: استبدال الصفقات
       column.deals = newDeals;
       column.currentPage = 1;
+      column.loaded_amount_base = sumDealAmounts(newDeals);
     } else {
       // تحميل إضافي: دمج الصفقات الجديدة مع القديمة
       // نمنع تكرار الـ deals عن طريق الـ ID
@@ -1231,6 +1332,8 @@ const loadMoreDealsForColumn = async (column, reset = false) => {
       addedCount = uniqueNewDeals.length
       column.deals.push(...uniqueNewDeals);
       column.currentPage = nextPage;
+      // Already counted in the stage's server total — not a change made on this page.
+      column.loaded_amount_base = (Number(column.loaded_amount_base) || 0) + sumDealAmounts(uniqueNewDeals);
     }
     
     // تحديث عدد الصفقات الكلي
@@ -1342,6 +1445,8 @@ async function executeFetchDeals() {
         dotColor: stageStyle.dotColor,
         color: stageStyle.dotColor,
         deals_count: stage.deals_count,
+        total_amount: stage.total_amount ?? null,
+        loaded_amount_base: sumDealAmounts(deals),
         deals,
         currentPage: 1,
         hasMoreDeals: (deals?.length || 0) < (stage.total_count || stage.deals_count || 0),
@@ -1414,6 +1519,24 @@ const columns = computed({
   set: (value) => {
     stagesData.value = value
   }
+})
+
+// Desktop board head: totals over every stage, plus won / lost from the stages named so.
+const boardSummary = computed(() => {
+  let total = 0
+  let value = 0
+  let won = 0
+  let lost = 0
+  let hasResult = false
+  for (const column of columns.value || []) {
+    const count = Number(column?.deals_count) || 0
+    total += count
+    value += stageAmountForColumn(column)
+    const name = String(column?.title || '').toLowerCase()
+    if (/\bwon\b/.test(name)) { won += count; hasResult = true }
+    else if (/\blost\b/.test(name)) { lost += count; hasResult = true }
+  }
+  return { total, value, won, lost, hasResult }
 })
 
 // Mobile board: one stage at a time (like leads). null = first stage of the current type.
@@ -3323,6 +3446,503 @@ font-weight: 700;
   transform: none;
   border-color: rgba(30, 27, 46, 0.22);
   box-shadow: 0 4px 14px rgba(30, 27, 46, 0.12);
+}
+
+/* ───────── Desktop board: same look as the leads board (leads.vue) ───────── */
+/* Fixed 60px height: the kanban height below subtracts it. */
+.board-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 60px;
+  min-width: 0;
+  padding: 0 8px 10px;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  font-family: Montserrat, Inter, system-ui, sans-serif;
+}
+
+.deals-tab-content:not(.deals-tab-content--mobile) .kanban-outer {
+  height: calc(100dvh - 118px - 60px);
+  min-height: 460px;
+}
+
+.board-head .lfs {
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  align-items: center;
+  gap: 8px 10px;
+  width: fit-content;
+  max-width: 100%;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid rgba(226, 224, 236, 0.9);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.82);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 8px 18px -14px rgba(40, 20, 70, 0.35);
+}
+
+.board-head .lfs-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #b0acb8;
+  white-space: nowrap;
+}
+
+.board-head .lfs-divider {
+  width: 1px;
+  height: 22px;
+  margin: 0 2px 0 4px;
+  background: #e6e4ee;
+  flex-shrink: 0;
+}
+
+.board-head .lfs-pill {
+  --pill-accent: var(--color-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid #eceaf1;
+  background: #ffffff;
+  color: #1c1917;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+  box-shadow: 0 1px 1px rgba(30, 20, 50, 0.04);
+}
+
+.board-head .lfs-pill--skeleton {
+  position: relative;
+  width: 96px;
+  animation: deal-stat-pulse 1.6s ease-in-out infinite;
+}
+
+.board-head .lfs-pill--skeleton::after {
+  content: '';
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  width: 56px;
+  height: 8px;
+  border-radius: 999px;
+  background: #ece9f0;
+}
+
+@keyframes deal-stat-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.72; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board-head .lfs-pill--skeleton { animation: none; }
+}
+
+.board-head .lfs-pill--value { --pill-accent: #16a34a; }
+.board-head .lfs-pill--won { --pill-accent: #16a34a; }
+.board-head .lfs-pill--lost { --pill-accent: #ef4444; }
+
+.board-head .lfs-pill__icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  font-size: 14px;
+  color: var(--pill-accent);
+}
+
+.board-head .lfs-pill__label {
+  color: var(--pill-accent);
+  font-weight: 600;
+}
+
+.board-head .lfs-pill__count {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #1c1917;
+}
+
+.board-view-switch {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: 4px;
+  margin-left: auto;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+}
+
+.board-view-switch__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: #64748b;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.board-view-switch__btn:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.board-view-switch__btn.is-active {
+  background: var(--gradient-primary);
+  color: #fff;
+  -webkit-text-fill-color: #fff;
+  box-shadow: 0 6px 16px rgba(var(--color-primary-rgb), 0.28);
+}
+
+/* Columns fill the space left under the board head. */
+.kanban-outer:not(.kanban-outer--mobile) .kanban-container {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.kanban-outer:not(.kanban-outer--mobile) .kanban-wrapper {
+  gap: 14px;
+}
+
+.kanban-outer:not(.kanban-outer--mobile) .kanban-column {
+  min-width: 252px;
+  width: 252px;
+  max-width: 252px;
+  height: 100%;
+  min-height: 0;
+  padding: 0 0 8px;
+  margin-left: 0;
+  border-radius: 18px;
+  overflow: hidden;
+}
+
+.kanban-outer:not(.kanban-outer--mobile) .kanban-column::before {
+  display: none;
+  content: none;
+}
+
+.kanban-outer:not(.kanban-outer--mobile) .column-content-scrollable {
+  flex: 1 1 0;
+  height: auto;
+  min-height: 0;
+  padding: 8px !important;
+  background: rgba(255, 255, 255, 0.62);
+  border-radius: 0 0 18px 18px;
+}
+
+/* Stages: same well as the lead stages — no frame, only the card area is tinted.
+   !important beats the shared pill rules in resources/css/kanban-layout.css (leads do the same). */
+.kanban-outer:not(.kanban-outer--mobile) .kanban-column,
+.kanban-outer:not(.kanban-outer--mobile) .kanban-column:not(:first-child) {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+/* Stage header = lead stage header: stage colour, dot, name, count · value. */
+.kanban-outer:not(.kanban-outer--mobile) .kanban-column .column-header.column-header--solid {
+  background: rgb(from var(--column-color, var(--color-primary)) r g b / 0.92) !important;
+  min-height: 36px !important;
+  padding: 7px 12px !important;
+  border-radius: 18px 18px 0 0 !important;
+  border: none !important;
+  box-shadow: none !important;
+  clip-path: none !important;
+  overflow: visible;
+}
+
+.column-header__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.column-header--solid .header-title {
+  font-family: Montserrat, Inter, system-ui, sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: inherit !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.column-header--solid .header-title-wrapper:hover .header-title {
+  text-decoration: none;
+  opacity: 0.85;
+}
+
+.column-header--solid .header-title-input {
+  font-size: 12px;
+  color: #0f0f12;
+  background: rgba(255, 255, 255, 0.75);
+  border: 1px solid rgba(15, 15, 18, 0.25);
+  border-radius: 6px;
+}
+
+.column-header--solid .column-metric,
+.column-header--solid .column-metric-sep {
+  font-family: Montserrat, Inter, system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 500;
+  color: inherit;
+  opacity: 0.8;
+}
+
+/* Desktop deal card = desktop lead card. */
+.kanban-outer:not(.kanban-outer--mobile) .kanban-card-figma {
+  padding: 13px 13px 11px !important;
+  margin: 0 2px 10px;
+  border: 1px solid #e6e6e6;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  user-select: none;
+}
+
+.kanban-outer:not(.kanban-outer--mobile) .kanban-card-figma:hover {
+  border-color: #dcdcdc;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
+}
+
+.kanban-card-figma .task-header {
+  margin-bottom: 7px;
+}
+
+.kanban-card-figma .task-title {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  color: #111111 !important;
+}
+
+.deal-price-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid #e6e6e6;
+  border-radius: 6px;
+  background: #f7f7f7;
+  color: #404040;
+  font-family: Montserrat, ui-sans-serif, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.deal-price-tag iconify-icon {
+  font-size: 11px;
+}
+
+.kanban-card-figma .task-info {
+  gap: 3px;
+}
+
+.kanban-card-figma .client-name {
+  display: flex;
+  min-width: 0;
+  font-family: Montserrat, system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  color: #111111;
+}
+
+.kanban-card-figma .client-name-text,
+.kanban-card-figma .req-item span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kanban-card-figma .card-meta {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.kanban-card-figma .card-meta-item {
+  min-width: 0;
+  overflow: hidden;
+  color: #8a8a8a;
+  font-size: 9px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kanban-card-figma .card-meta-item--by {
+  flex: 1 1 0;
+}
+
+.kanban-card-figma .card-meta-item--fixed {
+  flex: 0 0 auto;
+  overflow: visible;
+}
+
+.kanban-card-figma .card-meta-item + .card-meta-item::before {
+  content: '·';
+  margin: 0 4px;
+  color: #d4d4d4;
+}
+
+.kanban-card-figma .req-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 5px 8px;
+  margin-top: 2px;
+  padding-top: 7px;
+  border-top: 1px solid #eeeeee;
+}
+
+.kanban-card-figma .req-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: #262626;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+.kanban-card-figma .req-item iconify-icon {
+  flex-shrink: 0;
+  color: #8a8a8a;
+  font-size: 10px;
+}
+
+.kanban-card-figma .card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  margin-top: 6px;
+  padding-top: 8px;
+  border-top: 1px solid #eeeeee;
+}
+
+.kanban-card-figma .card-foot-person {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.kanban-card-figma .card-foot .avatar-sm {
+  width: 22px;
+  height: 22px;
+  box-shadow: 0 0 0 1px #f0f0f0;
+}
+
+.kanban-card-figma .card-foot-avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #fafafa;
+  color: #404040;
+  font-size: 11px;
+  box-shadow: 0 0 0 1px #f0f0f0;
+}
+
+.kanban-card-figma .card-foot-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #171717;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.kanban-card-figma .card-foot-end {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.kanban-card-figma .card-foot-activity-date {
+  color: #8a8a8a;
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.kanban-card-figma .card-foot-source {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+[data-theme=dark] .board-head .lfs,
+[data-theme=dark] .board-head .lfs-pill,
+[data-theme=dark] .board-view-switch {
+  background: #1e293b;
+  border-color: #334155;
+}
+
+[data-theme=dark] .board-head .lfs-pill__count,
+[data-theme=dark] .kanban-card-figma .client-name,
+[data-theme=dark] .kanban-card-figma .card-foot-name,
+[data-theme=dark] .kanban-card-figma .req-item {
+  color: #e2e8f0;
+}
+
+[data-theme=dark] .kanban-outer:not(.kanban-outer--mobile) .column-content-scrollable {
+  background: rgba(15, 23, 42, 0.55);
+}
+
+[data-theme=dark] .kanban-card-figma .req-row,
+[data-theme=dark] .kanban-card-figma .card-foot {
+  border-top-color: #334155;
+}
+
+[data-theme=dark] .deal-price-tag {
+  background: #0f172a;
+  border-color: #334155;
+  color: #e2e8f0;
 }
 
 .mobile-pressing {

@@ -73,9 +73,15 @@
     </div>
 
     <div ref="listScrollRef" class="deal-list__scroll">
-      <div v-if="loading && !deals.length" class="deal-list__skeleton" role="status" aria-label="Loading deals">
-        <div v-for="n in 6" :key="'sk-' + n" class="deal-list__skeleton-row"></div>
-      </div>
+      <!-- Same table-shaped placeholder as the leads list (stage dots use the real stage colours). -->
+      <BoardLoadingSkeleton
+        v-if="loading && !deals.length"
+        class="deal-list__loading"
+        label="Loading deals"
+        variant="deal"
+        view="list"
+        :columns="skeletonStages"
+      />
 
       <div v-else-if="error && !deals.length" class="deal-list__empty deal-list__empty--error">
         <iconify-icon icon="lucide:alert-circle" />
@@ -304,6 +310,7 @@
 import { computed, inject, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import axios, { getApiErrorMessage } from '@/plugins/axios'
 import { resolveDealStageStyle } from '@/config/dealStageStyles.js'
+import BoardLoadingSkeleton from '../BoardLoadingSkeleton.vue'
 
 const props = defineProps({
   dealType: {
@@ -323,6 +330,11 @@ const props = defineProps({
 const emit = defineEmits(['open-deal', 'open-person', 'set-board-view'])
 
 const isMobile = inject('kanbanIsMobile', ref(false))
+
+// Loading placeholder: stage dots in the real stage colours (the board's columns).
+const skeletonStages = computed(() =>
+  (props.stages || []).map((s) => ({ title: s.title, solid: s.dotColor || s.color || '' })),
+)
 
 const deals = ref([])
 const loading = ref(false)

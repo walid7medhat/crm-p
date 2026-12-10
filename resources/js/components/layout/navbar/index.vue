@@ -436,37 +436,7 @@
             </template>
             </template>
           </nav>
-          <div
-            v-if="isDealRoute"
-            class="deals-layout-switch"
-            role="tablist"
-            aria-label="Deal layout"
-          >
-            <button
-              type="button"
-              class="deals-layout-switch__btn"
-              role="tab"
-              :aria-selected="dealsBoardView === 'kanban'"
-              :class="{ 'is-active': dealsBoardView === 'kanban' }"
-              title="Kanban"
-              @click="setDealsBoardView('kanban')"
-            >
-              <iconify-icon icon="lucide:columns-3" aria-hidden="true" />
-              <span class="deals-layout-switch__label">Kanban</span>
-            </button>
-            <button
-              type="button"
-              class="deals-layout-switch__btn"
-              role="tab"
-              :aria-selected="dealsBoardView === 'list'"
-              :class="{ 'is-active': dealsBoardView === 'list' }"
-              title="List"
-              @click="setDealsBoardView('list')"
-            >
-              <iconify-icon icon="lucide:list" aria-hidden="true" />
-              <span class="deals-layout-switch__label">List</span>
-            </button>
-          </div>
+          <!-- Deals Kanban/List switch lives on the deals board head (like leads). -->
         </div>
       </div>
 

@@ -1,50 +1,56 @@
 <template>
-    <div class="responsible-card bg-white p-3 radius-12 shadow-sm mt-3">
-        
+    <!-- Same card as the lead view's Responsible section (viewLead/ResponsiblePersonSection.vue). -->
+    <div class="responsible-card">
         <div class="info-group">
-            <div class="d-flex align-items-center justify-content-between mb-2">
-                <div class="info-section-title mb-3">Responsible Person</div>
-                <b-button
-                    variant="link"
-                    class="p-0 edit-person-btn"
-                    @click="openPersonModal"
-                    :disabled="isUpdatingPerson"
-                >
-                    <iconify-icon icon="lucide:edit" class="edit-icon"></iconify-icon>
-                    <span>Change</span>
-                </b-button>
-            </div>
             <div
                 ref="personHoverAnchor"
-                class="d-flex align-items-center gap-3 person-hover-anchor"
+                class="rp-row person-hover-anchor"
                 @mouseenter="openPersonHover"
                 @mouseleave="closePersonHover"
             >
-                <div class="avatar-wrapper" @click.stop="openPersonProfile(deal, 'responsible', $event)">
+                <button type="button" class="rp-person" @click.stop="openPersonProfile(deal, 'responsible', $event)">
                     <img
-                        v-if="deal?.responsible_person?.avatar"
-                        :src="deal?.responsible_person?.avatar"
-                        class="avatar-md rounded-circle"
+                        v-if="personAvatar && !avatarBroken"
+                        :src="personAvatar"
+                        alt=""
+                        class="rp-avatar"
+                        @error="avatarBroken = true"
                     />
-                    <div v-else class="avatar-placeholder">
-                        <iconify-icon icon="lucide:user" class="avatar-icon"></iconify-icon>
-                    </div>
-                </div>
-                <div class="flex-grow-1">
-                    <div class="info-value">{{ deal?.responsible_person?.name || '—' }}
-                             <!-- Same as the hover card: job position, else the role. -->
-                             <span v-if="deal?.responsible_person?.position || deal?.responsible_person?.role_name" class="user-position-badge">{{ deal?.responsible_person?.position || deal?.responsible_person?.role_name }}</span>
-                    </div>
-                    <!-- inline section, below the avatar -->
-                    <div class="info-subline">
-                        <span class="sub-key">Reports To: </span>
-                        <span class="sub-value"> {{ deal?.responsible_person?.parent_name || deal?.responsible_person?.admin_parent_name || deal?.responsible_person?.team_lead_name || 'Not specified' }}</span>
-                    </div>
-                    <div class="info-subline">
-                        <span class="sub-key">Branch: </span>
-                        <span class="sub-value"> {{ deal?.responsible_person?.office_name || deal?.responsible_person?.admin_parent_name || deal?.responsible_person?.branch_name || deal?.lead_branch_source || 'Not specified' }}</span>
-                    </div>
-                </div>
+                    <!-- Missing or broken photo: initials, never a broken image. -->
+                    <span v-else class="rp-avatar rp-avatar--fallback" aria-hidden="true">
+                        <template v-if="personInitials">{{ personInitials }}</template>
+                        <iconify-icon v-else icon="lucide:user"></iconify-icon>
+                    </span>
+                    <span class="rp-copy">
+                        <span class="rp-kicker">Responsible</span>
+                        <span class="rp-name">
+                            <span class="rp-name-text" :class="{ 'rp-name-text--empty': !personName }">{{ personName || 'Unassigned' }}</span>
+                            <!-- Same as the hover card: job position, else the role. -->
+                            <span v-if="personRole" class="rp-role">{{ personRole }}</span>
+                        </span>
+                    </span>
+                </button>
+                <button
+                    type="button"
+                    class="rp-change"
+                    :disabled="isUpdatingPerson"
+                    @click="openPersonModal"
+                >
+                    <iconify-icon icon="lucide:arrow-left-right" aria-hidden="true" />
+                    Change
+                </button>
+            </div>
+            <div v-if="reportsToLabel || branchLabel" class="rp-meta">
+                <span v-if="reportsToLabel" class="rp-meta-item">
+                    <iconify-icon icon="lucide:network" aria-hidden="true" />
+                    <span class="rp-meta-key">Reports to</span>
+                    <b>{{ reportsToLabel }}</b>
+                </span>
+                <span v-if="branchLabel" class="rp-meta-item">
+                    <iconify-icon icon="lucide:building-2" aria-hidden="true" />
+                    <span class="rp-meta-key">Branch</span>
+                    <b>{{ branchLabel }}</b>
+                </span>
             </div>
             <Teleport to="body">
                 <transition name="person-card-pop">
@@ -173,6 +179,35 @@ import ProfilePopup from '../shared/ProfilePopup.vue'
 
 const props = defineProps({ deal: Object })
 const emit = defineEmits(['person-updated'])
+
+function presentLabel(...values) {
+    for (const value of values) {
+        const text = String(value ?? '').trim()
+        if (text && text.toLowerCase() !== 'not specified' && text !== '—') return text
+    }
+    return ''
+}
+
+const personName = computed(() => presentLabel(props.deal?.responsible_person?.name))
+const personAvatar = computed(() => props.deal?.responsible_person?.avatar || '')
+const personInitials = computed(() => personName.value
+    .split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join('').toUpperCase())
+// A photo that fails to load shows initials; reset when the person or photo changes.
+const avatarBroken = ref(false)
+watch(personAvatar, () => { avatarBroken.value = false })
+const personRole = computed(() => presentLabel(props.deal?.responsible_person?.position, props.deal?.responsible_person?.role_name))
+// Same fallbacks this card used before (hover card below keeps its own).
+const reportsToLabel = computed(() => presentLabel(
+    props.deal?.responsible_person?.parent_name,
+    props.deal?.responsible_person?.admin_parent_name,
+    props.deal?.responsible_person?.team_lead_name,
+))
+const branchLabel = computed(() => presentLabel(
+    props.deal?.responsible_person?.office_name,
+    props.deal?.responsible_person?.admin_parent_name,
+    props.deal?.responsible_person?.branch_name,
+    props.deal?.lead_branch_source,
+))
 
 const showPersonModal = ref(false)
 const isLoadingPersons = ref(false)
@@ -323,48 +358,196 @@ const updateResponsiblePerson = async () => {
 </script>
 
 <style scoped>
-.responsible-card {
-  position: relative;
-  border: 1px solid rgba(250, 163, 0, 0.18);
-  margin-bottom: 12px;
-  overflow: hidden;
-  background:
-    linear-gradient(90deg, rgba(250, 163, 0, 0.06), rgba(255, 255, 255, 0) 58%),
-    #ffffff;
-  box-shadow:
-    0 1px 2px rgba(15, 23, 42, 0.05),
-    0 10px 24px rgba(15, 23, 42, 0.06);
-}
-
-.responsible-card::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 4px;
-  background: linear-gradient(180deg, #f8dca6, #f2b84b);
-  opacity: 1;
-}
-
-.responsible-card:hover {
-  border-color: rgba(250, 163, 0, 0.28);
-  box-shadow:
-    0 2px 4px rgba(15, 23, 42, 0.06),
-    0 14px 32px rgba(15, 23, 42, 0.08);
-}
-
-.responsible-card:focus-within {
-  box-shadow:
-    0 0 0 2px rgba(255, 255, 255, 1),
-    0 0 0 4px rgba(250, 163, 0, 0.24),
-    0 14px 32px rgba(15, 23, 42, 0.08);
-}
-
 .responsible-card .info-group {
   position: relative;
-  padding-left: 6px; /* keep content off the accent bar */
 }
+
+/* Desktop card: one font (Montserrat, like the rest of the lead view), one size (12px).
+   Weight and colour tell the parts apart. */
+.responsible-card:not(.responsible-card--compact) {
+  padding: 10px 12px;
+  margin-top: 16px;
+  margin-bottom: 12px;
+  border: 1px solid rgba(var(--color-primary-rgb), 0.14);
+  border-radius: 12px;
+  background: var(--color-surface, #fff);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  font-family: 'Montserrat', sans-serif;
+  font-size: 12px;
+  line-height: 1.3;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.responsible-card:not(.responsible-card--compact):hover {
+  border-color: rgba(var(--color-primary-rgb), 0.24);
+  box-shadow: 0 4px 14px -8px rgba(var(--color-primary-rgb), 0.3);
+}
+
+.rp-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.rp-person {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rp-avatar {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  object-fit: cover;
+  box-shadow: 0 0 0 2px #fff, 0 0 0 3px rgba(var(--color-primary-rgb), 0.2);
+}
+
+.rp-avatar--fallback {
+  display: grid;
+  place-items: center;
+  background: rgba(var(--color-primary-rgb), 0.1);
+  color: var(--color-primary);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.rp-avatar--fallback iconify-icon {
+  font-size: 16px;
+}
+
+.rp-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rp-kicker {
+  color: #8b8498;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.rp-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.rp-name-text {
+  min-width: 0;
+  color: #1c1424;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rp-name-text--empty {
+  color: #94a3b8;
+  font-weight: 600;
+}
+
+.rp-role {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(var(--color-primary-rgb), 0.08);
+  color: var(--color-primary);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.rp-change {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid rgba(var(--color-primary-rgb), 0.22);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--color-primary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.rp-change iconify-icon {
+  font-size: 12px;
+}
+
+.rp-change:hover:not(:disabled) {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #fff;
+}
+
+.rp-change:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.rp-change:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.rp-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 8px;
+  padding: 8px 0 0 42px;
+  border-top: 1px solid rgba(var(--color-primary-rgb), 0.08);
+  font-size: 12px;
+}
+
+.rp-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.rp-meta-item iconify-icon {
+  flex: 0 0 auto;
+  font-size: 12px;
+  color: #a39bb0;
+}
+
+.rp-meta-key {
+  color: #94a3b8;
+  font-weight: 500;
+}
+
+.rp-meta-item b {
+  min-width: 0;
+  color: #334155;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .info-section-title { font-size: 12px; font-weight: 700; color: #0f172a; }
 .form-label-custom { font-size: 13px; font-weight: 500; color: #64748B; margin-bottom: 6px; }
 .info-value { font-size: 14px; color: #1E293B; }
@@ -565,23 +748,6 @@ const updateResponsiblePerson = async () => {
     text-transform: capitalize;
 }
 
-.info-subline {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin-top: 2px;
-    font-size: 12px;
-}
-
-.sub-key {
-    color: #64748B;
-    font-weight: 500;
-}
-
-.sub-value {
-    color: #334155;
-    font-weight: 600;
-}
 .person-search-input::placeholder {
     font-size: 10px !important;
 }

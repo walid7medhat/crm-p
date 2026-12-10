@@ -72,9 +72,143 @@
                                 </transition>
                             </div>
                         </div>
-                        <div v-if="source" class="lead-created-row">
+                        <div v-if="source || canEditSource" class="lead-created-row lead-created-row-source">
                             <span class="lead-created-label">Source :</span>
-                            <span class="lead-created-value">{{ source }}</span>
+                            <span class="lead-created-value">{{ sourceLabel }}</span>
+                            <button
+                                v-if="canEditSource && !editingSource"
+                                type="button"
+                                class="lcs-edit-btn"
+                                title="Edit source"
+                                aria-label="Edit source"
+                                @click="startSourceEdit"
+                            >
+                                <iconify-icon icon="lucide:pencil"></iconify-icon>
+                            </button>
+                        </div>
+                        <div v-if="referrerLabel && !editingSource" class="lead-created-row">
+                            <span class="lead-created-label">Referred by :</span>
+                            <span class="lead-created-value">{{ referrerLabel }}</span>
+                        </div>
+
+                        <!-- Source edit (can_edit_source only) — same look as the edit-form sections -->
+                        <div v-if="editingSource" class="lcs-section">
+                            <div class="lcs-section-title">Lead Source</div>
+
+                            <div class="lcs-group">
+                                <label class="lcs-label">Source <span class="text-danger">*</span></label>
+                                <v-select
+                                    v-model="sourceForm.lead_source"
+                                    :options="sourceOptions"
+                                    :reduce="option => option.value"
+                                    label="text"
+                                    placeholder="Select Source"
+                                    :loading="loadingSources"
+                                    :clearable="false"
+                                    class="lcs-select"
+                                >
+                                    <template #open-indicator="{ attributes }">
+                                        <span v-bind="attributes">
+                                            <iconify-icon icon="lucide:chevron-down" class="lcs-select__chevron"></iconify-icon>
+                                        </span>
+                                    </template>
+                                </v-select>
+                            </div>
+
+                            <div v-if="isReferral" class="referral-panel">
+                                <div class="referral-panel__head">
+                                    <span class="referral-panel__icon" aria-hidden="true">
+                                        <iconify-icon icon="lucide:users"></iconify-icon>
+                                    </span>
+                                    <div>
+                                        <div class="referral-panel__title">Referral Information</div>
+                                        <div class="referral-panel__hint">Who referred this lead?</div>
+                                    </div>
+                                </div>
+
+                                <div class="referral-types" role="radiogroup" aria-label="Referral type">
+                                    <button
+                                        v-for="option in referralTypeOptions"
+                                        :key="option.value"
+                                        type="button"
+                                        class="referral-type"
+                                        :class="{ 'is-active': sourceForm.referral_type === option.value }"
+                                        :aria-pressed="sourceForm.referral_type === option.value"
+                                        @click="setReferralType(option.value)"
+                                    >
+                                        <iconify-icon :icon="option.icon"></iconify-icon>
+                                        <span>{{ option.text }}</span>
+                                    </button>
+                                </div>
+
+                                <div v-if="sourceForm.referral_type === 'existing'" class="referral-fields">
+                                    <label class="lcs-label">Client phone <span class="text-danger">*</span></label>
+                                    <div v-if="pickedClient" class="referral-picked">
+                                        <span class="referral-picked__avatar">{{ clientInitials(pickedClient) }}</span>
+                                        <div class="referral-picked__meta">
+                                            <strong>{{ clientName(pickedClient) }}</strong>
+                                            <span>{{ clientPhone(pickedClient) }}</span>
+                                        </div>
+                                        <button type="button" class="referral-picked__clear" @click="pickedClient = null">Change</button>
+                                    </div>
+                                    <div v-else>
+                                        <div class="referral-search__box">
+                                            <iconify-icon icon="lucide:search" class="referral-search__icon"></iconify-icon>
+                                            <input
+                                                v-model="clientPhoneQuery"
+                                                type="tel"
+                                                inputmode="tel"
+                                                class="referral-search__input"
+                                                placeholder="Search by phone, 05… or +971…"
+                                                autocomplete="off"
+                                            />
+                                            <span v-if="loadingClients" class="referral-search__loading">Loading</span>
+                                        </div>
+                                        <div v-if="phoneMatches.length" class="referral-results">
+                                            <button
+                                                v-for="client in phoneMatches"
+                                                :key="client.id"
+                                                type="button"
+                                                class="referral-result"
+                                                @click="pickClient(client)"
+                                            >
+                                                <span class="referral-result__name">{{ clientName(client) }}</span>
+                                                <span class="referral-result__phone">{{ matchedClientPhone(client) }}</span>
+                                            </button>
+                                        </div>
+                                        <p v-else-if="showNoPhoneMatches" class="referral-search__status">No client found for this number.</p>
+                                        <p v-else class="referral-search__status">Type at least 3 digits. Local 05… and +971 both match.</p>
+                                    </div>
+                                </div>
+
+                                <div v-else-if="sourceForm.referral_type === 'other'" class="referral-other-grid">
+                                    <div>
+                                        <label class="lcs-label">Name <span class="text-danger">*</span></label>
+                                        <b-form-input
+                                            v-model="sourceForm.source_client_name"
+                                            placeholder="Referrer name"
+                                            class="lcs-input"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label class="lcs-label">Phone <span class="text-danger">*</span></label>
+                                        <CrmPhoneInput
+                                            v-model="sourceForm.source_client_phone"
+                                            placeholder="Phone number"
+                                            auto-detect-country
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div v-if="sourceError" class="invalid-feedback d-block">{{ sourceError }}</div>
+
+                            <div class="lcs-actions">
+                                <button type="button" class="lcs-btn" :disabled="savingSource" @click="cancelSourceEdit">Cancel</button>
+                                <button type="button" class="lcs-btn lcs-btn--primary" :disabled="savingSource" @click="saveSource">
+                                    {{ savingSource ? 'Saving…' : 'Save' }}
+                                </button>
+                            </div>
                         </div>
                         <div v-if="branch" class="lead-created-row">
                             <span class="lead-created-label">Lead Branch Source :</span>
@@ -98,7 +232,13 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import api from '@/plugins/axios'
+import { isNonEmptyPhoneValid } from '@/utils/phone'
+import vSelect from 'vue-select'
+import 'vue-select/dist/vue-select.css'
+import { BFormInput } from 'bootstrap-vue-3'
+import CrmPhoneInput from '@/components/common/CrmPhoneInput.vue'
 import ProfilePopup from '../shared/ProfilePopup.vue'
 
 const props = defineProps({
@@ -107,6 +247,214 @@ const props = defineProps({
         default: null
     }
 })
+
+const emit = defineEmits(['source-updated'])
+
+// ---- Source edit (PATCH /leads/{id}/source, can_edit_source only) ----
+const canEditSource = computed(() => !!props.lead?.can_edit_source)
+const editingSource = ref(false)
+const savingSource = ref(false)
+const sourceError = ref('')
+const sourceForm = ref({ lead_source: '', referral_type: null, source_client_name: '', source_client_phone: '' })
+const apiSources = ref([])
+const loadingSources = ref(false)
+const clientsList = ref([])
+const loadingClients = ref(false)
+const clientPhoneQuery = ref('')
+const pickedClient = ref(null)
+
+const referralTypeOptions = [
+    { value: 'existing', text: 'Existing Client', icon: 'lucide:user-check' },
+    { value: 'other', text: 'Other', icon: 'lucide:user-plus' },
+]
+
+const isReferralValue = (value) => String(value || '').toLowerCase() === 'referral'
+const isReferral = computed(() => sourceForm.value.lead_source === 'referral')
+
+// Admins (can_edit_source) get Referral on top, like the create form; a "Referral" row
+// in the sources table is folded into it so it isn't listed twice.
+const sourceOptions = computed(() => {
+    const list = apiSources.value.filter(o => String(o.value).toLowerCase() !== 'referral')
+    const current = props.lead?.lead_source
+    if (current && current !== 'referral' && !list.some(o => o.value === current)) {
+        list.unshift({ value: current, text: current })
+    }
+    if (canEditSource.value) list.unshift({ value: 'referral', text: 'Referral' })
+    return list
+})
+
+const sourceLabel = computed(() => {
+    const value = props.lead?.lead_source
+    if (!value) return '—'
+    return value === 'referral' ? 'Referral' : value
+})
+
+const referrerLabel = computed(() => {
+    if (!isReferralValue(props.lead?.lead_source)) return ''
+    const name = props.lead?.source_client_name
+    const phone = props.lead?.source_client_phone
+    return [name, phone].filter(Boolean).join(' · ')
+})
+
+async function fetchSources() {
+    if (apiSources.value.length) return
+    loadingSources.value = true
+    try {
+        const response = await api.get('/sources')
+        const data = response.data?.data || response.data || []
+        apiSources.value = (Array.isArray(data) ? data : [])
+            .filter(s => s?.name)
+            .map(s => ({ value: s.name, text: s.name }))
+    } catch (error) {
+        console.error('Error fetching sources:', error)
+    } finally {
+        loadingSources.value = false
+    }
+}
+
+async function fetchClients() {
+    if (clientsList.value.length || loadingClients.value) return
+    loadingClients.value = true
+    try {
+        const response = await api.get('/my-clients')
+        const data = response.data?.data || response.data || []
+        clientsList.value = (Array.isArray(data) ? data : []).filter(c => c?.id !== props.lead?.id)
+    } catch (error) {
+        console.error('Error fetching clients:', error)
+    } finally {
+        loadingClients.value = false
+    }
+}
+
+const clientName = (c) =>
+    c?.name || c?.lead_name || `${c?.first_name || ''} ${c?.last_name || ''}`.trim() || 'Unnamed client'
+const clientPhone = (c) => c?.work_phone || c?.phone || ''
+const clientInitials = (c) => {
+    const parts = clientName(c).split(/\s+/).filter(Boolean)
+    return ((parts[0]?.[0] || '') + (parts[1]?.[0] || '')).toUpperCase() || '?'
+}
+const phoneDigits = (value) => {
+    let digits = String(value ?? '').replace(/\D/g, '')
+    if (digits.startsWith('00')) digits = digits.slice(2)
+    return digits
+}
+const phoneNeedles = (value) => {
+    const digits = phoneDigits(value)
+    if (digits.length < 3) return []
+    const needles = [digits]
+    if (digits.startsWith('971') && digits.length > 3) needles.push(digits.slice(3))
+    if (digits.startsWith('0') && digits.length > 1) needles.push(digits.slice(1))
+    return needles.filter(n => n.length >= 3)
+}
+const phoneHits = (stored, query) => {
+    const haystack = phoneDigits(stored)
+    if (haystack.length < 3) return false
+    const local = haystack.startsWith('971') ? haystack.slice(3) : haystack
+    return phoneNeedles(query).some(n => haystack.includes(n) || local.includes(n))
+}
+const clientPhoneFields = (c) => [clientPhone(c), c?.work_phone_2].filter(Boolean)
+const matchedClientPhone = (c) =>
+    clientPhoneFields(c).find(p => phoneHits(p, clientPhoneQuery.value)) || clientPhone(c)
+const phoneMatches = computed(() => {
+    const query = clientPhoneQuery.value
+    if (phoneNeedles(query).length === 0) return []
+    return clientsList.value
+        .filter(c => clientPhoneFields(c).some(p => phoneHits(p, query)))
+        .slice(0, 6)
+})
+const showNoPhoneMatches = computed(() =>
+    !loadingClients.value && phoneNeedles(clientPhoneQuery.value).length > 0 && phoneMatches.value.length === 0
+)
+
+function pickClient(client) {
+    pickedClient.value = client
+    clientPhoneQuery.value = ''
+}
+
+function setReferralType(type) {
+    sourceForm.value.referral_type = type
+    sourceError.value = ''
+    if (type === 'existing') fetchClients()
+}
+
+function startSourceEdit() {
+    const lead = props.lead || {}
+    const isExisting = !!lead.is_existing_client_referral
+    sourceForm.value = {
+        lead_source: isReferralValue(lead.lead_source) ? 'referral' : (lead.lead_source || ''),
+        referral_type: isReferralValue(lead.lead_source) ? (isExisting ? 'existing' : 'other') : null,
+        source_client_name: isExisting ? '' : (lead.source_client_name || ''),
+        source_client_phone: isExisting ? '' : (lead.source_client_phone || ''),
+    }
+    const referrerId = String(lead.source_relation || '').split(':')[1]
+    pickedClient.value = isExisting && referrerId
+        ? { id: Number(referrerId), name: lead.source_client_name || '', work_phone: lead.source_client_phone || '' }
+        : null
+    clientPhoneQuery.value = ''
+    sourceError.value = ''
+    editingSource.value = true
+    fetchSources()
+    if (isExisting) fetchClients()
+}
+
+function cancelSourceEdit() {
+    editingSource.value = false
+    sourceError.value = ''
+}
+
+watch(() => sourceForm.value.lead_source, () => { sourceError.value = '' })
+watch(() => props.lead?.id, () => { editingSource.value = false })
+
+async function saveSource() {
+    const f = sourceForm.value
+    if (!f.lead_source) {
+        sourceError.value = 'Please select a source'
+        return
+    }
+    const payload = { lead_source: f.lead_source }
+    if (f.lead_source === 'referral') {
+        if (!f.referral_type) {
+            sourceError.value = 'Please choose who referred this lead'
+            return
+        }
+        payload.referral_type = f.referral_type
+        if (f.referral_type === 'existing') {
+            if (!pickedClient.value?.id) {
+                sourceError.value = 'Please select the referring client'
+                return
+            }
+            payload.source_client_id = pickedClient.value.id
+        } else {
+            if (!f.source_client_name?.trim()) {
+                sourceError.value = 'Referrer name is required'
+                return
+            }
+            if (!f.source_client_phone || !isNonEmptyPhoneValid(f.source_client_phone)) {
+                sourceError.value = 'Enter a valid referrer phone'
+                return
+            }
+            payload.source_client_name = f.source_client_name.trim()
+            payload.source_client_phone = f.source_client_phone
+        }
+    }
+
+    savingSource.value = true
+    sourceError.value = ''
+    try {
+        const response = await api.patch(`/leads/${props.lead.id}/source`, payload)
+        const data = response.data?.data || {}
+        emit('source-updated', data)
+        editingSource.value = false
+        window.$showNotification?.('Lead source updated', 'success')
+    } catch (error) {
+        const errors = error?.response?.data?.errors
+        sourceError.value = (errors && Object.values(errors)[0]?.[0])
+            || error?.response?.data?.message
+            || 'Could not update the source'
+    } finally {
+        savingSource.value = false
+    }
+}
 
 const showProfilePopup = ref(false)
 const profileUserId = ref(null)
@@ -461,6 +809,412 @@ const showCreatorCard = ref(false)
 
 .radius-12 {
     border-radius: 12px;
+}
+
+/* ---- Source edit (matches EditLead .info-section.section-highlight) ---- */
+.lead-created-row-source {
+    align-items: center;
+}
+
+.lcs-edit-btn {
+    margin-left: 6px;
+    width: 22px;
+    height: 22px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--color-primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background 0.15s ease;
+}
+
+.lcs-edit-btn:hover {
+    background: rgba(var(--color-primary-rgb), 0.08);
+}
+
+.lcs-section {
+    border-radius: 14px;
+    padding: 12px 14px;
+    animation: lcs-highlight-pulse 0.5s ease-in-out 3;
+    border: 2px solid var(--color-primary);
+    background: linear-gradient(90deg, #FFF8E7, #FFFFFF);
+    box-shadow: 0 0 0 2px rgba(250, 163, 0, 0.2);
+    transition: all 0.3s ease;
+    font-family: 'Montserrat';
+}
+
+@keyframes lcs-highlight-pulse {
+    0% { border-color: var(--color-primary); box-shadow: 0 0 0 0 rgba(250, 163, 0, 0.4); }
+    50% { border-color: #FFD700; box-shadow: 0 0 0 4px rgba(250, 163, 0, 0.2); }
+    100% { border-color: var(--color-primary); box-shadow: 0 0 0 0 rgba(250, 163, 0, 0); }
+}
+
+.lcs-section-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: #0f172a;
+    margin-bottom: 8px;
+}
+
+.lcs-group {
+    margin-bottom: 12px;
+}
+
+.lcs-label {
+    display: block;
+    font-size: 12px;
+    font-weight: 300;
+    color: #666666;
+    margin-top: 5px;
+    margin-bottom: 5px;
+    line-height: 10px;
+}
+
+.lcs-select {
+    font-family: 'Montserrat';
+}
+
+.lcs-select :deep(.vs__dropdown-toggle) {
+    min-height: 42px;
+    height: 42px;
+    border-radius: 10px;
+    border: 1px solid #E2E8F0;
+    background: #fff;
+    padding: 0 8px;
+    display: flex;
+    align-items: center;
+}
+
+.lcs-select :deep(.vs__selected-options) {
+    flex-wrap: nowrap;
+    overflow: hidden;
+    align-items: center;
+}
+
+.lcs-select :deep(.vs__selected),
+.lcs-select :deep(.vs__search) {
+    font-size: 13px;
+    color: #64748B;
+    margin: 0;
+    padding: 0 4px;
+}
+
+.lcs-select :deep(.vs__dropdown-menu) {
+    z-index: 3100;
+    max-height: 240px;
+    border-radius: 10px;
+    border: 1px solid #E2E8F0;
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.1);
+}
+
+.lcs-select :deep(.vs__dropdown-option) {
+    font-size: 13px;
+    padding: 8px 12px;
+}
+
+.lcs-select :deep(.vs__dropdown-option--highlight) {
+    background: rgba(var(--color-primary-rgb), 0.1);
+    color: var(--color-primary);
+}
+
+.lcs-select__chevron {
+    font-size: 16px;
+    color: #64748B;
+}
+
+.lcs-input,
+.lcs-section :deep(.lcs-input) {
+    height: 42px;
+    border-radius: 10px;
+    border: 1px solid #E2E8F0;
+    font-size: 13px;
+    color: #000;
+    font-family: 'Montserrat';
+}
+
+/* Referral panel — same as CreateLeadModal */
+.referral-panel {
+    margin-bottom: 12px;
+    padding: 12px;
+    border-radius: 14px;
+    background: #ffffff;
+    border: 1px solid #eadff3;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.referral-panel__head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.referral-panel__icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    background: #f6f0fa;
+    color: var(--color-primary);
+    font-size: 16px;
+}
+
+.referral-panel__title {
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.2;
+    color: #0B0736;
+}
+
+.referral-panel__hint {
+    margin-top: 1px;
+    font-size: 12px;
+    line-height: 1.3;
+    color: #64748b;
+}
+
+.referral-types {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+.referral-type {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 0 12px;
+    border-radius: 10px;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    color: #334155;
+    font-family: 'Montserrat';
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.referral-type iconify-icon {
+    font-size: 15px;
+}
+
+.referral-type.is-active {
+    background: #f6f0fa;
+    border-color: var(--color-primary);
+    color: #5b2d6e;
+    box-shadow: inset 0 0 0 1px var(--color-primary);
+}
+
+.referral-fields {
+    margin-top: 12px;
+}
+
+.referral-search__box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 42px;
+    padding: 0 12px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #fff;
+}
+
+.referral-search__box:focus-within {
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px rgba(var(--color-primary-rgb), 0.12);
+}
+
+.referral-search__icon {
+    color: #94a3b8;
+    font-size: 16px;
+    flex-shrink: 0;
+}
+
+.referral-search__input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    border: 0;
+    outline: none;
+    background: transparent;
+    font-family: 'Montserrat';
+    font-size: 13px;
+    color: #0B0736;
+}
+
+.referral-search__input::placeholder {
+    color: #94a3b8;
+}
+
+.referral-search__loading,
+.referral-search__status {
+    margin: 6px 2px 0;
+    font-size: 12px;
+    line-height: 1.4;
+    color: #64748b;
+}
+
+.referral-search__loading {
+    margin: 0;
+    color: var(--color-primary);
+    font-weight: 600;
+}
+
+.referral-results {
+    margin-top: 6px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    overflow: hidden;
+    background: #fff;
+}
+
+.referral-result {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 12px;
+    border: 0;
+    border-bottom: 1px solid #f1f5f9;
+    background: #fff;
+    cursor: pointer;
+    text-align: left;
+}
+
+.referral-result:last-child {
+    border-bottom: 0;
+}
+
+.referral-result:hover {
+    background: #faf7fc;
+}
+
+.referral-result__name {
+    font-size: 13px;
+    font-weight: 600;
+    color: #0B0736;
+}
+
+.referral-result__phone {
+    font-size: 12px;
+    color: #64748b;
+    white-space: nowrap;
+}
+
+.referral-picked {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 42px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid #eadff3;
+    background: #faf7fc;
+}
+
+.referral-picked__avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    background: var(--gradient-primary);
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.referral-picked__meta {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+}
+
+.referral-picked__meta strong {
+    font-size: 13px;
+    color: #0B0736;
+    line-height: 1.2;
+}
+
+.referral-picked__meta span {
+    font-size: 12px;
+    color: #64748b;
+    line-height: 1.2;
+}
+
+.referral-picked__clear {
+    margin-left: auto;
+    border: 0;
+    background: transparent;
+    color: var(--color-primary);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    padding: 4px 6px;
+}
+
+.referral-other-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-top: 12px;
+}
+
+.referral-other-grid :deep(.crm-phone-input),
+.referral-other-grid :deep(.vue-tel-input) {
+    width: 100%;
+}
+
+.lcs-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 4px;
+}
+
+.lcs-btn {
+    height: 36px;
+    padding: 0 16px;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    background: #fff;
+    font-family: 'Montserrat';
+    font-size: 13px;
+    font-weight: 600;
+    color: #475569;
+    cursor: pointer;
+}
+
+.lcs-btn--primary {
+    border-color: transparent;
+    background: var(--gradient-primary, var(--color-primary));
+    color: #fff;
+}
+
+.lcs-btn:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+@media (max-width: 768px) {
+    .referral-types,
+    .referral-other-grid {
+        grid-template-columns: 1fr;
+    }
 }
 
 @media (max-width: 768px) {

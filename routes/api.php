@@ -952,6 +952,7 @@ Route::apiResource('leads', LeadController::class)->middleware('log.usage');
 Route::get('leads/get/duplicate/{lead_id}',[LeadController::class,'getDuplicate']);
 Route::post('/leads/{lead}/change-stage', [LeadController::class, 'changeStage']);
 Route::patch('/leads/{lead}/name', [LeadController::class, 'updateName']);
+Route::patch('/leads/{lead}/source', [LeadController::class, 'updateSource']);
 Route::post('/leads/{lead}/assign-responsible-person', [LeadController::class, 'assignResponsiblePerson']);
 Route::post('/leads/bulk-change-source', [LeadController::class, 'bulkChangeSource']);
 Route::get('/push-subscriptions/config', [PushSubscriptionController::class, 'config']);
