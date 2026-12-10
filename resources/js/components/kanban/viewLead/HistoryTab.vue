@@ -409,7 +409,8 @@ const getActionLabel = (action) => {
         'merged': 'Leads Merged',
         'merged_into': 'Merged Into Lead',
         'broker_changed': 'Broker Label Changed',
-        'archived': 'Lead Archived'
+        'archived': 'Lead Archived',
+        'stage_cleanup': 'Stage Cleanup'
     }
     return labels[action] || action
 }
@@ -609,7 +610,8 @@ const transformHistoryEntry = (entry) => {
         'merged': 'Leads Merged',
         'merged_into': 'Merged Into Lead',
         'broker_changed': 'Broker Label Changed',
-        'archived': 'Lead Archived'
+        'archived': 'Lead Archived',
+        'stage_cleanup': 'Stage Cleanup'
     }
     const isMergeEvent = eventType === 'merged' || eventType === 'merged_into'
     const fieldLabels = {
@@ -676,6 +678,13 @@ const transformHistoryEntry = (entry) => {
                 ? `Entered the Lead Pool ${escapeHtml(changes.lead_pool_visits ?? 6)} times`
                 : 'Lead Pool visits / no-answer limit'
             changesHtml = `<span class="change-old">${escapeHtml(changes.old_stage || '—')}</span> <span class="change-arrow">→</span> <span class="change-new">Archived</span> <small class="text-muted">(${why})</small>`
+        } else if (changes.action === 'stage_cleanup') {
+            // leads:clear-unqualified — system clean-up, Unqualified returned to the Lead Pool.
+            const why = changes.reason === 'unqualified_cleanup'
+                ? 'Unqualified stage cleared — returned to Lead Pool for re-qualification'
+                : 'Stage clean-up'
+            const status = changes.unqualified_status ? ` · previous status: ${escapeHtml(changes.unqualified_status)}` : ''
+            changesHtml = `<span class="change-old">${escapeHtml(changes.old_stage || '—')}</span> <span class="change-arrow">→</span> <span class="change-new">${escapeHtml(changes.new_stage || '—')}</span> <span class="change-tag">System</span> <small class="text-muted">(${why}${status})</small>`
         } else if (changes.old_stage && changes.new_stage) {
             changesHtml = `<span class="change-old">${changes.old_stage}</span> <span class="change-arrow">→</span> <span class="change-new">${changes.new_stage}</span>`
             count = 3
