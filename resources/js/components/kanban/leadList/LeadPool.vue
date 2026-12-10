@@ -1629,6 +1629,17 @@ defineExpose({
     align-items: flex-start;
 }
 
+/* Name keeps at least ~120px; badges (Broker, Unqualified, Blacklisted…) wrap to a
+   second row instead of squeezing the name to one letter. */
+.lead-pool-wrapper .task-header {
+    flex-wrap: wrap;
+    row-gap: 6px;
+    justify-content: flex-start !important;
+}
+.lead-pool-wrapper .task-header > .task-title {
+    flex: 1 1 120px;
+}
+
 .lead-pool-wrapper .info-label {
     color: #979797;
     font-weight: 500;
