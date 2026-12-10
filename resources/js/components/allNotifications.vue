@@ -88,15 +88,15 @@
           <p class="state-text mt-2">Loading notifications...</p>
         </div>
 
-        <div v-else-if="filteredNotifications.length === 0" class="state-block">
+        <div v-else-if="notifications.length === 0" class="state-block">
           <iconify-icon icon="solar:bell-off-outline" class="state-icon"></iconify-icon>
           <h6 class="state-title mb-1">No matching notifications</h6>
           <p class="state-text mb-0">Try changing filters or search terms.</p>
         </div>
 
-        <div v-else class="notifications-grid">
+        <div v-else class="notifications-grid" :class="{ 'is-refreshing': refreshing }">
           <article
-            v-for="notification in paginatedNotifications"
+            v-for="notification in notifications"
             :key="notification.id"
             class="notification-card"
             :class="{ unread: !notification.read_at }"
@@ -148,7 +148,7 @@
         <button
           type="button"
           class="btn-compact btn-compact-outline"
-          :disabled="uiPage <= 1 || loading"
+          :disabled="uiPage <= 1 || busy"
           @click="changePage(uiPage - 1)"
         >
           Previous
@@ -160,7 +160,7 @@
           type="button"
           class="page-btn"
           :class="{ active: page === uiPage }"
-          :disabled="loading"
+          :disabled="busy"
           @click="changePage(page)"
         >
           {{ page }}
@@ -169,11 +169,13 @@
         <button
           type="button"
           class="btn-compact btn-compact-outline"
-          :disabled="uiPage >= totalPages || loading"
+          :disabled="uiPage >= totalPages || busy"
           @click="changePage(uiPage + 1)"
         >
           Next
         </button>
+
+        <span class="page-count">Page {{ uiPage }} of {{ totalPages }}</span>
       </div>
     </section>
   </div>
@@ -190,73 +192,50 @@ export default {
   name: 'AllNotifications',
   data() {
     return {
+      // Only the current page — filtering and paging happen on the server.
       notifications: [],
-      loading: false,
-      loadingMore: false,
-      currentPage: 1,
-      lastPage: 1,
-      hasMore: false,
+      loading: false, // first load: full spinner
+      refreshing: false, // later loads: keep the cards, dim them
       uiPage: 1,
+      lastPage: 1,
       pageSize: 12,
       unreadCount: 0,
       totalCount: 0,
+      types: [],
       searchQuery: '',
       activeFeedTab: 'all',
       activeTypeFilter: 'all',
       apiBaseUrl: getApiBaseUrl(),
+      requestSeq: 0,
+      searchTimer: null,
     }
   },
   mounted() {
     this.fetchNotifications()
   },
+  beforeUnmount() {
+    clearTimeout(this.searchTimer)
+  },
   computed: {
-    notificationTypeChips() {
-      const unique = new Map()
-      this.notifications.forEach((n) => {
-        const key = this.getTypeKey(n)
-        if (!unique.has(key)) unique.set(key, this.getTypeLabel(key))
-      })
-      const chips = [{ id: 'all', label: 'All Types' }]
-      unique.forEach((label, id) => chips.push({ id, label }))
-      return chips.slice(0, 8)
+    busy() {
+      return this.loading || this.refreshing
     },
-    filteredNotifications() {
-      let list = Array.isArray(this.notifications) ? [...this.notifications] : []
-
-      if (this.activeFeedTab === 'unread') {
-        list = list.filter((n) => !n.read_at)
+    notificationTypeChips() {
+      const chips = [{ id: 'all', label: 'All Types' }]
+      this.types.forEach((t) => chips.push({ id: t.key, label: this.getTypeLabel(t.key) }))
+      // Keep the selected chip visible even if it dropped out of the top 8.
+      if (this.activeTypeFilter !== 'all' && !chips.some((c) => c.id === this.activeTypeFilter)) {
+        chips.push({ id: this.activeTypeFilter, label: this.getTypeLabel(this.activeTypeFilter) })
       }
-      if (this.activeTypeFilter !== 'all') {
-        list = list.filter((n) => this.getTypeKey(n) === this.activeTypeFilter)
-      }
-
-      const query = String(this.searchQuery || '').trim().toLowerCase()
-      if (!query) return list
-
-      return list.filter((n) => {
-        const text = [
-          this.getMessage(n),
-          this.getResponsibleName(n),
-          this.getTypeLabel(this.getTypeKey(n)),
-        ]
-          .join(' ')
-          .toLowerCase()
-        return text.includes(query)
-      })
+      return chips
     },
     totalPages() {
-      const total = this.filteredNotifications.length
-      return Math.max(1, Math.ceil(total / this.pageSize))
-    },
-    paginatedNotifications() {
-      const start = (this.uiPage - 1) * this.pageSize
-      const end = start + this.pageSize
-      return this.filteredNotifications.slice(start, end)
+      return Math.max(1, this.lastPage)
     },
     paginationPages() {
-      const total = this.totalPages || 1
-      const current = this.uiPage || 1
-      const start = Math.max(1, current - 2)
+      const total = this.totalPages
+      const current = this.uiPage
+      const start = Math.max(1, Math.min(current - 2, total - 4))
       const end = Math.min(total, start + 4)
       const pages = []
       for (let i = start; i <= end; i += 1) pages.push(i)
@@ -265,31 +244,38 @@ export default {
   },
   watch: {
     searchQuery() {
-      this.uiPage = 1
+      clearTimeout(this.searchTimer)
+      this.searchTimer = setTimeout(() => this.fetchNotifications(1), 350)
     },
     activeFeedTab() {
-      this.uiPage = 1
+      this.fetchNotifications(1)
     },
     activeTypeFilter() {
-      this.uiPage = 1
-    },
-    notifications() {
-      if (this.uiPage > this.totalPages) {
-        this.uiPage = this.totalPages
-      }
+      this.fetchNotifications(1)
     },
   },
   methods: {
-    async fetchNotifications(page = 1) {
+    async fetchNotifications(page = this.uiPage) {
+      const seq = ++this.requestSeq
+      const firstLoad = this.notifications.length === 0 && this.totalCount === 0
+      this.loading = firstLoad
+      this.refreshing = !firstLoad
+
       try {
-        this.loading = page === 1
+        const params = new URLSearchParams({ page: String(page), per_page: String(this.pageSize) })
+        if (this.activeFeedTab === 'unread') params.set('unread', '1')
+        if (this.activeTypeFilter !== 'all') params.set('type_key', this.activeTypeFilter)
+        const q = String(this.searchQuery || '').trim()
+        if (q) params.set('q', q)
+
         const token = localStorage.getItem('token') || sessionStorage.getItem('token')
-        const response = await fetch(`${this.apiBaseUrl}/auth/notifications?page=${page}`, {
+        const response = await fetch(`${this.apiBaseUrl}/auth/notifications?${params}`, {
           headers: {
             Authorization: `Bearer ${token}`,
             Accept: 'application/json',
           },
         })
+        if (seq !== this.requestSeq) return // a newer request replaced this one
 
         if (!response.ok) {
           this.$showNotification?.('Failed to load notifications', 'error')
@@ -297,36 +283,40 @@ export default {
         }
 
         const data = await response.json()
-        const notificationsData = Array.isArray(data?.data)
-          ? data.data
-          : Array.isArray(data)
-            ? data
-            : Array.isArray(data?.notifications)
-              ? data.notifications
-              : []
+        if (seq !== this.requestSeq) return
+        const meta = data?.meta || {}
 
-        this.notifications = notificationsData
+        // Page past the end (e.g. last item on the last page was deleted) → go to the real last page.
+        if (Array.isArray(data?.data) && data.data.length === 0 && page > 1 && meta.last_page && page > meta.last_page) {
+          this.fetchNotifications(meta.last_page)
+          return
+        }
 
-        const localUnread = this.notifications.filter((n) => !n.read_at).length
-        this.currentPage = data.meta?.current_page || page
-        this.lastPage = data.meta?.last_page || 1
-        this.hasMore = this.currentPage < this.lastPage
-        this.unreadCount = data.meta?.unread_count ?? localUnread
-        this.totalCount = data.meta?.total ?? this.notifications.length
+        this.notifications = Array.isArray(data?.data) ? data.data : []
+        this.uiPage = meta.current_page || page
+        this.lastPage = meta.last_page || 1
+        this.unreadCount = meta.unread_count ?? 0
+        this.totalCount = meta.all_total ?? meta.total ?? this.notifications.length
+        if (Array.isArray(meta.types)) this.types = meta.types
       } catch (error) {
-        this.$showNotification?.('Network error while loading notifications', 'error')
+        if (seq === this.requestSeq) {
+          this.$showNotification?.('Network error while loading notifications', 'error')
+        }
       } finally {
-        this.loading = false
+        if (seq === this.requestSeq) {
+          this.loading = false
+          this.refreshing = false
+        }
       }
     },
 
     changePage(page) {
-      if (page < 1 || page > this.totalPages || page === this.uiPage) return
-      this.uiPage = page
+      if (page < 1 || page > this.totalPages || page === this.uiPage || this.busy) return
+      this.fetchNotifications(page)
     },
 
     async refreshNotifications() {
-      await this.fetchNotifications(1)
+      await this.fetchNotifications(this.uiPage)
       this.$showNotification?.('Notifications refreshed', 'success')
     },
 
@@ -374,6 +364,8 @@ export default {
           n.read_at = n.read_at || new Date().toISOString()
         })
         this.unreadCount = 0
+        // Unread tab is now empty on the server too.
+        if (this.activeFeedTab === 'unread') this.fetchNotifications(1)
       } catch {
         this.$showNotification?.('Error marking all notifications as read', 'error')
       }
@@ -394,12 +386,9 @@ export default {
           this.$showNotification?.('Failed to delete notification', 'error')
           return
         }
-        const notification = this.notifications.find((n) => n.id === id)
-        if (notification && !notification.read_at) {
-          this.unreadCount = Math.max(0, this.unreadCount - 1)
-        }
         this.notifications = this.notifications.filter((n) => n.id !== id)
-        this.totalCount = Math.max(0, this.totalCount - 1)
+        // Reload this page so the next page's first item moves up and counts stay exact.
+        this.fetchNotifications(this.uiPage)
       } catch {
         this.$showNotification?.('Error deleting notification', 'error')
       }
@@ -883,6 +872,17 @@ export default {
   background: #0f172a;
   border-color: #0f172a;
   color: #fff;
+}
+
+.page-count {
+  font-size: 11px;
+  color: #64748b;
+}
+
+.notifications-grid.is-refreshing {
+  opacity: 0.55;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
 }
 
 @media (max-width: 768px) {

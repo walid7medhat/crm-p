@@ -30,9 +30,10 @@
         </header>
 
         <div class="dropdown-list scroll-sm">
-          <div v-if="notifications.length === 0" class="empty-state">No notifications yet</div>
+          <div v-if="loading" class="empty-state">Loading…</div>
+          <div v-else-if="notifications.length === 0" class="empty-state">No notifications yet</div>
           <article
-            v-for="notification in notifications.slice(0, 10)"
+            v-for="notification in notifications"
             :key="notification.id"
             class="dropdown-item"
             :class="{ unread: !notification.read_at }"
@@ -46,7 +47,7 @@
         <footer class="dropdown-foot">
           <MobilePushToggle />
           <router-link to="/notifications" class="foot-link" @click="showDropdown = false">
-            Open notifications page
+            Show more
           </router-link>
         </footer>
       </section>
@@ -72,12 +73,15 @@ function getApiBaseUrl() {
   return String(base).replace(/\/$/, '')
 }
 
+const DROPDOWN_LIMIT = 10
+
 export default {
   name: 'NotificationBell',
   components: { MobilePushToggle },
   data() {
     return {
       notifications: [],
+      loading: false,
       unreadCount: 0,
       showDropdown: false,
       userId: null,
@@ -130,7 +134,12 @@ export default {
     },
     toggleNotifications() {
       this.showDropdown = !this.showDropdown
-      if (this.showDropdown) this.fetchNotifications()
+      if (this.showDropdown) {
+        // Show the last list instantly; refresh it and the badge in the background.
+        this.loading = this.notifications.length === 0
+        this.fetchNotifications()
+        this.fetchUnreadCount()
+      }
     },
     handleClickOutside(event) {
       if (!this.showDropdown) return
@@ -155,15 +164,17 @@ export default {
     async fetchNotifications() {
       try {
         const token = localStorage.getItem('token') || sessionStorage.getItem('token')
-        const response = await fetch(`${getApiBaseUrl()}/auth/notifications`, {
+        // Latest few only — the full history lives on /notifications.
+        const response = await fetch(`${getApiBaseUrl()}/auth/notifications?limit=${DROPDOWN_LIMIT}`, {
           headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
         })
         if (!response.ok) return
         const data = await response.json()
         this.notifications = data.data || []
-        this.unreadCount = this.notifications.filter((n) => !n.read_at).length
       } catch (e) {
         console.error('Notification fetch failed', e)
+      } finally {
+        this.loading = false
       }
     },
     getMessage(notification) {

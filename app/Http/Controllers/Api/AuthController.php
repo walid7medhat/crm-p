@@ -406,11 +406,21 @@ public function updateLocation(Request $request, LocationTrackingService $tracki
             ], 'Notifications retrieved successfully');
         }
 
+        // Notifications page: one page at a time, filtered on the server (?page=).
+        if ($request->filled('page')) {
+            return $this->paginatedNotifications($user, $request);
+        }
+
         $notificationsQuery = $user->notifications()->orderBy('created_at', 'desc');
 
         // Birthday popup asks for one type instead of the full history.
         if ($request->filled('type')) {
             $notificationsQuery->where('type', (string) $request->query('type'));
+        }
+
+        // Bell dropdown asks for the latest few only (?limit=10); no limit = full list.
+        if ($request->filled('limit')) {
+            $notificationsQuery->limit(max(1, min(50, $request->integer('limit'))));
         }
 
         $notifications = $notificationsQuery->get();
@@ -424,6 +434,79 @@ public function updateLocation(Request $request, LocationTrackingService $tracki
         return ApiResponse::error('Failed to retrieve notifications: ' . $e->getMessage());
     }
 }
+
+/**
+ * Type key the notifications page groups by: data.notification_type when set,
+ * otherwise the notification class (same rule as allNotifications.vue getTypeKey()).
+ */
+private const NOTIFICATION_TYPE_KEY_SQL = "COALESCE(JSON_UNQUOTE(JSON_EXTRACT(data, '$.notification_type')), type)";
+
+/**
+ * Notifications page. Query: page, per_page (≤50, default 12), unread=1,
+ * type_key, q (searches message/title/body, person names and the type).
+ * meta: current_page, last_page, per_page, total (after filters),
+ * all_total, unread_count, types [{key, count}] (8 most common).
+ */
+private function paginatedNotifications(User $user, Request $request): JsonResponse
+{
+    $perPage = max(1, min(50, $request->integer('per_page', 12)));
+    $typeKeySql = self::NOTIFICATION_TYPE_KEY_SQL;
+
+    $query = $user->notifications()->orderBy('created_at', 'desc');
+
+    if ($request->boolean('unread')) {
+        $query->whereNull('read_at');
+    }
+
+    if ($request->filled('type_key') && $request->query('type_key') !== 'all') {
+        $query->whereRaw("{$typeKeySql} = ?", [(string) $request->query('type_key')]);
+    }
+
+    $search = trim((string) $request->query('q', ''));
+    if ($search !== '') {
+        $like = '%'.addcslashes($search, '%_\\').'%';
+        $compactLike = '%'.addcslashes(str_replace(' ', '', $search), '%_\\').'%';
+        $fields = ['message', 'title', 'body', 'responsible_person_name', 'responsible_person', 'user_name', 'assigned_to_name', 'agent_name'];
+        $searchable = 'CONCAT_WS(\' \', '.implode(', ', array_map(
+            fn ($f) => "JSON_UNQUOTE(JSON_EXTRACT(data, '$.{$f}'))",
+            $fields
+        )).')';
+
+        $query->where(function ($q) use ($searchable, $typeKeySql, $like, $compactLike) {
+            $q->whereRaw("{$searchable} LIKE ?", [$like])
+                // "lead updated" matches App\Notifications\LeadUpdatedNotification.
+                ->orWhereRaw("{$typeKeySql} LIKE ?", [$compactLike]);
+        });
+    }
+
+    $page = $query->paginate($perPage, ['*'], 'page', max(1, $request->integer('page', 1)));
+
+    $types = $user->notifications()
+        ->reorder()
+        ->selectRaw("{$typeKeySql} AS type_key, COUNT(*) AS total")
+        ->groupBy('type_key')
+        ->orderByDesc('total')
+        ->limit(8)
+        ->get()
+        ->map(fn ($row) => ['key' => (string) $row->type_key, 'count' => (int) $row->total])
+        ->values();
+
+    return ApiResponse::success(
+        NotificationResource::collection($page->getCollection()),
+        'Notifications retrieved successfully',
+        200,
+        [
+            'current_page' => $page->currentPage(),
+            'last_page' => $page->lastPage(),
+            'per_page' => $page->perPage(),
+            'total' => $page->total(),
+            'all_total' => $user->notifications()->count(),
+            'unread_count' => $user->unreadNotifications()->count(),
+            'types' => $types,
+        ]
+    );
+}
+
 public function markAllNotificationsAsRead(): JsonResponse
 {
     try {
