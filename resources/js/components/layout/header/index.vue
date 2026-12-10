@@ -1610,6 +1610,7 @@ const settingsSidebarSections = computed(() => {
     system.push({ path: '/system-overview', label: 'System Map', iconSrc: dashboardIcon.value });
   }
   if (isSuperAdmin.value) {
+    system.push({ path: '/osint-search', label: 'OSINT Search', icon: 'lucide:scan-search' });
     system.push({ path: '/settings/qr-card', label: 'QR Card', icon: 'lucide:qr-code' });
     system.push({ path: '/system-explorer', label: 'System Explorer', icon: 'lucide:map' });
     system.push({ path: '/logs', label: 'Logs', icon: 'lucide:scroll-text' });

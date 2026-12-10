@@ -110,6 +110,20 @@ class AppServiceProvider extends ServiceProvider
             ];
         });
 
+        // OSINT Search: a few Sherlock runs per super admin. Polling uses its own bucket.
+        \Illuminate\Support\Facades\RateLimiter::for('osint-search', function (\Illuminate\Http\Request $request) {
+            $id = $request->user()?->id ?? $request->ip();
+
+            return [
+                \Illuminate\Cache\RateLimiting\Limit::perMinutes(10, 5)->by('osint-search:'.$id),
+                \Illuminate\Cache\RateLimiting\Limit::perDay(20)->by('osint-search-day:'.$id),
+            ];
+        });
+        \Illuminate\Support\Facades\RateLimiter::for('osint-poll', function (\Illuminate\Http\Request $request) {
+            return \Illuminate\Cache\RateLimiting\Limit::perMinute(120)
+                ->by('osint-poll:'.($request->user()?->id ?? $request->ip()));
+        });
+
         // Forgot-password: stricter — email sending cost + enumeration resistance.
         \Illuminate\Support\Facades\RateLimiter::for('auth-forgot-password', function (\Illuminate\Http\Request $request) {
             $email = strtolower(trim((string) $request->input('email', '')));

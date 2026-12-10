@@ -885,6 +885,17 @@ Route::middleware(['jwt.auth'])->group(function () {
 
         // Request Monitor: live traffic from the access log + board timings (read-only).
         Route::get('/admin/request-monitor', [\App\Http\Controllers\Api\Admin\RequestMonitorController::class, 'index']);
+
+        // OSINT Search (Sherlock). Public profile URLs only. super_admin on this group and again in the controller.
+        Route::get('/admin/osint-searches/availability', [\App\Http\Controllers\Api\Admin\OsintSearchController::class, 'availability'])
+            ->middleware('throttle:osint-poll');
+        Route::get('/admin/osint-searches', [\App\Http\Controllers\Api\Admin\OsintSearchController::class, 'index'])
+            ->middleware('throttle:osint-poll');
+        Route::post('/admin/osint-searches', [\App\Http\Controllers\Api\Admin\OsintSearchController::class, 'store'])
+            ->middleware('throttle:osint-search');
+        Route::get('/admin/osint-searches/{osintSearch}', [\App\Http\Controllers\Api\Admin\OsintSearchController::class, 'show'])
+            ->whereNumber('osintSearch')
+            ->middleware('throttle:osint-poll');
     });
 
      // User routes

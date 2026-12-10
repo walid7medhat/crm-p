@@ -119,6 +119,7 @@ const LISTINGS_PREFIXES = [
 ];
 
 const SETTINGS_PREFIXES = [
+  '/osint-search',
   '/logs',
   '/settings/maintenance',
   '/system-overview',
@@ -372,7 +373,7 @@ export function buildHeaderTabs(module, ctx = {}, crmSection = null) {
         label: 'System & Logs',
         type: 'route',
         path: '/system-overview',
-        matchPaths: ['/system-overview', '/system-explorer', '/logs', '/agent-performance', '/attendance-monthly-reports', '/project-map', '/import-pitrix', '/area-coordinates'],
+        matchPaths: ['/system-overview', '/system-explorer', '/logs', '/osint-search', '/agent-performance', '/attendance-monthly-reports', '/project-map', '/import-pitrix', '/area-coordinates'],
       });
     }
 
