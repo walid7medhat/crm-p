@@ -36,15 +36,26 @@ class ClearUnqualifiedStageCommand extends Command
         $from = DB::table('stages')->where('id', $fromId)->value('name') ?? 'Unqualified';
         $to = DB::table('stages')->where('id', $toId)->value('name') ?? 'Lead Pool';
 
-        $base = DB::table('leads')
+        $all = DB::table('leads')
             ->where('stage_id', $fromId)
             ->whereNull('deleted_at');
         if ($brand = $this->option('brand')) {
-            $base->where('brand_key', $brand);
+            $all->where('brand_key', $brand);
         }
 
+        // Merged leads keep their old stage but are hidden everywhere (Lead "notMerged" scope)
+        // and follow their primary lead: leave them alone.
+        $merged = (clone $all)->whereNotNull('merged_into_lead_id')->count();
+        $base = (clone $all)->whereNull('merged_into_lead_id');
+
         $total = (clone $base)->count();
+        $brokers = \App\Services\Leads\BrokerDetector::enabled()
+            ? (clone $base)->where('is_broker', true)->count()
+            : 0;
+
         $this->info("{$total} lead(s) in \"{$from}\"".($brand ? " (brand {$brand})" : '').'.');
+        $this->line("  · {$brokers} of them are brokers (hidden from the {$from} column, shown in the Lead Pool Broker tab) — they move too and stay in the Broker tab.");
+        $this->line("  · {$merged} merged lead(s) skipped (hidden, they follow their primary lead).");
 
         if ($total > 0) {
             $this->table(['Brand', 'Leads'], (clone $base)
