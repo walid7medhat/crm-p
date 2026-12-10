@@ -1320,8 +1320,18 @@
         v-model="showMergedModal"
         :lead-id="mergedModalLeadId"
         :trigger-element="mergedTrigger"
+        openable
         @hover-enter="cancelMergedClose"
         @hover-leave="mergedHoverLeave"
+        @open-lead="openMergedLeadView"
+    />
+    <!-- Click a lead in the merged popup → same read-only view as the lead modal's "Merged leads". -->
+    <MergedLeadViewModal
+        v-if="mergedViewChildId"
+        v-model="showMergedLeadView"
+        :parent-id="mergedViewParentId"
+        :merged-id="mergedViewChildId"
+        :elevated="canSeeDuplicates"
     />
     <LeadMergeModal
         v-if="showMergeModal"
@@ -1641,6 +1651,7 @@ const ConvertLeadModal = defineAsyncComponent(convertLeadModalLoader)
 const ProfilePopup = defineAsyncComponent(() => import('../shared/ProfilePopup.vue'))
 const LeadMergeModal = defineAsyncComponent(() => import('./LeadMergeModal.vue'))
 const MergedLeadsModal = defineAsyncComponent(() => import('./MergedLeadsModal.vue'))
+const MergedLeadViewModal = defineAsyncComponent(() => import('../viewLead/MergedLeadViewModal.vue'))
 import { useMergedLeadsPopover } from './composables/useMergedLeadsPopover.js'
 convertLeadModalLoader()
 
@@ -5626,6 +5637,17 @@ const {
     hoverLeave: mergedHoverLeave,
 } = useMergedLeadsPopover()
 
+// Merged popup row click → MergedLeadViewModal (as in MergedLeadsSection). The parent id is
+// kept here because the popup (and its lead id) closes when a row is opened.
+const showMergedLeadView = ref(false)
+const mergedViewParentId = ref(null)
+const mergedViewChildId = ref(null)
+function openMergedLeadView(item) {
+    if (!item?.id || !mergedModalLeadId.value) return
+    mergedViewParentId.value = Number(mergedModalLeadId.value)
+    mergedViewChildId.value = Number(item.id)
+    showMergedLeadView.value = true
+}
 
 const mergeLeadId = ref(null)
 // Always UAE time — the API sends UTC ("…Z"), and without a timeZone the browser
