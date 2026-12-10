@@ -907,7 +907,12 @@ public function activitiesWithTrashed()
     /**
      * Leads that get the "Blacklisted" label (same rule as blacklistDuplicateFlags): the lead is
      * blacklisted itself, or another unmerged lead with the same phone digits or email is
-     * (converted leads excluded there). Any branch. Blacklisted leads are few, so EXISTS is cheap.
+     * (converted leads excluded there). Any branch.
+     *
+     * Phone / email are matched against the blacklisted leads' phones / emails, read once,
+     * instead of a correlated EXISTS per row (phone OR email, email not indexed), which was
+     * too slow for the full Lead Pool tab counts. Same result: a lead matching only itself is
+     * blacklisted itself, which the first branch already covers.
      */
     public function scopeHasBlacklistDuplicate($query)
     {
@@ -920,7 +925,28 @@ public function activitiesWithTrashed()
         // NOT converted, written out (a plain NOT(...) would drop NULL status_lead / stage_id rows).
         $convertedStageIds = static::convertedStageIds();
 
-        // Not converted, and another blacklisted lead shares the phone digits or email.
+        // Blacklisted phones / emails, read once (blacklisted leads are few; status_lead is indexed).
+        $blacklisted = fn () => \Illuminate\Support\Facades\DB::table('leads')
+            ->where('status_lead', 'blacklist')
+            ->whereNull('merged_into_lead_id')
+            ->whereNull('deleted_at');
+        $phoneQuery = $blacklisted()->whereNotNull('work_phone_digits')->where('work_phone_digits', '!=', '')
+            ->distinct()->select('work_phone_digits');
+        $emailQuery = $blacklisted()->where('email', 'like', '%@%')
+            ->when($ignored !== [], fn ($q) => $q->whereNotIn('email', $ignored))
+            ->distinct()->select('email');
+        // Literal lists (fast lookups); above 5,000 values use the subqueries (bind-limit safe).
+        $phones = (clone $phoneQuery)->limit(5001)->pluck('work_phone_digits')->all();
+        $emails = (clone $emailQuery)->limit(5001)->pluck('email')->all();
+        if (count($phones) > 5000) {
+            $phones = $phoneQuery;
+        }
+        if (count($emails) > 5000) {
+            $emails = $emailQuery;
+        }
+
+        // Not converted, and a blacklisted lead shares the phone digits or email.
+        // whereNotNull on both sides keeps every branch TRUE/FALSE (never NULL) for whereNot().
         $duplicateOfBlacklisted = fn ($dup) => $dup
             ->whereNull("{$table}.converted_to_deal_id")
             ->whereNull("{$table}.converted_at")
@@ -928,23 +954,13 @@ public function activitiesWithTrashed()
             ->when($convertedStageIds !== [], fn ($q) => $q->where(fn ($s) => $s
                 ->whereNull("{$table}.stage_id")
                 ->orWhereNotIn("{$table}.stage_id", $convertedStageIds)))
-            ->whereExists(function ($sub) use ($table, $ignored) {
-                $sub->selectRaw('1')
-                    ->from("{$table} as bl")
-                    ->where('bl.status_lead', 'blacklist')
-                    ->whereNull('bl.merged_into_lead_id')
-                    ->whereNull('bl.deleted_at')
-                    ->whereColumn('bl.id', '!=', "{$table}.id")
-                    ->where(function ($m) use ($table, $ignored) {
-                        $m->where(function ($p) use ($table) {
-                            $p->where('bl.work_phone_digits', '!=', '')
-                                ->whereColumn('bl.work_phone_digits', "{$table}.work_phone_digits");
-                        })->orWhere(function ($e) use ($table, $ignored) {
-                            $e->where('bl.email', 'like', '%@%')
-                                ->when($ignored !== [], fn ($q) => $q->whereNotIn('bl.email', $ignored))
-                                ->whereColumn('bl.email', "{$table}.email");
-                        });
-                    });
+            ->where(function ($m) use ($table, $phones, $emails) {
+                $m->where(fn ($p) => $p
+                    ->whereNotNull("{$table}.work_phone_digits")
+                    ->whereIn("{$table}.work_phone_digits", $phones))
+                ->orWhere(fn ($e) => $e
+                    ->whereNotNull("{$table}.email")
+                    ->whereIn("{$table}.email", $emails));
             });
 
         // whereNotNull keeps it NULL-safe, so whereNot(hasBlacklistDuplicate) (Lead Pool "Pool"

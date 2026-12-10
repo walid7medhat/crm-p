@@ -434,7 +434,16 @@ class LeadController extends Controller
                             'version' => (int) \Illuminate\Support\Facades\Cache::get(\App\Services\LeadKanbanHeatCache::VERSION_KEY, 0),
                         ]));
 
-                        $typeCounts = \Illuminate\Support\Facades\Cache::remember($typeCountsKey, 60, function () use ($leadsQuery, $normalizedTypeSql, $tabQueries) {
+                        // Tab totals do not depend on the open tab or Rent/Sale chip: one cache
+                        // entry for all tabs (switching tabs no longer recounts every tab).
+                        $tabCountsKey = 'leads.pool_tab_counts.v1.'.hash('sha256', json_encode([
+                            'brand' => \App\Support\Brand\BrandIsolation::cacheSegment(),
+                            'user' => (int) $user->id,
+                            'query' => collect($request->except(['_nc', 'page', 'per_page', 'pool_tab', 'lead_type', 'is_broker']))->sortKeys()->all(),
+                            'version' => (int) \Illuminate\Support\Facades\Cache::get(\App\Services\LeadKanbanHeatCache::VERSION_KEY, 0),
+                        ]));
+
+                        $typeCounts = \Illuminate\Support\Facades\Cache::remember($typeCountsKey, 60, function () use ($leadsQuery, $normalizedTypeSql, $tabQueries, $tabCountsKey) {
                             $rows = (clone $leadsQuery)->setEagerLoads([])
                                 ->toBase()
                                 ->cloneWithout(['columns', 'orders'])
@@ -451,12 +460,17 @@ class LeadController extends Controller
                             ];
                             // Lead Pool tab counts (broker only for viewers who may see brokers).
                             if ($tabQueries) {
-                                foreach ($tabQueries as $name => $tabQuery) {
-                                    $counts['tabs'][$name] = (int) (clone $tabQuery)->setEagerLoads([])
-                                        ->toBase()
-                                        ->cloneWithout(['columns', 'orders'])
-                                        ->count();
-                                }
+                                $counts['tabs'] = \Illuminate\Support\Facades\Cache::remember($tabCountsKey, 60, function () use ($tabQueries) {
+                                    $tabs = [];
+                                    foreach ($tabQueries as $name => $tabQuery) {
+                                        $tabs[$name] = (int) (clone $tabQuery)->setEagerLoads([])
+                                            ->toBase()
+                                            ->cloneWithout(['columns', 'orders'])
+                                            ->count();
+                                    }
+
+                                    return $tabs;
+                                });
                             }
 
                             return $counts;
