@@ -106,7 +106,7 @@
           </tr>
           <tr v-for="row in results" :key="row.id">
             <td>
-              <router-link class="ai-lead" :to="row.lead_url">{{ row.lead_name || 'Lead' }}</router-link>
+              <button type="button" class="ai-lead" @click="openLead(row)">{{ row.lead_name || 'Lead' }}</button>
               <div class="ai-sub">#{{ row.lead_id }} · {{ row.stage_name || 'Stage' }} · {{ row.branch_label || 'Branch' }}</div>
             </td>
             <td>
@@ -139,6 +139,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import { openLeadView } from '@/composables/useLeadViewModal.js'
 
 const props = defineProps({
   run: { type: Object, default: null },
@@ -166,6 +167,11 @@ function label(value) {
 
 function exactQuotes(row) {
   return (row.evidence || []).filter((item) => item?.kind === 'confirmed' && String(item.quote || '').trim() !== '')
+}
+
+function openLead(row) {
+  if (!row?.lead_id) return
+  openLeadView(row.lead_id)
 }
 </script>
 
@@ -204,7 +210,16 @@ function exactQuotes(row) {
 .ai-table { width: 100%; min-width: 720px; border-collapse: collapse; font-size: 13px; }
 .ai-table th, .ai-table td { padding: 10px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid rgba(var(--color-primary-rgb, 11, 7, 54), 0.08); }
 .ai-table th { font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--neutral-600, #667085); }
-.ai-lead { color: var(--color-primary, #0b0736); font-weight: 650; }
+.ai-lead {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-primary, #0b0736);
+  font: inherit;
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+}
 .ai-reason { max-width: 280px; }
 .ai-pill { display: inline-flex; border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 650; }
 .ai-pill--match { background: #e7f8ef; color: #067647; }
