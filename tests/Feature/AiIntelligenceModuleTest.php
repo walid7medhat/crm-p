@@ -1230,6 +1230,26 @@ class AiIntelligenceModuleTest extends TestCase
         }
     }
 
+    public function test_ask_alt_never_shows_raw_json_when_an_answer_is_cut_off(): void
+    {
+        $chat = app(\App\Services\AiIntelligence\AskAltChat::class);
+        $salvage = fn (string $text) => (new \ReflectionMethod($chat, 'salvageFinal'))->invoke($chat, $text);
+
+        $cut = '{ "reply":"إليك تفاصيل كل ديل مغلق في ديسمبر 2026:\n\n1. melissa canal residence\n   - القيمة: 110,000 درهم\n\n2. yas golf collection\n   - القيمة: 130,000 درهم\n\n3. OHANA DEVELOPMENT MANCHESTER CITY YA';
+        $final = $salvage($cut);
+        $this->assertStringNotContainsString('"reply"', $final['reply']);
+        $this->assertStringNotContainsString('{', $final['reply']);
+        $this->assertStringContainsString('yas golf collection', $final['reply']);
+        $this->assertStringNotContainsString('MANCHESTER CITY YA', $final['reply'], 'The half-written line is dropped.');
+        $this->assertStringEndsWith('…', $final['reply']);
+
+        $whole = $salvage('{"reply":"تمام \"جدا\"","deal_ids":[4, 9],"lead_ids":[],"suggestions":["x"');
+        $this->assertSame('تمام "جدا"', $whole['reply']);
+        $this->assertSame([4, 9], $whole['deal_ids']);
+
+        $this->assertSame('plain text', $salvage('plain text')['reply']);
+    }
+
     public function test_listings_page_search_does_not_find_a_hidden_unit_written_in_the_title(): void
     {
         $super = $this->makeUser('Zzunit Super', 'super_admin');

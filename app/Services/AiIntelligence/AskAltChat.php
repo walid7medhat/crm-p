@@ -569,10 +569,10 @@ class AskAltChat
 
         try {
             for ($round = 0; $round < 6 && $final === null; $round++) {
-                $step = $this->openai->turn($this->agentInstructions(), $input, $tools, 'ask_alt_final', $this->finalSchema(), 1500, $round < 5);
+                $step = $this->openai->turn($this->agentInstructions(), $input, $tools, 'ask_alt_final', $this->finalSchema(), 2500, $round < 5);
                 if ($step['calls'] === []) {
                     $decoded = json_decode($step['text'], true);
-                    $final = is_array($decoded) ? $decoded : ['reply' => trim($step['text'])];
+                    $final = is_array($decoded) ? $decoded : $this->salvageFinal((string) $step['text']);
                     break;
                 }
                 foreach ($step['items'] as $item) {
@@ -917,6 +917,40 @@ class AskAltChat
         ];
     }
 
+    /**
+     * The answer was cut off (too long) or is not valid JSON: never show raw JSON. Keep
+     * the reply written so far and any id lists that were complete.
+     *
+     * @return array<string, mixed>
+     */
+    private function salvageFinal(string $text): array
+    {
+        $text = trim($text);
+        if (! str_starts_with($text, '{')) {
+            return ['reply' => $text];
+        }
+
+        $final = ['reply' => ''];
+        if (preg_match('/"reply"\s*:\s*"((?:[^"\\\\]|\\\\.)*)("?)/s', $text, $match)) {
+            $body = rtrim($match[1], '\\');
+            $reply = json_decode('"'.$body.'"');
+            $reply = is_string($reply) ? $reply : stripcslashes($body);
+            if ($match[2] === '') {
+                // Cut off mid-answer: end on the last full line.
+                $cut = mb_strrpos($reply, "\n");
+                $reply = rtrim($cut !== false && $cut > 40 ? mb_substr($reply, 0, $cut) : $reply)."\n…";
+            }
+            $final['reply'] = $reply;
+        }
+        foreach (['lead_ids', 'person_ids', 'deal_ids', 'listing_ids'] as $key) {
+            if (preg_match('/"'.$key.'"\s*:\s*\[([\d,\s]*)\]/', $text, $ids)) {
+                $final[$key] = array_map('intval', array_values(array_filter(preg_split('/[,\s]+/', $ids[1]) ?: [], 'is_numeric')));
+            }
+        }
+
+        return $final;
+    }
+
     private function agentInstructions(): string
     {
         return implode("\n", [
@@ -939,6 +973,7 @@ class AskAltChat
             'Who came first or last, who clocked in or out last ("مين أول موظف جه النهارده", "مين آخر واحد بصم", "ومين آخر واحد"): call attendance for that day with status null and answer from days[].first_check_ins, last_check_ins and last_check_outs. "بصم" alone means check-in; also mention the latest check-out if there is one. Never say nothing was recorded for a day that CONVERSATION already showed records for: call the tool again instead.',
             'Best or worst attendance over a period ("مين أكتر واحد الاتندنس بتاعته مظبوطة", "who is late the most this month"): call attendance for that period and rank from per_person (fewest late and absent days = best). Never answer an attendance question without calling attendance for it.',
             'Analytics, performance, insights or "how are we doing" (حلل، تحليل، أداء، إحصائيات، قارن الشهر ده بالشهر اللي فات): call deal_analytics and/or lead_analytics for the period (both when the question is general). Then act like a sharp sales analyst: lead with the 2 or 3 numbers that matter, compare with the previous period (up or down, by how much), point out what stands out (best agent or source, slow closing, weak win rate, leads with no comment yet, a big open pipeline stage), and end with one or two concrete recommendations. Use short lines starting with "- ". Only numbers from the tools.',
+            'Many records (more than 5 deals, leads, listings or people): never write every field. Give the total and the key sum first, then at most 10 short lines, one per record ("- name: amount, agent, date"), then "and N more" if there are more. The cards under the reply show the details. Put their ids in the ids lists (up to 12).',
             'Whenever you answer with numbers, add one short insight that the numbers show (a trend, a leader, a gap), not just the count.',
             'Employee contracts, probation, visas, passports, IDs, insurance or ILOE (العقد، الفيزا، الباسبور، الإقامة، التأمين، "هينتهي"، "expiring"): use employee_dates with the right kind and dates ("this month or next" = today to the end of next month). These are about employees, never leads or clients.',
             'Most active or hardest-working employee: call activity_ranking. Never rank people by how many leads they hold; an account holding many leads (a pool or admin account) is not the most active.',
