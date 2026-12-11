@@ -660,7 +660,7 @@ const hasActivePoolSearch = computed(() => {
     return !!(q && typeof q === 'object' && Object.keys(q).length > 0)
 })
 // Lead Pool export (super_admin / admin / branch_admin), only with a real search applied.
-const canExportPool = isAdminOrSuper || currentUserRoles.includes('branch_admin')
+// canExportPool is declared after the role constants (next to canSeeDuplicates).
 const EXPORT_IGNORED_KEYS = ['lead_type', 'page', 'per_page', 'paginate', 'stage_id', 'pool_tab']
 const hasExportableSearch = computed(() => {
     const q = currentQuery.value || {}
@@ -771,6 +771,7 @@ const isAdminOrSuper = isSuperAdmin || currentUserRoles.includes('admin')
 
 // Duplicate badge: super_admin, admin, branch_admin.
 const canSeeDuplicates = isAdminOrSuper || currentUserRoles.includes('branch_admin')
+const canExportPool = canSeeDuplicates
 
 // "Assign To…" (pick an agent): super_admin or the assign-lead-pool-to-others permission —
 // which agents they may pick is decided by the server (LeadPoolAssignmentService::agentsQuery).
