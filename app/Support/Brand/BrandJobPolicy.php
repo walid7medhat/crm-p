@@ -35,6 +35,7 @@ class BrandJobPolicy
         \App\Jobs\AiSalesIntelligence\FinalizeAiSalesIntelligenceRankingsJob::class => 'per_brand',
         // Archive a lead on its 6th Lead Pool entry — brand of the lead.
         \App\Jobs\ArchiveRepeatPoolLeadJob::class => 'per_brand',
+        \App\Jobs\AiIntelligence\ProcessAiAnalysisBatchJob::class => 'per_brand',
         // One shared broker words list; writes leads.is_broker via DB::table for every brand at once.
         \App\Jobs\RecomputeBrokerFlagsJob::class => 'global_shared',
 

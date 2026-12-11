@@ -896,6 +896,27 @@ Route::middleware(['jwt.auth'])->group(function () {
         Route::get('/admin/osint-searches/{osintSearch}', [\App\Http\Controllers\Api\Admin\OsintSearchController::class, 'show'])
             ->whereNumber('osintSearch')
             ->middleware('throttle:osint-poll');
+
+        // AI Intelligence. super_admin on this group and again in the controller.
+        // Status stays available so the screen can explain a disabled module.
+        // Every other route is 404 while OPENAI_ENABLED is false.
+        Route::get('/admin/ai-intelligence/status', [\App\Http\Controllers\Api\Admin\AiIntelligenceController::class, 'status']);
+        Route::middleware(\App\Http\Middleware\EnsureAiIntelligenceEnabled::class)->group(function () {
+            Route::get('/admin/ai-intelligence/options', [\App\Http\Controllers\Api\Admin\AiIntelligenceController::class, 'options']);
+            Route::get('/admin/ai-intelligence/runs', [\App\Http\Controllers\Api\Admin\AiIntelligenceController::class, 'index'])
+                ->middleware('throttle:ai-intelligence-poll');
+            Route::post('/admin/ai-intelligence/runs', [\App\Http\Controllers\Api\Admin\AiIntelligenceController::class, 'store'])
+                ->middleware('throttle:ai-intelligence-start');
+            Route::get('/admin/ai-intelligence/runs/{run}', [\App\Http\Controllers\Api\Admin\AiIntelligenceController::class, 'show'])
+                ->whereNumber('run')
+                ->middleware('throttle:ai-intelligence-poll');
+            Route::get('/admin/ai-intelligence/runs/{run}/export', [\App\Http\Controllers\Api\Admin\AiIntelligenceController::class, 'export'])
+                ->whereNumber('run');
+            Route::post('/admin/ai-intelligence/runs/{run}/cancel', [\App\Http\Controllers\Api\Admin\AiIntelligenceController::class, 'cancel'])
+                ->whereNumber('run');
+            Route::post('/admin/ai-intelligence/runs/{run}/retry', [\App\Http\Controllers\Api\Admin\AiIntelligenceController::class, 'retry'])
+                ->whereNumber('run');
+        });
     });
 
      // User routes

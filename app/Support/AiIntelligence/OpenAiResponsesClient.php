@@ -1,0 +1,134 @@
+<?php
+
+namespace App\Support\AiIntelligence;
+
+use Illuminate\Http\Client\RequestException;
+use Illuminate\Support\Facades\Http;
+use RuntimeException;
+
+class OpenAiResponsesClient
+{
+    public function __construct(private PromptFactory $prompts)
+    {
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $leads
+     * @return array{results: list<array<string, mixed>>, usage: array{input_tokens: ?int, output_tokens: ?int}}
+     */
+    public function classify(string $instruction, array $leads): array
+    {
+        $key = (string) (config('ai_intelligence.api_key') ?: config('services.openai.api_key'));
+        if ($key === '') {
+            throw new RuntimeException('OpenAI API key is not configured.');
+        }
+
+        $model = (string) (config('ai_intelligence.model') ?: config('services.openai.model') ?: 'gpt-4o-mini');
+        $timeout = max(10, (int) config('ai_intelligence.timeout', 40));
+
+        try {
+            $response = Http::withToken($key)
+                ->acceptJson()
+                ->timeout($timeout)
+                ->connectTimeout(10)
+                ->post('https://api.openai.com/v1/responses', [
+                    'model' => $model,
+                    'store' => false,
+                    'instructions' => $this->prompts->instructions(),
+                    'input' => $this->prompts->input($instruction, $leads),
+                    'max_output_tokens' => 4000,
+                    'text' => [
+                        'format' => [
+                            'type' => 'json_schema',
+                            'name' => PromptFactory::SCHEMA_NAME,
+                            'strict' => true,
+                            'schema' => $this->prompts->schema(),
+                        ],
+                    ],
+                ])
+                ->throw();
+        } catch (RequestException $exception) {
+            $status = $exception->response?->status();
+            if ($status === 429) {
+                throw new RuntimeException('OpenAI rate limit.', 429);
+            }
+            if ($status !== null && $status >= 500) {
+                throw new RuntimeException('OpenAI is unavailable.', $status);
+            }
+
+            throw new RuntimeException('OpenAI rejected the analysis request.', $status ?: 400);
+        }
+
+        $body = $response->json();
+
+        return [
+            'results' => self::parseResults($body),
+            'usage' => self::usage(is_array($body) ? $body : []),
+        ];
+    }
+
+    /**
+     * Reads only token counts the API actually returned.
+     *
+     * @param  array<string, mixed>  $body
+     * @return array{input_tokens: ?int, output_tokens: ?int}
+     */
+    public static function usage(array $body): array
+    {
+        $usage = is_array($body['usage'] ?? null) ? $body['usage'] : [];
+
+        return [
+            'input_tokens' => self::tokenCount($usage['input_tokens'] ?? $usage['prompt_tokens'] ?? null),
+            'output_tokens' => self::tokenCount($usage['output_tokens'] ?? $usage['completion_tokens'] ?? null),
+        ];
+    }
+
+    private static function tokenCount(mixed $value): ?int
+    {
+        if (is_int($value)) {
+            return max(0, $value);
+        }
+        if (is_string($value) && ctype_digit($value)) {
+            return (int) $value;
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  mixed  $body
+     * @return list<array<string, mixed>>
+     */
+    public static function parseResults(mixed $body): array
+    {
+        if (! is_array($body)) {
+            throw new RuntimeException('OpenAI returned an unreadable response.');
+        }
+
+        $text = '';
+        foreach ($body['output'] ?? [] as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+            foreach ($item['content'] ?? [] as $part) {
+                if (! is_array($part)) {
+                    continue;
+                }
+                if (in_array($part['type'] ?? '', ['output_text', 'text'], true)) {
+                    $text .= (string) ($part['text'] ?? '');
+                }
+            }
+        }
+
+        if ($text === '' && isset($body['output_text']) && is_string($body['output_text'])) {
+            $text = $body['output_text'];
+        }
+
+        $decoded = json_decode($text, true);
+        if (! is_array($decoded) || ! isset($decoded['results']) || ! is_array($decoded['results'])) {
+            throw new RuntimeException('OpenAI returned a malformed classification.');
+        }
+
+        return $decoded['results'];
+    }
+}
