@@ -3033,21 +3033,7 @@ public function changeStage(Request $request, Lead $lead): JsonResponse
      */
     private function applyViewerLeadScope($query, User $user): void
     {
-        if ($user->hasRole('super_admin') || (int) $user->id === 30 || (int) $user->id === 33) {
-            \App\Support\Brand\BrandCrmScope::constrainLeads($query);
-
-            return;
-        }
-
-        if ($user->isAccountant()) {
-            $user->applyLeadResponsibleScope($query, $user->getBranchUserIds());
-        } elseif ($user->hasAnyRole(['manager', 'team_lead', 'admin', 'branch_admin']) || $user->seesBranchLeads()) {
-            $user->applyLeadResponsibleScope($query, array_merge($user->leadScopeUserIds(), [$user->id]));
-        } else {
-            $query->where('responsible_person_id', $user->id);
-        }
-
-        \App\Support\Brand\BrandCrmScope::constrainLeads($query);
+        $user->applyVisibleLeadsScope($query);
     }
 
     /** Phone shown for a referrer: the number that matched, else the first one on the lead. */

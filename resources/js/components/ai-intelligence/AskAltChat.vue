@@ -1,4 +1,6 @@
 <template>
+  <!-- On body, so the page wrapper's low layer and the phone tab bar can't cover it. -->
+  <Teleport to="body">
   <div v-if="allowed">
     <button
       v-show="!open"
@@ -75,6 +77,16 @@
               <span v-if="lead.reason" class="ask-lead__why">{{ lead.reason }}</span>
             </button>
           </div>
+          <div
+            v-if="message.id === lastAssistantId && !sending && message.suggestions?.length"
+            class="ask-next"
+            dir="auto"
+          >
+            <button v-for="text in message.suggestions" :key="text" type="button" @click="submit(text)">
+              <iconify-icon icon="lucide:corner-down-left" />
+              <span dir="auto">{{ text }}</span>
+            </button>
+          </div>
         </article>
 
         <article v-if="sending" class="ask-msg is-assistant">
@@ -98,6 +110,7 @@
       </form>
     </section>
   </div>
+  </Teleport>
 </template>
 
 <script setup>
@@ -116,6 +129,12 @@ const chips = [
   'Attendance this week',
   'Brokers in the notes',
 ]
+
+// Follow-up chips show only under ALT's latest reply.
+const lastAssistantId = computed(() => {
+  const list = messages.value || []
+  return list.length && list[list.length - 1].role === 'assistant' ? list[list.length - 1].id : null
+})
 
 const isSuperAdmin = computed(() => {
   try {
@@ -272,6 +291,24 @@ async function submit(text) {
 .ask-owner { font-size: 11px; font-weight: 700; color: #8a6508; }
 .ask-lead__name { font-size: 13px; font-weight: 700; color: #0b0736; }
 .ask-lead__meta, .ask-lead__why { font-size: 11px; color: #667085; }
+.ask-next { display: flex; flex-wrap: wrap; gap: 6px; }
+.ask-next button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  border: 1px solid rgba(11, 7, 54, 0.18);
+  background: #fff;
+  color: #0b0736;
+  border-radius: 999px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.ask-next button:hover { background: #0b0736; color: #fff; border-color: #0b0736; }
+.ask-next button:focus-visible { outline: 2px solid #2a2460; outline-offset: 2px; }
+.ask-next iconify-icon { font-size: 13px; }
 .ask-typing { display: inline-flex !important; gap: 5px; align-items: center; min-width: 52px; }
 .ask-typing span {
   width: 7px;
@@ -321,8 +358,16 @@ async function submit(text) {
   cursor: pointer;
 }
 .ask-send:disabled { opacity: 0.4; cursor: default; }
+/* Phones and iPads have the bottom tab bar (z-index 12060, 52px tall, 10–12px up). */
+@media (max-width: 1024px) {
+  .ask-launcher {
+    left: 14px;
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+    z-index: 12065;
+  }
+  .ask-panel { z-index: 12070; }
+}
 @media (max-width: 640px) {
-  .ask-launcher { left: 12px; bottom: 12px; }
   .ask-panel { left: 0; bottom: 0; width: 100vw; height: 100dvh; border-radius: 0; }
 }
 </style>

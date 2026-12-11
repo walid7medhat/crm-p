@@ -697,6 +697,52 @@ class User extends Authenticatable implements JWTSubject, CanResetPasswordContra
         });
     }
 
+    /** Sees every lead and every employee (within the host brand). */
+    public function seesAllLeads(): bool
+    {
+        return $this->hasRole('super_admin') || (int) $this->id === 30 || (int) $this->id === 33;
+    }
+
+    /**
+     * Limit a leads query to the leads this user may see in the lead list:
+     * everyone for super admin, team / branch for managers, own leads for sales.
+     * Always keeps the host brand's lead scope.
+     */
+    public function applyVisibleLeadsScope($query): void
+    {
+        if (! $this->seesAllLeads()) {
+            if ($this->isAccountant()) {
+                $this->applyLeadResponsibleScope($query, $this->getBranchUserIds());
+            } elseif ($this->hasAnyRole(['manager', 'team_lead', 'admin', 'branch_admin']) || $this->seesBranchLeads()) {
+                $this->applyLeadResponsibleScope($query, array_merge($this->leadScopeUserIds(), [$this->id]));
+            } else {
+                $query->where('responsible_person_id', $this->id);
+            }
+        }
+
+        \App\Support\Brand\BrandCrmScope::constrainLeads($query);
+    }
+
+    /**
+     * Employees this user may look up (profile, attendance, their leads):
+     * null = everyone; otherwise themselves plus their team or branch.
+     *
+     * @return list<int>|null
+     */
+    public function visiblePeopleIds(): ?array
+    {
+        if ($this->seesAllLeads()) {
+            return null;
+        }
+
+        $ids = $this->hasAnyRole(['manager', 'team_lead', 'admin', 'branch_admin']) || $this->seesBranchLeads()
+            ? $this->leadScopeUserIds()
+            : [];
+        $ids[] = (int) $this->id;
+
+        return array_values(array_unique(array_map('intval', $ids)));
+    }
+
     public function canViewLead(Lead $lead): bool
     {
         // Luxvant host: never open OIA-branch leads (even for super_admin).

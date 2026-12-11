@@ -126,6 +126,90 @@ class OpenAiResponsesClient
     }
 
     /**
+     * One step of a tool-using conversation. The caller keeps the input list,
+     * appends the returned items plus its own function_call_output items, and
+     * calls again until no calls come back.
+     *
+     * @param  list<array<string, mixed>>  $input
+     * @param  list<array<string, mixed>>  $tools
+     * @param  array<string, mixed>  $schema  format for the final answer
+     * @return array{items: list<array<string, mixed>>, calls: list<array{call_id: string, name: string, arguments: array<string, mixed>}>, text: string}
+     */
+    public function turn(string $instructions, array $input, array $tools, string $name, array $schema, int $maxTokens = 1500, bool $allowTools = true): array
+    {
+        $key = (string) (config('ai_intelligence.api_key') ?: config('services.openai.api_key'));
+        if ($key === '') {
+            throw new RuntimeException('OpenAI API key is not configured.');
+        }
+
+        $model = (string) (config('ai_intelligence.model') ?: config('services.openai.model') ?: 'gpt-4o-mini');
+        $timeout = max(10, (int) config('ai_intelligence.timeout', 40));
+        $payload = [
+            'model' => $model,
+            'store' => false,
+            'instructions' => $instructions,
+            'input' => $input,
+            'tools' => $tools,
+            'max_output_tokens' => $maxTokens,
+            'text' => [
+                'format' => [
+                    'type' => 'json_schema',
+                    'name' => $name,
+                    'strict' => true,
+                    'schema' => $schema,
+                ],
+            ],
+        ];
+        if (! $allowTools) {
+            $payload['tool_choice'] = 'none';
+        }
+        if (preg_match('/^(o\d|gpt-5)/', $model)) {
+            // Reasoning items must travel back with the input when nothing is stored.
+            $payload['include'] = ['reasoning.encrypted_content'];
+        }
+
+        try {
+            $response = Http::withToken($key)
+                ->acceptJson()
+                ->timeout($timeout)
+                ->connectTimeout(10)
+                ->post('https://api.openai.com/v1/responses', $payload)
+                ->throw();
+        } catch (RequestException $exception) {
+            $status = $exception->response?->status();
+            if ($status === 429) {
+                throw new RuntimeException('OpenAI rate limit.', 429);
+            }
+            if ($status !== null && $status >= 500) {
+                throw new RuntimeException('OpenAI is unavailable.', $status);
+            }
+
+            throw new RuntimeException('OpenAI rejected the request.', $status ?: 400);
+        }
+
+        $body = $response->json();
+        $body = is_array($body) ? $body : [];
+        $items = [];
+        $calls = [];
+        foreach ($body['output'] ?? [] as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+            $items[] = $item;
+            if (($item['type'] ?? '') === 'function_call') {
+                $arguments = json_decode((string) ($item['arguments'] ?? '{}'), true);
+                $calls[] = [
+                    'call_id' => (string) ($item['call_id'] ?? ''),
+                    'name' => (string) ($item['name'] ?? ''),
+                    'arguments' => is_array($arguments) ? $arguments : [],
+                ];
+            }
+        }
+
+        return ['items' => $items, 'calls' => $calls, 'text' => self::outputText($body)];
+    }
+
+    /**
      * Reads only token counts the API actually returned.
      *
      * @param  array<string, mixed>  $body

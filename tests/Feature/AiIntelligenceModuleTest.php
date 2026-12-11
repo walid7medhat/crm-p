@@ -538,6 +538,265 @@ class AiIntelligenceModuleTest extends TestCase
         $this->assertNotContains($second->id, array_column($picked->json('data.message.people'), 'id'));
     }
 
+    public function test_ask_alt_small_talk_does_not_search_names(): void
+    {
+        config([
+            'ai_intelligence.enabled' => true,
+            'ai_intelligence.api_key' => 'test-only',
+            'ai_intelligence.model' => 'gpt-4o-mini',
+        ]);
+
+        $super = $this->makeUser('Ask ALT Chat', 'super_admin');
+        $this->makeUser('عامل ايه زززز', 'agent');
+
+        Http::fake([
+            'api.openai.com/*' => Http::sequence()
+                ->push($this->openAiText([
+                    'intent' => 'chat',
+                    'stage_name' => '',
+                    'person_name' => '',
+                    'name_variants' => [],
+                    'lead_focus' => 'any',
+                    'follow_previous' => false,
+                    'terms' => [],
+                ]))
+                ->push($this->openAiText(['reply' => 'الحمد لله تمام! تحب أدورلك على إيه النهارده؟'])),
+        ]);
+
+        $response = $this->asUser($super)->postJson('/api/admin/ai-ask/messages', ['message' => 'عامل ايه']);
+
+        $response->assertOk();
+        $message = $response->json('data.message');
+        $this->assertSame('الحمد لله تمام! تحب أدورلك على إيه النهارده؟', $message['body']);
+        $this->assertSame([], $message['people']);
+        $this->assertSame([], $message['leads']);
+    }
+
+    public function test_ask_alt_lists_leads_in_a_stage_from_arabic_letters(): void
+    {
+        config([
+            'ai_intelligence.enabled' => true,
+            'ai_intelligence.api_key' => 'test-only',
+            'ai_intelligence.model' => 'gpt-4o-mini',
+        ]);
+
+        $super = $this->makeUser('Ask ALT Stage', 'super_admin');
+        $stageId = $this->makeStage();
+        $stageName = 'Qualified Zz - No Answer '.uniqid();
+        DB::table('stages')->where('id', $stageId)->update(['name' => $stageName]);
+        $inStage = $this->makeLead($super, $stageId, 'sale');
+        $elsewhere = $this->makeLead($super, $this->makeStage(), 'sale');
+        $before = $inStage->fresh()->only(['stage_id', 'status_lead', 'responsible_person_id']);
+
+        Http::fake([
+            'api.openai.com/*' => Http::sequence()
+                ->push($this->openAiText([
+                    'intent' => 'stage_leads',
+                    'stage_name' => $stageName,
+                    'person_name' => '',
+                    'name_variants' => [],
+                    'lead_focus' => 'any',
+                    'follow_previous' => false,
+                    'terms' => [],
+                ]))
+                ->push($this->openAiText(['reply' => 'عندك ليد واحد في المرحلة دي.'])),
+        ]);
+
+        $response = $this->asUser($super)->postJson('/api/admin/ai-ask/messages', [
+            'message' => 'قولي الليدات اللي فالكواليفايد نو انسر',
+        ]);
+
+        $response->assertOk();
+        $ids = array_column($response->json('data.message.leads'), 'id');
+        $this->assertContains($inStage->id, $ids);
+        $this->assertNotContains($elsewhere->id, $ids);
+        $this->assertSame([], $response->json('data.message.people'));
+        $this->assertSame('عندك ليد واحد في المرحلة دي.', $response->json('data.message.body'));
+        $this->assertSame($before, $inStage->fresh()->only(['stage_id', 'status_lead', 'responsible_person_id']));
+    }
+
+    public function test_ask_alt_report_counts_leads_by_agent_with_tools(): void
+    {
+        config([
+            'ai_intelligence.enabled' => true,
+            'ai_intelligence.api_key' => 'test-only',
+            'ai_intelligence.model' => 'gpt-4o-mini',
+        ]);
+
+        $super = $this->makeUser('Ask ALT Report', 'super_admin');
+        $busy = $this->makeUser('Zzreport Busy', 'agent');
+        $calm = $this->makeUser('Zzreport Calm', 'agent');
+        $stageId = $this->makeStage();
+        $stageName = DB::table('stages')->where('id', $stageId)->value('name');
+        $this->makeLead($busy, $stageId, 'sale');
+        $this->makeLead($busy, $stageId, 'rent');
+        $this->makeLead($calm, $stageId, 'sale');
+
+        Http::fake([
+            'api.openai.com/*' => Http::sequence()
+                ->push($this->openAiText(['intent' => 'report', 'stage_name' => '', 'person_name' => '', 'name_variants' => [], 'lead_focus' => 'any', 'follow_previous' => false, 'terms' => []]))
+                ->push(['output' => [[
+                    'type' => 'function_call',
+                    'call_id' => 'call_count',
+                    'name' => 'count_leads',
+                    'arguments' => json_encode([
+                        'filters' => [
+                            'agent_id' => null, 'stage' => $stageName, 'lead_type' => 'any', 'source' => null,
+                            'created_from' => now()->startOfMonth()->toDateString(), 'created_to' => now()->toDateString(),
+                            'inactive_days' => null, 'text' => null,
+                        ],
+                        'group_by' => 'agent',
+                    ]),
+                ]]])
+                ->push($this->openAiText([
+                    'reply' => 'Zzreport Busy عنده 2 ليد، وZzreport Calm عنده 1.',
+                    'lead_ids' => [999999999],
+                    'person_ids' => [],
+                    'suggestions' => ['مين عنده ليدات إيجار؟', 'كام ليد الأسبوع ده؟'],
+                ])),
+        ]);
+
+        $response = $this->asUser($super)->postJson('/api/admin/ai-ask/messages', ['message' => 'مين عنده ليدات أكتر الشهر ده؟']);
+
+        $response->assertOk();
+        $message = $response->json('data.message');
+        $this->assertStringContainsString('Zzreport Busy', $message['body']);
+        $this->assertSame([], $message['leads'], 'Ids the tools never returned must not become cards.');
+        $this->assertSame(['مين عنده ليدات إيجار؟', 'كام ليد الأسبوع ده؟'], $message['suggestions']);
+
+        $toolOutput = collect(Http::recorded())
+            ->map(fn ($pair) => $pair[0]->data())
+            ->flatMap(fn ($body) => is_array($body['input'] ?? null) ? $body['input'] : [])
+            ->firstWhere('type', 'function_call_output');
+        $this->assertNotNull($toolOutput);
+        $result = json_decode($toolOutput['output'], true);
+        $this->assertSame(3, $result['total']);
+        $this->assertSame(['key' => 'Zzreport Busy', 'count' => 2], $result['groups'][0]);
+        $this->assertSame(['key' => 'Zzreport Calm', 'count' => 1], $result['groups'][1]);
+    }
+
+    public function test_ask_alt_tells_a_lead_story_with_masked_phones(): void
+    {
+        config([
+            'ai_intelligence.enabled' => true,
+            'ai_intelligence.api_key' => 'test-only',
+            'ai_intelligence.model' => 'gpt-4o-mini',
+        ]);
+
+        $super = $this->makeUser('Ask ALT Story', 'super_admin');
+        $stageId = $this->makeStage();
+        $lead = $this->makeLead($super, $stageId, 'sale');
+        $before = $lead->fresh()->only(['stage_id', 'status_lead', 'responsible_person_id']);
+        DB::table('lead_comments')->insert([
+            'lead_id' => $lead->id,
+            'user_id' => $super->id,
+            'comment' => 'Wants a villa, call him on 0501234567',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        Http::fake([
+            'api.openai.com/*' => Http::sequence()
+                ->push($this->openAiText(['intent' => 'lead_story', 'stage_name' => '', 'person_name' => '', 'name_variants' => [], 'lead_focus' => 'any', 'follow_previous' => false, 'terms' => []]))
+                ->push(['output' => [[
+                    'type' => 'function_call',
+                    'call_id' => 'call_story',
+                    'name' => 'lead_story',
+                    'arguments' => json_encode(['lead_id' => $lead->id]),
+                ]]])
+                ->push($this->openAiText([
+                    'reply' => 'العميل عايز فيلا. كلمه النهارده.',
+                    'lead_ids' => [$lead->id],
+                    'person_ids' => [],
+                    'suggestions' => [],
+                ])),
+        ]);
+
+        $response = $this->asUser($super)->postJson('/api/admin/ai-ask/messages', ['message' => 'ايه حكاية العميل ده؟']);
+
+        $response->assertOk();
+        $this->assertSame([$lead->id], array_column($response->json('data.message.leads'), 'id'));
+        $this->assertSame($before, $lead->fresh()->only(['stage_id', 'status_lead', 'responsible_person_id']));
+
+        $sent = json_encode(collect(Http::recorded())->map(fn ($pair) => $pair[0]->data())->all(), JSON_UNESCAPED_UNICODE);
+        $this->assertStringContainsString('Wants a villa', $sent);
+        $this->assertStringNotContainsString('0501234567', $sent);
+    }
+
+    public function test_ask_alt_for_a_sales_agent_only_uses_what_that_agent_can_see(): void
+    {
+        config([
+            'ai_intelligence.enabled' => true,
+            'ai_intelligence.api_key' => 'test-only',
+            'ai_intelligence.model' => 'gpt-4o-mini',
+        ]);
+
+        $me = $this->makeUser('Zzscope Mine', 'agent');
+        $other = $this->makeUser('Zzscope Other', 'agent');
+        $stageId = $this->makeStage();
+        $stageName = DB::table('stages')->where('id', $stageId)->value('name');
+        $mine = $this->makeLead($me, $stageId, 'sale');
+        $theirs = $this->makeLead($other, $stageId, 'sale');
+        $filters = [
+            'agent_id' => null, 'stage' => $stageName, 'lead_type' => 'any', 'source' => null,
+            'created_from' => null, 'created_to' => null, 'inactive_days' => null, 'text' => null,
+        ];
+        $call = fn (string $id, string $name, array $arguments) => [
+            'type' => 'function_call', 'call_id' => $id, 'name' => $name, 'arguments' => json_encode($arguments),
+        ];
+
+        Http::fake([
+            'api.openai.com/*' => Http::sequence()
+                ->push($this->openAiText(['intent' => 'complex', 'stage_name' => '', 'person_name' => '', 'name_variants' => [], 'lead_focus' => 'any', 'follow_previous' => false, 'terms' => []]))
+                ->push(['output' => [
+                    $call('c1', 'count_leads', ['filters' => $filters, 'group_by' => 'agent']),
+                    $call('c2', 'list_leads', ['filters' => $filters + [], 'limit' => 20]),
+                    $call('c3', 'find_people', ['name' => 'Zzscope Other']),
+                    $call('c4', 'lead_story', ['lead_id' => $theirs->id]),
+                    $call('c5', 'list_leads', ['filters' => ['agent_id' => $other->id] + $filters, 'limit' => 20]),
+                ]])
+                ->push($this->openAiText([
+                    'reply' => 'You have one lead in this stage.',
+                    'lead_ids' => [$mine->id, $theirs->id],
+                    'person_ids' => [$other->id],
+                    'suggestions' => [],
+                ])),
+        ]);
+
+        // The endpoint is still Super Admin only, so call the service the way a future opening would.
+        $this->actingAs($me, 'api');
+        $result = app(\App\Services\AiIntelligence\AskAltChat::class)->ask($me->id, 'compare me with Zzscope Other');
+
+        $this->assertSame([$mine->id], array_column($result['message']['leads'], 'id'));
+        $this->assertSame([], $result['message']['people']);
+
+        $outputs = collect(Http::recorded())
+            ->map(fn ($pair) => $pair[0]->data())
+            ->flatMap(fn ($body) => is_array($body['input'] ?? null) ? $body['input'] : [])
+            ->where('type', 'function_call_output')
+            ->keyBy('call_id')
+            ->map(fn ($item) => json_decode($item['output'], true));
+
+        $this->assertSame(1, $outputs['c1']['total']);
+        $this->assertSame([['key' => 'Zzscope Mine', 'count' => 1]], $outputs['c1']['groups']);
+        $this->assertSame([$mine->id], array_column($outputs['c2']['leads'], 'lead_id'));
+        $this->assertSame('none', $outputs['c3']['match']);
+        $this->assertArrayHasKey('error', $outputs['c4']);
+        $this->assertSame(0, $outputs['c5']['total']);
+
+        $sent = json_encode(collect(Http::recorded())->map(fn ($pair) => $pair[0]->data())->all(), JSON_UNESCAPED_UNICODE);
+        $this->assertStringContainsString('only their own leads', $sent);
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    private function openAiText(array $payload): array
+    {
+        return ['output' => [['content' => [['type' => 'output_text', 'text' => json_encode($payload, JSON_UNESCAPED_UNICODE)]]]]];
+    }
+
     /**
      * @return array<string, mixed>
      */
