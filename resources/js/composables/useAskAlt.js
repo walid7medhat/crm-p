@@ -6,6 +6,8 @@ const messages = ref([])
 const sending = ref(false)
 const loaded = ref(false)
 const error = ref('')
+/** True when the company owner opens Ask ALT: he gets a welcome screen. */
+const ownerWelcome = ref(false)
 
 export function openAskAlt() {
   open.value = true
@@ -23,6 +25,7 @@ export async function loadAskAlt() {
   try {
     const { data } = await api.get('/admin/ai-ask/messages')
     messages.value = data?.data?.messages || data?.messages || []
+    ownerWelcome.value = Boolean(data?.data?.owner_welcome ?? data?.owner_welcome)
     loaded.value = true
   } catch (exception) {
     error.value = exception?.response?.data?.message || 'Ask ALT is not available right now.'
@@ -54,5 +57,5 @@ export async function clearAskAlt() {
 }
 
 export function useAskAlt() {
-  return { open, messages, sending, loaded, error, openAskAlt, closeAskAlt, loadAskAlt, sendAskAlt, clearAskAlt }
+  return { open, messages, sending, loaded, error, ownerWelcome, openAskAlt, closeAskAlt, loadAskAlt, sendAskAlt, clearAskAlt }
 }

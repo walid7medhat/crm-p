@@ -21,7 +21,7 @@
           </span>
           <div>
             <strong>Ask ALT</strong>
-            <p>Leads, agents, and HR</p>
+            <p>Leads, deals, listings, and HR</p>
           </div>
         </div>
         <div class="ask-head__actions">
@@ -35,13 +35,25 @@
       </header>
 
       <div ref="scroller" class="ask-log">
-        <div v-if="!messages.length && !sending" class="ask-empty">
+        <div v-if="!messages.length && !sending && ownerWelcome" class="ask-empty" dir="rtl">
+          <span class="ask-crown"><iconify-icon icon="lucide:crown" aria-hidden="true" />Owner</span>
+          <h2 class="ask-welcome">أهلاً بالباشا بتاعنا<br>رياض مجدي</h2>
+          <p>نورت يا باشا. تحب تعرف إيه النهارده؟</p>
+          <div class="ask-chips">
+            <button v-for="chip in ownerChips" :key="chip" type="button" @click="submit(chip)">{{ chip }}</button>
+          </div>
+        </div>
+        <div v-else-if="!messages.length && !sending" class="ask-empty">
           <h2>What are you looking for?</h2>
           <p>Ask in Arabic or English about a lead, an agent, attendance, a birthday, or a phone number.</p>
           <div class="ask-chips">
             <button v-for="chip in chips" :key="chip" type="button" @click="submit(chip)">{{ chip }}</button>
           </div>
         </div>
+        <p v-else-if="ownerWelcome" class="ask-welcome-bar" dir="rtl">
+          <iconify-icon icon="lucide:crown" aria-hidden="true" />
+          أهلاً بالباشا بتاعنا رياض مجدي، نورت يا باشا
+        </p>
 
         <article
           v-for="message in messages"
@@ -53,7 +65,7 @@
           <div v-if="message.people?.length" class="ask-leads">
             <div v-for="person in message.people" :key="`person-${person.id}`" class="ask-person" :class="{ 'is-owner': person.owner }">
               <span class="ask-lead__name">{{ person.name }}</span>
-              <span v-if="person.owner" class="ask-owner">الأونر · الباشا بتاعنا</span>
+              <span v-if="person.owner" class="ask-owner">Company owner</span>
               <span class="ask-lead__meta">
                 <template v-if="person.role">{{ person.role }}</template>
                 <template v-if="person.designation"> · {{ person.designation }}</template>
@@ -75,6 +87,22 @@
               <span class="ask-lead__name">{{ lead.name || 'Lead' }}</span>
               <span class="ask-lead__meta">#{{ lead.id }}<template v-if="lead.stage"> · {{ lead.stage }}</template><template v-if="lead.source"> · {{ lead.source }}</template></span>
               <span v-if="lead.reason" class="ask-lead__why">{{ lead.reason }}</span>
+            </button>
+          </div>
+          <div v-if="message.records?.length" class="ask-leads">
+            <button
+              v-for="record in message.records"
+              :key="record.kind + record.id"
+              type="button"
+              class="ask-lead ask-record"
+              @click="openRecord(record)"
+            >
+              <span class="ask-record__head">
+                <span class="ask-record__tag" :class="record.kind === 'deal' ? 'is-deal' : 'is-listing'">{{ record.kind === 'deal' ? 'Deal' : 'Listing' }}</span>
+                <span class="ask-lead__name" dir="auto">{{ record.name || (record.kind === 'deal' ? 'Deal' : 'Listing') }}</span>
+              </span>
+              <span v-if="record.meta" class="ask-lead__meta" dir="auto">{{ record.meta }}</span>
+              <span v-if="record.reason" class="ask-lead__why" dir="auto">{{ record.reason }}</span>
             </button>
           </div>
           <div
@@ -115,13 +143,36 @@
 
 <script setup>
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { openLeadView } from '@/composables/useLeadViewModal.js'
+import { openPropertyDetails } from '@/composables/usePropertyDetailsModal.js'
 import { clearAskAlt, closeAskAlt, loadAskAlt, openAskAlt, sendAskAlt, useAskAlt } from '@/composables/useAskAlt.js'
 
-const { open, messages, sending, error } = useAskAlt()
+const { open, messages, sending, error, ownerWelcome } = useAskAlt()
+const ownerChips = [
+  'الديلز اللي اتقفلت الشهر ده',
+  'مين اتأخر النهارده؟',
+  'أحسن إيجنت الشهر ده',
+  'ليدات محدش كلمها من أسبوع',
+]
 const draft = ref('')
 const scroller = ref(null)
 const allowed = ref(false)
+const router = useRouter()
+
+function openRecord(record) {
+  if (!record?.id) return
+  if (record.kind === 'listing') {
+    openPropertyDetails(record.id)
+    return
+  }
+  // The deal popup lives on the deals board, under this panel: go there with the deal open.
+  closeAskAlt()
+  const current = router.currentRoute.value
+  const onBoard = current.path === '/kanban_deal'
+  const location = { path: '/kanban_deal', query: { ...(onBoard ? current.query : {}), deal: String(record.id) } }
+  ;(onBoard ? router.replace(location) : router.push(location)).catch(() => {})
+}
 
 const chips = [
   'Leads who want to rent',
@@ -246,6 +297,11 @@ async function submit(text) {
 .ask-empty { margin: auto 0; text-align: center; padding: 12px 8px 20px; }
 .ask-empty h2 { margin: 0; font-size: 18px !important; line-height: 1.25; color: #0b0736; }
 .ask-empty p { margin: 8px 0 0; font-size: 13px; color: #667085; }
+.ask-crown { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 4px 12px; background: #fffaf0; border: 1px solid #c9a227; color: #8a6508; font-size: 12px; font-weight: 700; }
+.ask-crown iconify-icon { font-size: 14px; }
+.ask-empty h2.ask-welcome { margin-top: 14px; font-size: 20px !important; line-height: 1.35; }
+.ask-empty .ask-crown + h2 + p { font-size: 14px; line-height: 1.5; color: #5b5875; }
+.ask-welcome-bar { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0; padding: 8px 12px; border-radius: 12px; background: #fffaf0; border: 1px solid #c9a227; color: #8a6508; font-size: 12.5px; font-weight: 700; }
 .ask-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 16px; }
 .ask-chips button {
   border: 1px solid rgba(11, 7, 54, 0.12);
@@ -291,6 +347,11 @@ async function submit(text) {
 .ask-owner { font-size: 11px; font-weight: 700; color: #8a6508; }
 .ask-lead__name { font-size: 13px; font-weight: 700; color: #0b0736; }
 .ask-lead__meta, .ask-lead__why { font-size: 11px; color: #667085; }
+.ask-record { width: 290px; gap: 3px; }
+.ask-record__head { display: flex; align-items: center; gap: 8px; }
+.ask-record__tag { flex: none; font-size: 10.5px; font-weight: 700; padding: 2px 6px; border-radius: 6px; }
+.ask-record__tag.is-deal { background: #ece8fb; color: #3b2a8f; }
+.ask-record__tag.is-listing { background: #e3f1ec; color: #1f5f4a; }
 .ask-next { display: flex; flex-wrap: wrap; gap: 6px; }
 .ask-next button {
   display: inline-flex;

@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\AiAnalysisRun;
 use App\Models\AiLeadInsight;
+use App\Models\Deal;
+use App\Models\Listing;
 use App\Models\Lead;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -328,7 +330,7 @@ class AiIntelligenceModuleTest extends TestCase
         $this->assertStringNotContainsString('050', json_encode($response->json('data.message')));
     }
 
-    public function test_ask_alt_answers_about_an_agent_and_greets_the_owner(): void
+    public function test_ask_alt_answers_about_the_owner_without_a_welcome_and_hides_his_attendance_unless_asked(): void
     {
         config([
             'ai_intelligence.enabled' => true,
@@ -384,11 +386,21 @@ class AiIntelligenceModuleTest extends TestCase
 
         $response->assertOk();
         $message = $response->json('data.message');
-        $this->assertStringContainsString('الباشا', $message['body']);
+        $this->assertStringNotContainsString('الباشا', $message['body'], 'Asking about him is not a welcome.');
         $match = collect($message['people'])->firstWhere('phone', '0509990001');
         $this->assertNotNull($match);
         $this->assertStringContainsString('present', $match['attendance']);
         $this->assertTrue($match['owner']);
+
+        Http::swap(new \Illuminate\Http\Client\Factory());
+        Http::fake(['api.openai.com/*' => Http::sequence()
+            ->push($this->openAiText(['intent' => 'person', 'stage_name' => '', 'person_name' => 'رياض مجدي', 'name_variants' => ['Riyad Magdy'], 'lead_focus' => 'any', 'follow_previous' => false, 'terms' => []]))
+            ->push($this->openAiText(['reply' => 'رياض مجدي أونر الشركة.', 'suggestions' => []]))]);
+        $plain = $this->asUser($super)->postJson('/api/admin/ai-ask/messages', ['message' => 'قولي عن رياض مجدي'])->assertOk();
+        $card = collect($plain->json('data.message.people'))->firstWhere('phone', '0509990001');
+        $this->assertNotNull($card);
+        $this->assertSame('', $card['attendance'], 'The owner\'s attendance only shows when asked for.');
+        $this->assertStringNotContainsString('الباشا', $plain->json('data.message.body'));
     }
 
     public function test_ask_alt_matches_the_full_agent_name_then_filters_that_agents_leads(): void
@@ -786,6 +798,304 @@ class AiIntelligenceModuleTest extends TestCase
 
         $sent = json_encode(collect(Http::recorded())->map(fn ($pair) => $pair[0]->data())->all(), JSON_UNESCAPED_UNICODE);
         $this->assertStringContainsString('only their own leads', $sent);
+    }
+
+    public function test_ask_alt_attendance_tool_is_scoped_and_replies_are_plain_text(): void
+    {
+        config([
+            'ai_intelligence.enabled' => true,
+            'ai_intelligence.api_key' => 'test-only',
+            'ai_intelligence.model' => 'gpt-4o-mini',
+        ]);
+
+        $super = $this->makeUser('Ask ALT Attendance', 'super_admin');
+        $late = $this->makeUser('Zzlate One', 'agent');
+        $onTime = $this->makeUser('Zzlate Two', 'agent');
+        $day = now()->subDay()->toDateString();
+        foreach ([[$late, 'late'], [$onTime, 'present']] as [$user, $status]) {
+            DB::table('attendances')->insert([
+                'user_id' => $user->id,
+                'employee_name' => $user->name,
+                'status' => $status,
+                'date' => $day,
+                'check_in' => $day.' 10:15:00',
+                'check_out' => $day.' 10:15:00',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+        $plan = $this->openAiText(['intent' => 'report', 'stage_name' => '', 'person_name' => '', 'name_variants' => [], 'lead_focus' => 'any', 'follow_previous' => false, 'terms' => []]);
+        $askAttendance = ['output' => [[
+            'type' => 'function_call', 'call_id' => 'att', 'name' => 'attendance',
+            'arguments' => json_encode(['date_from' => $day, 'date_to' => $day, 'status' => 'late', 'person_id' => null]),
+        ]]];
+        $final = $this->openAiText(['reply' => "**امبارح** اتأخر:\n* Zzlate One", 'lead_ids' => [], 'person_ids' => [], 'suggestions' => []]);
+        Http::fake(['api.openai.com/*' => Http::sequence()
+            ->push($plan)->push($askAttendance)->push($final)
+            ->push($plan)->push($askAttendance)->push($final)]);
+
+        $response = $this->asUser($super)->postJson('/api/admin/ai-ask/messages', ['message' => 'طيب امبارح']);
+        $response->assertOk();
+        $this->assertSame("امبارح اتأخر:\n- Zzlate One", $response->json('data.message.body'));
+
+        $this->actingAs($onTime, 'api');
+        app(\App\Services\AiIntelligence\AskAltChat::class)->ask($onTime->id, 'مين اتأخر امبارح؟');
+
+        $outputs = collect(Http::recorded())
+            ->map(fn ($pair) => $pair[0]->data())
+            ->flatMap(fn ($body) => is_array($body['input'] ?? null) ? $body['input'] : [])
+            ->where('type', 'function_call_output')
+            ->map(fn ($item) => json_decode($item['output'], true))
+            ->values();
+
+        $forSuper = collect($outputs[0]['rows'])->whereIn('person_id', [$late->id, $onTime->id]);
+        $this->assertSame([$late->id], $forSuper->pluck('person_id')->values()->all());
+        $this->assertSame('', $forSuper->first()['check_out'], 'One punch is not a check-out.');
+        $this->assertSame([], $outputs[count($outputs) - 1]['rows'], 'A sales agent must not see another agent\'s attendance.');
+    }
+
+    public function test_ask_alt_deals_and_listings_follow_what_the_viewer_can_see(): void
+    {
+        config([
+            'ai_intelligence.enabled' => true,
+            'ai_intelligence.api_key' => 'test-only',
+            'ai_intelligence.model' => 'gpt-4o-mini',
+        ]);
+
+        $super = $this->makeUser('Ask ALT Deals Super', 'super_admin');
+        $mine = $this->makeUser('Zzdeal Mine', 'agent');
+        $other = $this->makeUser('Zzdeal Other', 'agent');
+        $stageId = $this->makeStage();
+        $tag = 'Zzdeal'.uniqid();
+        $makeDeal = fn (User $agent, float $amount) => Deal::withoutEvents(fn () => Deal::query()->create([
+            'deal_name' => $tag.' '.$agent->name, 'deal_type' => 'secondary', 'stage_id' => $stageId, 'status' => 'draft',
+            'currency' => 'AED', 'deal_total_amount' => $amount, 'won_date' => now(),
+            'created_by' => $agent->id, 'added_by' => $agent->id, 'responsible_person_id' => $agent->id,
+        ]));
+        $makeListing = fn (User $agent, string $unit) => Listing::withoutEvents(fn () => Listing::query()->create([
+            'title' => $tag.' listing '.$agent->name.' unit '.$unit, 'unit_number' => $unit, 'status' => 'published',
+            'approved' => 1, 'is_active' => 1, 'is_archived' => 0, 'listing_status' => 'rent',
+            'agent_id' => $agent->id, 'added_by' => $agent->id,
+        ]));
+        $myDeal = $makeDeal($mine, 1000000);
+        $theirDeal = $makeDeal($other, 500000);
+        $myUnit = 'Q'.random_int(100000, 999999);
+        $theirUnit = 'Q'.random_int(100000, 999999);
+        $myListing = $makeListing($mine, $myUnit);
+        $theirListing = $makeListing($other, $theirUnit);
+
+        try {
+            $dealFilters = ['agent_id' => null, 'stage' => null, 'deal_type' => 'any', 'status' => null, 'date_field' => 'won',
+                'date_from' => now()->startOfMonth()->toDateString(), 'date_to' => now()->toDateString(),
+                'min_amount' => null, 'max_amount' => null, 'text' => $tag];
+            $listingFilters = ['purpose' => 'rent', 'area' => null, 'property_type' => null, 'bedrooms' => null, 'min_price' => null,
+                'max_price' => null, 'agent_id' => null, 'text' => $tag, 'mine' => false, 'state' => 'available'];
+            $call = fn (string $id, string $name, array $arguments) => ['type' => 'function_call', 'call_id' => $id, 'name' => $name, 'arguments' => json_encode($arguments)];
+            $plan = $this->openAiText(['intent' => 'report', 'stage_name' => '', 'person_name' => '', 'name_variants' => [], 'lead_focus' => 'any', 'follow_previous' => false, 'terms' => []]);
+            $calls = ['output' => [
+                $call('d1', 'count_deals', ['filters' => $dealFilters, 'group_by' => 'agent']),
+                $call('d2', 'list_deals', ['filters' => $dealFilters, 'limit' => 20]),
+                $call('d3', 'deal_story', ['deal_id' => $theirDeal->id]),
+                $call('l1', 'search_listings', ['filters' => $listingFilters, 'limit' => 20]),
+                $call('l2', 'search_listings', ['filters' => ['mine' => true] + $listingFilters, 'limit' => 20]),
+                $call('l3', 'search_listings', ['filters' => ['text' => $theirUnit, 'purpose' => 'any'] + $listingFilters, 'limit' => 20]),
+            ]];
+            $final = $this->openAiText(['reply' => 'Here they are.', 'lead_ids' => [], 'person_ids' => [], 'suggestions' => [],
+                'deal_ids' => [$myDeal->id, $theirDeal->id], 'listing_ids' => [$myListing->id, $theirListing->id]]);
+            Http::fake(['api.openai.com/*' => Http::sequence()->push($plan)->push($calls)->push($final)->push($plan)->push($calls)->push($final)]);
+
+            // A sales agent: own deals only; the shared listings pool, and "mine" is their own.
+            $this->actingAs($mine, 'api');
+            $asAgent = app(\App\Services\AiIntelligence\AskAltChat::class)->ask($mine->id, 'كام ديل اتقفل الشهر ده وايه الشقق اللي للإيجار؟');
+            $agentOut = $this->toolOutputs();
+            $this->assertSame(1, $agentOut['d1']['total']);
+            $this->assertEqualsWithDelta(1000000, $agentOut['d1']['total_amount'], 0.01);
+            $this->assertSame([$myDeal->id], array_column($agentOut['d2']['deals'], 'deal_id'));
+            $this->assertArrayHasKey('error', $agentOut['d3']);
+            $this->assertSame([$myListing->id], array_column($agentOut['l2']['listings'], 'listing_id'));
+            $cards = collect($asAgent['message']['records']);
+            $this->assertSame([$myDeal->id], $cards->where('kind', 'deal')->pluck('id')->all());
+            $this->assertContains($myListing->id, $cards->where('kind', 'listing')->pluck('id')->all());
+
+            // Unit numbers: the agent sees their own, never the other agent's, even when it is in the title.
+            $agentListings = collect($agentOut['l1']['listings'])->keyBy('listing_id');
+            $this->assertSame($myUnit, $agentListings[$myListing->id]['unit_number']);
+            $this->assertArrayNotHasKey('unit_number', $agentListings[$theirListing->id]);
+            $this->assertSame(0, $agentOut['l3']['total'], 'Searching another agent\'s unit number finds nothing.');
+            $this->assertSame([], $agentOut['l3']['listings']);
+            $agentSent = json_encode(collect(Http::recorded())->map(fn ($pair) => $pair[0]->data())->all());
+            $this->assertSame(1, substr_count($agentSent, $theirUnit), 'Their unit number only appears in the agent\'s own search request, never in a result.');
+            $this->assertStringNotContainsString($theirUnit, json_encode($asAgent['message']));
+
+            // Super admin: every deal.
+            $this->actingAs($super, 'api');
+            app(\App\Services\AiIntelligence\AskAltChat::class)->ask($super->id, 'deals closed this month by agent');
+            $superOut = $this->toolOutputs();
+            $this->assertSame(2, $superOut['d1']['total']);
+            $this->assertSame($theirDeal->id, $superOut['d3']['deal_id']);
+            $this->assertEqualsCanonicalizing([$myListing->id, $theirListing->id], array_column($superOut['l1']['listings'], 'listing_id'));
+            $this->assertSame([$theirListing->id], array_column($superOut['l3']['listings'], 'listing_id'));
+            $this->assertSame($theirUnit, $superOut['l3']['listings'][0]['unit_number']);
+            $this->assertSame([$myDeal->fresh()->status, $theirDeal->fresh()->status], ['draft', 'draft'], 'Read-only.');
+        } finally {
+            Deal::withoutEvents(fn () => Deal::query()->whereIn('id', [$myDeal->id, $theirDeal->id])->forceDelete());
+            Listing::withoutEvents(fn () => Listing::query()->whereIn('id', [$myListing->id, $theirListing->id])->delete());
+        }
+    }
+
+    public function test_ask_alt_attendance_checks_every_employee_including_no_record(): void
+    {
+        $super = $this->makeUser('Zzroll Super', 'super_admin');
+        $came = $this->makeUser('Zzroll Came', 'agent');
+        $missing = $this->makeUser('Zzroll Missing', 'agent');
+        $today = now()->toDateString();
+        $lastWeek = now()->subDays(7)->toDateString();
+        $row = fn (User $user, string $date, string $status) => DB::table('attendances')->insert([
+            'user_id' => $user->id, 'employee_name' => $user->name, 'status' => $status, 'date' => $date,
+            'check_in' => $date.' 09:05:00', 'check_out' => null, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $row($came, $lastWeek, 'present');
+        $row($missing, $lastWeek, 'present');
+        $row($came, $today, 'present');
+
+        try {
+            $data = app(\App\Services\AiIntelligence\AskAltData::class)->forViewer($super);
+            $day = $data->attendance($today, $today, null, null)['days'][0];
+
+            $this->assertSame($today, $day['date']);
+            $this->assertContains('Zzroll Came (09:05)', $day['by_status']['present'] ?? []);
+            $this->assertContains('Zzroll Missing', $day['no_record'], 'Someone with nothing recorded today is still checked.');
+            $this->assertNotContains('Zzroll Came', $day['no_record']);
+
+            $own = app(\App\Services\AiIntelligence\AskAltData::class)->forViewer($came)->attendance($today, $today, null, null)['days'][0];
+            $this->assertNotContains('Zzroll Missing', $own['no_record'], 'An agent only checks people they may see.');
+        } finally {
+            DB::table('attendances')->whereIn('user_id', [$came->id, $missing->id])->delete();
+        }
+    }
+
+    public function test_ask_alt_people_tools_find_accounts_titles_teams_activity_and_attendance_ranking(): void
+    {
+        config(['ai_intelligence.enabled' => true, 'ai_intelligence.api_key' => 'test-only']);
+        $super = $this->makeUser('Zzppl Super', 'super_admin');
+        $hr = $this->makeUser('Zzppl Hr', 'hr');
+        $agent = $this->makeUser('Zzppl Agent', 'agent');
+        $letters = fn () => substr(str_shuffle('abcdefghijklmnopqrstuvwxyz'), 0, 4);
+        $first = 'zzq'.$letters();
+        $last = 'kwv'.$letters();
+        $mail = $first.$last;
+        $one = $this->makeUser('Testing Zzppl', 'agent');
+        $two = $this->makeUser('Test Zzppl Sales', 'agent');
+        $one->forceFill(['email' => $mail.'.uae'.uniqid().'@example.test'])->save();
+        $two->forceFill(['email' => $mail.'.oia'.uniqid().'@example.test', 'parent_id' => $one->id])->save();
+        $title = 'Zzppl Tech Lead '.uniqid();
+        $designation = DB::table('designations')->insertGetId(['name' => $title, 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('employee_profiles')->insert(['user_id' => $one->id, 'designation_id' => $designation, 'created_at' => now(), 'updated_at' => now()]);
+        $lead = $this->makeLead($agent, $this->makeStage(), 'rent');
+        $today = now()->toDateString();
+        foreach ([[$one, 'present'], [$one, 'present'], [$two, 'late'], [$two, 'late']] as $i => [$user, $status]) {
+            DB::table('attendances')->insert(['user_id' => $user->id, 'employee_name' => $user->name, 'status' => $status,
+                'date' => now()->subDays($i)->toDateString(), 'check_in' => $today.' 09:00:00', 'created_at' => now(), 'updated_at' => now()]);
+        }
+        foreach (range(1, 3) as $n) {
+            DB::table('lead_comments')->insert(['lead_id' => $lead->id, 'user_id' => $two->id, 'comment' => 'call '.$n, 'created_at' => now(), 'updated_at' => now()]);
+        }
+
+        try {
+            $chat = app(\App\Services\AiIntelligence\AskAltChat::class);
+            $data = (new \ReflectionProperty($chat, 'data'))->getValue($chat);
+            $resolve = new \ReflectionMethod($chat, 'resolveAgents');
+
+            $data->forViewer($super);
+            $found = $resolve->invoke($chat, [ucfirst($first).' '.ucfirst($last)]);
+            $this->assertSame('accounts', $found['status'], 'A name found only in emails: one person, several accounts.');
+            $this->assertEqualsCanonicalizing([$one->id, $two->id], array_column($found['people'], 'id'));
+
+            $this->assertSame([$one->id], array_column($data->people($title, null)['people'], 'person_id'), 'Found by job title.');
+            $this->assertSame([$two->id], array_column($data->people(null, $one->id)['people'], 'person_id'), 'The team under a manager.');
+
+            $active = collect($data->activity(null, null, 40)['people'])->firstWhere('person_id', $two->id);
+            $this->assertSame(3, $active['comments']);
+
+            $ranking = collect($data->attendance(now()->subDays(5)->toDateString(), $today, null, null)['per_person']);
+            $this->assertSame(2, $ranking->firstWhere('person_id', $two->id)['by_status']['late']);
+            $this->assertLessThan(
+                $ranking->search(fn ($p) => $p['person_id'] === $two->id),
+                $ranking->search(fn ($p) => $p['person_id'] === $one->id),
+                'Fewer late days ranks first.'
+            );
+
+            $this->assertNull($data->forViewer($hr)->visiblePeopleIds(), 'HR sees every employee, as on the attendance page.');
+            $this->assertSame([], $data->forViewer($agent)->people($title, null)['people'], 'An agent only sees themselves.');
+
+            $this->asUser($super)->getJson('/api/admin/ai-ask/messages')->assertOk()->assertJsonPath('data.owner_welcome', false);
+            $super->forceFill(['name' => 'Riyad Magdy'])->save();
+            $this->asUser($super->fresh())->getJson('/api/admin/ai-ask/messages')->assertOk()->assertJsonPath('data.owner_welcome', true);
+        } finally {
+            DB::table('lead_comments')->where('lead_id', $lead->id)->delete();
+            DB::table('attendances')->whereIn('user_id', [$one->id, $two->id])->delete();
+            DB::table('employee_profiles')->where('user_id', $one->id)->delete();
+            DB::table('designations')->where('id', $designation)->delete();
+            Lead::withoutGlobalScopes()->whereKey($lead->id)->forceDelete();
+        }
+    }
+
+    public function test_listings_page_search_does_not_find_a_hidden_unit_written_in_the_title(): void
+    {
+        $super = $this->makeUser('Zzunit Super', 'super_admin');
+        $owner = $this->makeUser('Zzunit Owner', 'agent');
+        $stranger = $this->makeUser('Zzunit Stranger', 'agent');
+        $unit = 'Q'.random_int(100000, 999999);
+        $tag = 'Zzunit'.uniqid();
+        $listing = Listing::withoutEvents(fn () => Listing::query()->create([
+            'title' => $tag.' sea view unit '.$unit, 'unit_number' => $unit, 'status' => 'published',
+            'approved' => 1, 'is_active' => 1, 'is_archived' => 0, 'listing_status' => 'rent',
+            'agent_id' => $owner->id, 'added_by' => $owner->id,
+        ]));
+
+        $search = function (User $viewer, string $text): array {
+            $this->actingAs($viewer);
+            $request = \Illuminate\Http\Request::create('/api/listings/properties', 'GET', ['search' => $text, 'per_page' => 20]);
+            $request->setUserResolver(fn () => $viewer);
+            $result = app(\App\Http\Controllers\Api\Listing\ListingController::class)->getListingsData($request);
+
+            return collect($result['listings']->items())->pluck('id')->all();
+        };
+
+        try {
+            $this->assertNotContains($listing->id, $search($stranger, $unit), 'A hidden unit number in the title must not find the listing.');
+            $this->assertContains($listing->id, $search($stranger, $tag.' sea view'), 'Other title words still match.');
+            $this->assertContains($listing->id, $search($owner, $unit));
+            $this->assertContains($listing->id, $search($super, $unit));
+
+            $smart = fn (User $viewer) => collect($this->withHeader('Authorization', 'Bearer '.\Tymon\JWTAuth\Facades\JWTAuth::fromUser($viewer))
+                ->getJson('/api/smart-search?q='.$unit.'&types=listings')->assertOk()->json('data.groups'))
+                ->flatMap(fn ($g) => $g['results'] ?? [])->pluck('id')->all();
+            $this->assertNotContains($listing->id, $smart($stranger), 'Global search must not find it either.');
+            $this->assertContains($listing->id, $smart($super));
+        } finally {
+            Listing::withoutEvents(fn () => Listing::query()->whereKey($listing->id)->delete());
+        }
+    }
+
+    /**
+     * Latest output of each tool call id across the recorded OpenAI requests.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private function toolOutputs(): array
+    {
+        $outputs = [];
+        foreach (Http::recorded() as [$request]) {
+            foreach ((array) ($request->data()['input'] ?? []) as $item) {
+                if (is_array($item) && ($item['type'] ?? '') === 'function_call_output') {
+                    $outputs[$item['call_id']] = json_decode($item['output'], true);
+                }
+            }
+        }
+
+        return $outputs;
     }
 
     /**

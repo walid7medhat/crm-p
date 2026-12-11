@@ -16,7 +16,10 @@ class AskAltController extends Controller
             return $denied;
         }
 
-        return ApiResponse::success(['messages' => $chat->history($request->user()->id)]);
+        return ApiResponse::success([
+            'messages' => $chat->history($request->user()->id),
+            'owner_welcome' => $chat->isOwnerAccount($request->user()),
+        ]);
     }
 
     public function store(Request $request, AskAltChat $chat): JsonResponse

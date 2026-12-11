@@ -8,6 +8,7 @@ use App\Models\Stage;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -46,9 +47,27 @@ class AskAltData
     /**
      * @return list<int>|null null = may look up everyone
      */
+    /**
+     * Employees the viewer may see (profile, attendance, activity) — the attendance
+     * page's rule on top of the lead scope: super_admin and HR see everyone, a manager
+     * or team lead also sees their subordinates, everyone else only themselves.
+     * Null = everyone.
+     */
     public function visiblePeopleIds(): ?array
     {
-        return $this->viewer ? $this->viewer->visiblePeopleIds() : [];
+        $viewer = $this->viewer;
+        if (! $viewer) {
+            return [];
+        }
+        $ids = $viewer->visiblePeopleIds();
+        if ($ids === null || $viewer->hasRole('hr')) {
+            return null;
+        }
+        if ($viewer->isManagerOrTeamLead()) {
+            $ids = array_merge($ids, array_map('intval', (array) $viewer->getAllSubordinatesIds()));
+        }
+
+        return array_values(array_unique($ids));
     }
 
     /** How far this viewer sees, in words the model can repeat. */
@@ -133,6 +152,296 @@ class AskAltData
         }
 
         return ['total' => $total, 'group_by' => $groupBy, 'groups' => $groups];
+    }
+
+    /**
+     * Attendance for a date range, limited to people this viewer may see.
+     *
+     * @return array<string, mixed>
+     */
+    public function attendance(?string $from, ?string $to, ?string $status, ?int $personId): array
+    {
+        if (! Schema::hasTable('attendances')) {
+            return ['error' => 'Attendance is not set up on this system.'];
+        }
+        $start = $this->date($from) ?? now();
+        $end = $this->date($to) ?? $start->copy();
+        if ($end->lt($start)) {
+            [$start, $end] = [$end, $start];
+        }
+        if ($start->diffInDays($end) > 62) {
+            $start = $end->copy()->subDays(62);
+        }
+
+        $query = \App\Models\Attendance::query()
+            ->whereBetween('date', [$start->toDateString(), $end->toDateString()]);
+        $visible = $this->visiblePeopleIds();
+        if ($visible !== null) {
+            $query->whereIn('user_id', $visible === [] ? [0] : $visible);
+        }
+        if ($personId) {
+            $query->where('user_id', $personId);
+        }
+        $status = trim((string) $status);
+        if ($status !== '') {
+            $query->where('status', $status);
+        }
+
+        $byStatus = (clone $query)->toBase()->selectRaw('status, COUNT(*) as n')->groupBy('status')->pluck('n', 'status')
+            ->map(fn ($n) => (int) $n)->all();
+        $names = User::query()->whereIn('id', (clone $query)->whereNotNull('user_id')->distinct()->pluck('user_id'))->pluck('name', 'id');
+        $rows = $query->orderByDesc('date')->orderBy('check_in')->limit(80)->get()
+            ->map(function ($row) use ($names) {
+                $in = $row->check_in?->format('H:i');
+                $out = $row->check_out?->format('H:i');
+
+                return [
+                    'date' => $row->date?->toDateString() ?? '',
+                    'person_id' => $row->user_id ? (int) $row->user_id : null,
+                    'name' => (string) ($names[$row->user_id] ?? $row->employee_name ?? ''),
+                    'status' => (string) ($row->status ?: 'recorded'),
+                    'check_in' => $in ?? '',
+                    'check_out' => $out && $out !== $in ? $out : '',
+                ];
+            })
+            ->values()
+            ->all();
+
+        return [
+            'from' => $start->toDateString(),
+            'to' => $end->toDateString(),
+            'records' => array_sum($byStatus),
+            'by_status' => $byStatus,
+            'rows' => $rows,
+            'days' => $status === '' ? $this->attendanceRollCall($start, $end, $personId) : [],
+            'per_person' => $this->attendancePerPerson($start, $end, $personId),
+            'note' => 'Only people the person asking may see. days lists, for each day, every employee who uses attendance: '
+                .'those with a record by status, and no_record = active employees with nothing recorded that day '
+                .'(not checked in yet, off, or missing: never call them present or on time).',
+        ];
+    }
+
+    /**
+     * Totals per person for the whole range (present, late, absent…), so "whose
+     * attendance is best this month" is ranked from every record, not a sample.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function attendancePerPerson(Carbon $start, Carbon $end, ?int $personId): array
+    {
+        $query = \App\Models\Attendance::query()->toBase()
+            ->whereBetween('date', [$start->toDateString(), $end->toDateString()])
+            ->whereNotNull('user_id');
+        $visible = $this->visiblePeopleIds();
+        if ($visible !== null) {
+            $query->whereIn('user_id', $visible === [] ? [0] : $visible);
+        }
+        if ($personId) {
+            $query->where('user_id', $personId);
+        }
+
+        $counts = [];
+        foreach ($query->selectRaw('user_id, status, COUNT(*) as n')->groupBy('user_id', 'status')->get() as $row) {
+            $counts[(int) $row->user_id][(string) ($row->status ?: 'recorded')] = (int) $row->n;
+        }
+        if ($counts === []) {
+            return [];
+        }
+        $names = User::query()->whereIn('id', array_keys($counts))->where('status', 'active')->pluck('name', 'id');
+
+        $people = [];
+        foreach ($counts as $id => $byStatus) {
+            if (! isset($names[$id])) {
+                continue;
+            }
+            $people[] = [
+                'person_id' => $id,
+                'name' => (string) $names[$id],
+                'days_recorded' => array_sum($byStatus),
+                'by_status' => $byStatus,
+            ];
+        }
+        usort($people, fn ($a, $b) => [($a['by_status']['late'] ?? 0) + ($a['by_status']['absent'] ?? 0), -$a['days_recorded']]
+            <=> [($b['by_status']['late'] ?? 0) + ($b['by_status']['absent'] ?? 0), -$b['days_recorded']]);
+
+        return array_slice($people, 0, 150);
+    }
+
+    /**
+     * Employees the viewer may see, by name, job title, department or role, or the
+     * team under one manager (everyone below them in the hierarchy).
+     *
+     * @return array<string, mixed>
+     */
+    public function people(?string $text, ?int $managerId, bool $activeOnly = true, int $limit = 40): array
+    {
+        $query = User::query()->with(['roles:id,name', 'parent:id,name', 'employeeProfile.designation:id,name', 'employeeProfile.department:id,name']);
+        $visible = $this->visiblePeopleIds();
+        if ($visible !== null) {
+            $query->whereIn('id', $visible === [] ? [0] : $visible);
+        }
+        if ($activeOnly) {
+            $query->where('status', 'active');
+        }
+        if ($managerId) {
+            $manager = User::query()->find($managerId);
+            $team = $manager ? array_diff(array_map('intval', (array) $manager->getAllSubordinatesIds()), [(int) $managerId]) : [];
+            $query->whereIn('id', $team === [] ? [0] : $team);
+        }
+        $text = trim((string) $text);
+        if ($text !== '') {
+            $like = '%'.addcslashes($text, '%_\\').'%';
+            $query->where(function ($q) use ($like) {
+                $q->where('name', 'like', $like)
+                    ->orWhere('display_name', 'like', $like)
+                    ->orWhereHas('roles', fn ($r) => $r->where('name', 'like', str_replace(' ', '_', $like)))
+                    ->orWhereHas('employeeProfile.designation', fn ($d) => $d->where('name', 'like', $like))
+                    ->orWhereHas('employeeProfile.department', fn ($d) => $d->where('name', 'like', $like));
+            });
+        }
+
+        $total = (clone $query)->count();
+        $people = $query->orderBy('name')->limit(max(1, min(60, $limit)))->get()
+            ->map(fn (User $user) => [
+                'person_id' => (int) $user->id,
+                'name' => (string) $user->name,
+                'role' => (string) ($user->roles->first()->name ?? ''),
+                'designation' => (string) ($user->employeeProfile?->designation?->name ?: ''),
+                'department' => (string) ($user->employeeProfile?->department?->name ?: ''),
+                'manager' => (string) ($user->parent?->name ?: ''),
+                'status' => (string) ($user->status ?: ''),
+            ])
+            ->values()
+            ->all();
+
+        return ['total' => $total, 'people' => $people];
+    }
+
+    /**
+     * Who did the most work in a period: comments written, tasks created and completed,
+     * deals created. Counts real actions, not how many leads sit on an account.
+     *
+     * @return array<string, mixed>
+     */
+    public function activity(?string $from, ?string $to, int $limit = 15): array
+    {
+        $start = $this->date($from) ?? now()->subDays(29);
+        $end = $this->date($to) ?? now();
+        if ($end->lt($start)) {
+            [$start, $end] = [$end, $start];
+        }
+        $range = [$start->copy()->startOfDay(), $end->copy()->endOfDay()];
+        $visible = $this->visiblePeopleIds();
+        $scope = function ($query, string $column) use ($visible) {
+            if ($visible !== null) {
+                $query->whereIn($column, $visible === [] ? [0] : $visible);
+            }
+
+            return $query;
+        };
+
+        $tally = [];
+        $add = function (string $key, $rows) use (&$tally) {
+            foreach ($rows as $id => $n) {
+                $tally[(int) $id][$key] = (int) $n;
+            }
+        };
+        $add('comments', $scope(DB::table('lead_comments')->whereNull('deleted_at')->whereBetween('created_at', $range), 'user_id')
+            ->whereNotNull('user_id')->groupBy('user_id')->selectRaw('user_id, COUNT(*) as n')->pluck('n', 'user_id'));
+        if (Schema::hasTable('lead_activities')) {
+            $add('tasks_created', $scope(DB::table('lead_activities')->whereNull('deleted_at')->whereBetween('created_at', $range), 'user_id')
+                ->whereNotNull('user_id')->groupBy('user_id')->selectRaw('user_id, COUNT(*) as n')->pluck('n', 'user_id'));
+            $add('tasks_completed', $scope(DB::table('lead_activities')->whereNull('deleted_at')->where('is_completed', true)->whereBetween('updated_at', $range), 'user_id')
+                ->whereNotNull('user_id')->groupBy('user_id')->selectRaw('user_id, COUNT(*) as n')->pluck('n', 'user_id'));
+        }
+        if (Schema::hasTable('deals') && Schema::hasColumn('deals', 'responsible_person_id')) {
+            $add('deals_created', $scope(DB::table('deals')->whereNull('deleted_at')->whereBetween('created_at', $range), 'responsible_person_id')
+                ->whereNotNull('responsible_person_id')->groupBy('responsible_person_id')->selectRaw('responsible_person_id, COUNT(*) as n')->pluck('n', 'responsible_person_id'));
+        }
+
+        $names = User::query()->whereIn('id', array_keys($tally))->where('status', 'active')->pluck('name', 'id');
+        $rows = [];
+        foreach ($tally as $id => $counts) {
+            if (! isset($names[$id])) {
+                continue;
+            }
+            $rows[] = ['person_id' => $id, 'name' => (string) $names[$id], 'total_actions' => array_sum($counts)] + $counts;
+        }
+        usort($rows, fn ($a, $b) => $b['total_actions'] <=> $a['total_actions']);
+
+        return [
+            'from' => $start->toDateString(),
+            'to' => $end->toDateString(),
+            'people' => array_slice($rows, 0, max(1, min(40, $limit))),
+            'note' => 'Actions done in the period (comments, tasks, deals). Leads sitting on an account are not activity.',
+        ];
+    }
+
+    /**
+     * Every active employee the viewer may see who uses attendance (a record in the last
+     * 60 days), checked day by day — so "who attended today" covers everyone, including
+     * people with nothing recorded.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function attendanceRollCall(Carbon $start, Carbon $end, ?int $personId): array
+    {
+        if ($start->diffInDays($end) > 13) {
+            return [];
+        }
+
+        $people = User::query()
+            ->where('status', 'active')
+            ->whereIn('id', \App\Models\Attendance::query()
+                ->where('date', '>=', $end->copy()->subDays(60)->toDateString())
+                ->whereNotNull('user_id')->select('user_id'));
+        $visible = $this->visiblePeopleIds();
+        if ($visible !== null) {
+            $people->whereIn('id', $visible === [] ? [0] : $visible);
+        }
+        if ($personId) {
+            $people->whereKey($personId);
+        }
+        $names = $people->orderBy('name')->limit(300)->pluck('name', 'id');
+        if ($names->isEmpty()) {
+            return [];
+        }
+
+        $records = \App\Models\Attendance::query()
+            ->whereBetween('date', [$start->toDateString(), $end->toDateString()])
+            ->whereIn('user_id', $names->keys())
+            ->orderBy('check_in')
+            ->get(['user_id', 'date', 'status', 'check_in', 'check_out'])
+            ->groupBy(fn ($row) => $row->date?->toDateString());
+
+        $days = [];
+        for ($day = $end->copy(); $day->gte($start); $day->subDay()) {
+            $date = $day->toDateString();
+            $byStatus = [];
+            $seen = [];
+            foreach ($records[$date] ?? [] as $row) {
+                if (isset($seen[$row->user_id])) {
+                    continue;
+                }
+                $seen[$row->user_id] = true;
+                $in = $row->check_in?->format('H:i');
+                $label = (string) $names[$row->user_id];
+                if ($in) {
+                    $label .= ' ('.$in.')';
+                }
+                $byStatus[(string) ($row->status ?: 'recorded')][] = $label;
+            }
+
+            $days[] = [
+                'date' => $date,
+                'weekday' => $day->format('l'),
+                'employees' => $names->count(),
+                'by_status' => $byStatus,
+                'no_record' => $names->except(array_keys($seen))->values()->all(),
+            ];
+        }
+
+        return $days;
     }
 
     /**

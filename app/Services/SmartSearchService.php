@@ -888,7 +888,8 @@ class SmartSearchService
             $like = '%'.addcslashes($intent['normalized'], '%_\\').'%';
             $rawLike = '%'.addcslashes($raw, '%_\\').'%';
             $base->where(function ($q) use ($like, $rawLike, $raw, $user) {
-                $q->where('title', 'like', $like)
+                OwnerVisibility::whereTitleMatch($q, $user, $raw, 'listings', $like);
+                $q
                     ->orWhere('reference_number', $raw)
                     ->orWhere('reference_number', 'like', $rawLike)
                     ->orWhere('reference_number', 'like', $like)

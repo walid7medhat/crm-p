@@ -17,6 +17,7 @@ class AiAskMessage extends Model
             'leads' => 'array',
             'people' => 'array',
             'suggestions' => 'array',
+            'records' => 'array',
         ];
     }
 
@@ -32,6 +33,7 @@ class AiAskMessage extends Model
             'leads' => $this->leads ?: [],
             'people' => $this->people ?: [],
             'suggestions' => $this->suggestions ?: [],
+            'records' => $this->records ?: [],
             'created_at' => optional($this->created_at)->toIso8601String(),
         ];
     }

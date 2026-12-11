@@ -116,6 +116,47 @@ class OwnerVisibility
         });
     }
 
+    /**
+     * Match the listing title, but never let a hidden unit number written in the title
+     * reveal the listing: for a listing whose unit the viewer may not see, the title only
+     * matches when the search is not (part of) its unit number.
+     */
+    public static function whereTitleMatch($query, ?User $user, string $search, string $table = 'listings', ?string $like = null)
+    {
+        $like ??= '%' . $search . '%';
+        $agents = self::visibleAgentIds($user);
+
+        return $query->where(function ($q) use ($like, $search, $agents, $table, $user) {
+            $q->where("{$table}.title", 'like', $like);
+            if ($agents === null) {
+                return;
+            }
+
+            $q->where(function ($safe) use ($like, $search, $agents, $table, $user) {
+                $safe->whereNull("{$table}.unit_number")
+                    ->orWhere("{$table}.unit_number", '')
+                    ->orWhere(function ($w) use ($like, $search, $table) {
+                        $w->where("{$table}.unit_number", 'not like', $like)
+                            ->whereRaw("? NOT LIKE CONCAT('%', {$table}.unit_number, '%')", [$search]);
+                    })
+                    ->orWhereIn("{$table}.agent_id", $agents ?: [0]);
+
+                if ($user) {
+                    $uid = (int) $user->id;
+                    $safe->orWhere("{$table}.sold_by_agent_id", $uid)
+                        ->orWhere("{$table}.rented_by_agent_id", $uid)
+                        ->orWhereExists(function ($ex) use ($uid, $table) {
+                            $ex->selectRaw('1')->from('listing_access_requests as lar')
+                                ->whereColumn('lar.listing_id', "{$table}.id")
+                                ->where('lar.requested_by', $uid)
+                                ->where('lar.request_type', 'unit_number')
+                                ->where('lar.status', 'approved');
+                        });
+                }
+            });
+        });
+    }
+
     /** Limit an Owner query to what the viewer may see. */
     public static function constrainOwners(Builder $query, User $user): Builder
     {

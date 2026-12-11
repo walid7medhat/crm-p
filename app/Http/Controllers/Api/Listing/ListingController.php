@@ -639,7 +639,8 @@ SQL;
                 $search = trim($request->search);
                 $viewer = auth()->user();
                 $query->where(function ($q) use ($search, $viewer) {
-                    $q->where('title', 'like', "%{$search}%")
+                    \App\Support\Listing\OwnerVisibility::whereTitleMatch($q, $viewer, $search);
+                    $q
                     ->orWhere('reference_number', 'like', "%{$search}%");
                     // Unit number / owner name only match listings the viewer may see them on.
                     \App\Support\Listing\OwnerVisibility::orWhereSensitive($q, $viewer, function ($s) use ($search) {
