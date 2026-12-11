@@ -25,6 +25,10 @@ class AiIntelligenceModuleTest extends TestCase
 
     protected function tearDown(): void
     {
+        if ($this->userIds !== [] && \Illuminate\Support\Facades\Schema::hasTable('attendances')) {
+            DB::table('attendances')->whereIn('user_id', $this->userIds)->delete();
+        }
+
         if ($this->userIds !== [] && \Illuminate\Support\Facades\Schema::hasTable('ai_ask_messages')) {
             DB::table('ai_ask_messages')->whereIn('user_id', $this->userIds)->delete();
         }
@@ -322,6 +326,69 @@ class AiIntelligenceModuleTest extends TestCase
         $this->assertSame($lead->id, $leads[0]['id']);
         $this->assertSame($before, $lead->fresh()->only(['stage_id', 'status_lead', 'responsible_person_id']));
         $this->assertStringNotContainsString('050', json_encode($response->json('data.message')));
+    }
+
+    public function test_ask_alt_answers_about_an_agent_and_greets_the_owner(): void
+    {
+        config([
+            'ai_intelligence.enabled' => true,
+            'ai_intelligence.api_key' => 'test-only',
+            'ai_intelligence.model' => 'gpt-4o-mini',
+        ]);
+
+        $super = $this->makeUser('Ask ALT Owner Lookup', 'super_admin');
+        $owner = $this->makeUser('Riyad Magdy', 'agent');
+        $owner->forceFill([
+            'phone' => '0509990001',
+            'birth_date' => '1985-04-02',
+        ])->save();
+        DB::table('attendances')->insert([
+            'user_id' => $owner->id,
+            'employee_name' => 'Riyad Magdy',
+            'status' => 'present',
+            'date' => now()->toDateString(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        Http::fake([
+            'api.openai.com/*' => Http::sequence()
+                ->push([
+                    'output' => [[
+                        'content' => [[
+                            'type' => 'output_text',
+                            'text' => json_encode([
+                                'subject' => 'leads',
+                                'terms' => ['رياض'],
+                                'reply_if_none' => 'مش لاقي.',
+                            ]),
+                        ]],
+                    ]],
+                ])
+                ->push([
+                    'output' => [[
+                        'content' => [[
+                            'type' => 'output_text',
+                            'text' => json_encode([
+                                'reply' => 'رياض مجدي موجود في السيستم.',
+                                'matches' => [],
+                            ]),
+                        ]],
+                    ]],
+                ]),
+        ]);
+
+        $response = $this->asUser($super)->postJson('/api/admin/ai-ask/messages', [
+            'message' => 'قولي عن رياض مجدي الحضور والموبايل',
+        ]);
+
+        $response->assertOk();
+        $message = $response->json('data.message');
+        $this->assertStringContainsString('الباشا', $message['body']);
+        $match = collect($message['people'])->firstWhere('phone', '0509990001');
+        $this->assertNotNull($match);
+        $this->assertStringContainsString('present', $match['attendance']);
+        $this->assertTrue($match['owner']);
     }
 
     /**

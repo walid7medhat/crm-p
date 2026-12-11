@@ -19,7 +19,7 @@
           </span>
           <div>
             <strong>Ask ALT</strong>
-            <p>Search your leads in Arabic or English</p>
+            <p>Leads, agents, and HR</p>
           </div>
         </div>
         <div class="ask-head__actions">
@@ -35,7 +35,7 @@
       <div ref="scroller" class="ask-log">
         <div v-if="!messages.length && !sending" class="ask-empty">
           <h2>What are you looking for?</h2>
-          <p>Ask in Arabic or English. Ask ALT reads your leads and brings back the ones that fit.</p>
+          <p>Ask in Arabic or English about a lead, an agent, attendance, a birthday, or a phone number.</p>
           <div class="ask-chips">
             <button v-for="chip in chips" :key="chip" type="button" @click="submit(chip)">{{ chip }}</button>
           </div>
@@ -48,6 +48,20 @@
           :class="message.role === 'user' ? 'is-user' : 'is-assistant'"
         >
           <p dir="auto">{{ message.body }}</p>
+          <div v-if="message.people?.length" class="ask-leads">
+            <div v-for="person in message.people" :key="`person-${person.id}`" class="ask-person" :class="{ 'is-owner': person.owner }">
+              <span class="ask-lead__name">{{ person.name }}</span>
+              <span v-if="person.owner" class="ask-owner">الأونر · الباشا بتاعنا</span>
+              <span class="ask-lead__meta">
+                <template v-if="person.role">{{ person.role }}</template>
+                <template v-if="person.designation"> · {{ person.designation }}</template>
+                <template v-if="person.department"> · {{ person.department }}</template>
+              </span>
+              <span v-if="person.phone" class="ask-lead__meta">{{ person.phone }}</span>
+              <span v-if="person.birthday" class="ask-lead__meta">Birthday {{ person.birthday }}</span>
+              <span v-if="person.attendance" class="ask-lead__why">{{ person.attendance }}</span>
+            </div>
+          </div>
           <div v-if="message.leads?.length" class="ask-leads">
             <button
               v-for="lead in message.leads"
@@ -98,9 +112,9 @@ const allowed = ref(false)
 
 const chips = [
   'Leads who want to rent',
-  'عايزين يشتروا',
+  'رياض مجدي',
+  'Attendance this week',
   'Brokers in the notes',
-  'Investment buyers',
 ]
 
 const isSuperAdmin = computed(() => {
@@ -243,6 +257,19 @@ async function submit(text) {
   flex-direction: column;
   gap: 2px;
 }
+.ask-person {
+  width: 280px;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border: 1px solid rgba(11, 7, 54, 0.1);
+  background: #fff;
+  border-radius: 14px;
+  padding: 10px 12px;
+}
+.ask-person.is-owner { border-color: #c9a227; background: #fffaf0; }
+.ask-owner { font-size: 11px; font-weight: 700; color: #8a6508; }
 .ask-lead__name { font-size: 13px; font-weight: 700; color: #0b0736; }
 .ask-lead__meta, .ask-lead__why { font-size: 11px; color: #667085; }
 .ask-typing { display: inline-flex !important; gap: 5px; align-items: center; min-width: 52px; }

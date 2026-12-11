@@ -15,6 +15,7 @@ class AiAskMessage extends Model
     {
         return [
             'leads' => 'array',
+            'people' => 'array',
         ];
     }
 
@@ -28,6 +29,7 @@ class AiAskMessage extends Model
             'role' => $this->role,
             'body' => $this->body,
             'leads' => $this->leads ?: [],
+            'people' => $this->people ?: [],
             'created_at' => optional($this->created_at)->toIso8601String(),
         ];
     }
