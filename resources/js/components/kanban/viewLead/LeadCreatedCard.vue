@@ -142,7 +142,7 @@
                                 </div>
 
                                 <div v-if="sourceForm.referral_type === 'existing'" class="referral-fields">
-                                    <label class="lcs-label">Client phone <span class="text-danger">*</span></label>
+                                    <label class="lcs-label">Client <span class="text-danger">*</span></label>
                                     <div v-if="pickedClient" class="referral-picked">
                                         <span class="referral-picked__avatar">{{ clientInitials(pickedClient) }}</span>
                                         <div class="referral-picked__meta">
@@ -156,10 +156,9 @@
                                             <iconify-icon icon="lucide:search" class="referral-search__icon"></iconify-icon>
                                             <input
                                                 v-model="clientPhoneQuery"
-                                                type="tel"
-                                                inputmode="tel"
+                                                type="search"
                                                 class="referral-search__input"
-                                                placeholder="Search by phone, 05… or +971…"
+                                                placeholder="Search by name or phone"
                                                 autocomplete="off"
                                             />
                                             <span v-if="loadingClients" class="referral-search__loading">Loading</span>
@@ -176,8 +175,8 @@
                                                 <span class="referral-result__phone">{{ clientPhone(client) }}</span>
                                             </button>
                                         </div>
-                                        <p v-else-if="showNoPhoneMatches" class="referral-search__status">No client found for this number.</p>
-                                        <p v-else class="referral-search__status">Type at least 3 digits. Local 05… and +971 both match.</p>
+                                        <p v-else-if="showNoPhoneMatches" class="referral-search__status">No client found.</p>
+                                        <p v-else class="referral-search__status">Type a name (2+ letters) or any 3+ digits of the phone.</p>
                                     </div>
                                 </div>
 
@@ -325,13 +324,19 @@ const referralQueryDigits = (value) => String(value ?? '')
     .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
     .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
     .replace(/\D/g, '')
+// Name (2+ letters) or phone (3+ digits).
+const referralQueryReady = (value) => (
+    /\p{L}/u.test(String(value ?? ''))
+        ? String(value).trim().length >= 2
+        : referralQueryDigits(value).length >= 3
+)
 const showNoPhoneMatches = computed(() =>
-    !loadingClients.value && referralQueryDigits(clientPhoneQuery.value).length >= 3 && phoneMatches.value.length === 0
+    !loadingClients.value && referralQueryReady(clientPhoneQuery.value) && phoneMatches.value.length === 0
 )
 
 function scheduleReferralSearch() {
     clearTimeout(referralSearchTimer)
-    if (referralQueryDigits(clientPhoneQuery.value).length < 3) {
+    if (!referralQueryReady(clientPhoneQuery.value)) {
         phoneMatches.value = []
         loadingClients.value = false
         return
@@ -342,7 +347,7 @@ function scheduleReferralSearch() {
         try {
             const response = await api.get('/leads/referral-clients', {
                 params: {
-                    phone: clientPhoneQuery.value,
+                    q: clientPhoneQuery.value,
                     except: props.lead?.id || undefined,
                 },
             })
@@ -925,11 +930,29 @@ const showCreatorCard = ref(false)
 
 .lcs-input,
 .lcs-section :deep(.lcs-input) {
-    height: 42px;
-    border-radius: 10px;
-    border: 1px solid #E2E8F0;
+    height: 42px !important;
+    padding: 0 12px !important;
+    border-radius: 10px !important;
+    border: 1px solid #E2E8F0 !important;
+    font-size: 13px !important;
+    color: #000 !important;
+    font-family: 'Montserrat';
+}
+
+.lcs-input::placeholder,
+.lcs-section :deep(.lcs-input::placeholder),
+.referral-search__input::placeholder,
+.lcs-section :deep(.crm-phone-input input::placeholder),
+.lcs-section :deep(.vue-tel-input input::placeholder) {
+    font-size: 13px !important;
+    color: #94a3b8 !important;
+    font-family: 'Montserrat';
+    opacity: 1;
+}
+
+.lcs-section :deep(.crm-phone-input input),
+.lcs-section :deep(.vue-tel-input input) {
     font-size: 13px;
-    color: #000;
     font-family: 'Montserrat';
 }
 
