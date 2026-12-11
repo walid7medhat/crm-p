@@ -327,8 +327,12 @@ class AskAltChat
 
         $aboutLeads = (bool) preg_match('/ليد|عميل|عملاء|\bleads?\b|assigned|عند|عنده|عندها/iu', $message);
         $follow = (bool) preg_match('/\b(his|her|their)\b|عنده|عندها|بتاعه|بتاعتها|ليداته|ليداتها/iu', $message);
+        $picked = $this->pickedPersonId($userId, $message);
+        if ($picked) {
+            return ['mode' => $aboutLeads ? 'assigned_leads' : 'person', 'focus' => $focus, 'names' => ['#'.$picked]];
+        }
         $previous = $this->previousPersonId($userId);
-        $tokenCount = count($this->nameTokens($spoken));
+        $tokenCount = max(count($this->nameTokens($spoken)), count($this->nameTokens($fromMessage)));
         $looksLikePerson = $tokenCount >= 2 || ($tokenCount === 1 && ($aboutLeads || $follow || (bool) preg_match('/تعرف|قولي|who is|attendance|حضور|موبايل|birthday/iu', $message)));
 
         if (! $looksLikePerson && $follow && $previous) {
@@ -343,11 +347,7 @@ class AskAltChat
 
     private function previousPersonId(int $userId): ?int
     {
-        $last = $this->query($userId)
-            ->where('role', 'assistant')
-            ->orderByDesc('id')
-            ->first();
-        $people = is_array($last?->people) ? $last->people : [];
+        $people = $this->previousPeople($userId);
         if (count($people) !== 1) {
             return null;
         }
@@ -355,6 +355,40 @@ class AskAltChat
         $id = (int) ($people[0]['id'] ?? 0);
 
         return $id > 0 ? $id : null;
+    }
+
+    private function pickedPersonId(int $userId, string $message): ?int
+    {
+        $index = null;
+        if (preg_match('/\b(first|1st)\b|الاول|الأول|اول واحد|الأولى/u', mb_strtolower($message))) {
+            $index = 0;
+        } elseif (preg_match('/\bsecond\b|الثاني|التاني/u', mb_strtolower($message))) {
+            $index = 1;
+        } elseif (preg_match('/\bthird\b|الثالث|التالت/u', mb_strtolower($message))) {
+            $index = 2;
+        }
+        if ($index === null) {
+            return null;
+        }
+
+        $people = $this->previousPeople($userId);
+        $id = (int) ($people[$index]['id'] ?? 0);
+
+        return $id > 0 ? $id : null;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function previousPeople(int $userId): array
+    {
+        $last = $this->query($userId)
+            ->where('role', 'assistant')
+            ->orderByDesc('id')
+            ->first();
+        $people = is_array($last?->people) ? $last->people : [];
+
+        return array_values($people);
     }
 
     /**
@@ -414,7 +448,7 @@ class AskAltChat
     private function isNameStop(string $word): bool
     {
         return in_array(mb_strtolower($word), [
-            'the', 'and', 'for', 'with', 'who', 'what', 'want', 'wants', 'show', 'find', 'me', 'my',
+            'the', 'and', 'for', 'with', 'who', 'what', 'want', 'wants', 'show', 'find', 'me', 'my', 'he', 'is', 'first', 'second', 'third',
             'all', 'his', 'her', 'their', 'latest', 'leads', 'lead', 'assigned', 'about', 'does', 'have',
             'how', 'many', 'are', 'what', 'please', 'rent', 'sale', 'buy', 'qualified', 'interested', 'to', 'in', 'on', 'of', 'at',
             'name', 'client', 'clint', 'information', 'lead', 'leads',
@@ -440,6 +474,7 @@ class AskAltChat
             return $user ? ['status' => 'one', 'people' => [$this->personCard($user)]] : ['status' => 'none', 'people' => []];
         }
 
+        $names = $this->fullNamesOnly($names);
         $matched = [];
         User::query()
             ->with(['roles:id,name', 'employeeProfile.designation:id,name', 'employeeProfile.department:id,name'])
@@ -505,15 +540,52 @@ class AskAltChat
         return $tokens;
     }
 
+    /**
+     * A one-word name must not be used when the question named a full person.
+     *
+     * @param  list<string>  $names
+     * @return list<string>
+     */
+    private function fullNamesOnly(array $names): array
+    {
+        $longest = 0;
+        foreach ($names as $name) {
+            if (! is_string($name) || str_starts_with($name, '#')) {
+                continue;
+            }
+            $longest = max($longest, count($this->nameTokens($name)));
+        }
+        if ($longest < 2) {
+            return $names;
+        }
+
+        return array_values(array_filter($names, function ($name) {
+            return is_string($name) && (str_starts_with($name, '#') || count($this->nameTokens($name)) >= 2);
+        }));
+    }
+
     private function sameToken(string $left, string $right): bool
     {
-        foreach ($this->skeletons($left) as $a) {
-            foreach ($this->skeletons($right) as $b) {
+        foreach ($this->toLatin($left) as $a) {
+            foreach ($this->toLatin($right) as $b) {
+                if ($a === '' || $b === '') {
+                    continue;
+                }
                 if ($a === $b) {
                     return true;
                 }
-                $distance = levenshtein($a, $b);
-                if ($distance <= 1 && min(strlen($a), strlen($b)) >= 3) {
+                if ($a[0] !== $b[0] || abs(strlen($a) - strlen($b)) > 1 || min(strlen($a), strlen($b)) < 4) {
+                    continue;
+                }
+                if (levenshtein($a, $b) <= 1) {
+                    return true;
+                }
+            }
+        }
+
+        foreach ($this->skeletons($left) as $a) {
+            foreach ($this->skeletons($right) as $b) {
+                if ($a === $b && strlen($a) >= 3) {
                     return true;
                 }
             }

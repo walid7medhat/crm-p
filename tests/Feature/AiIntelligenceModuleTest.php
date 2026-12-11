@@ -485,6 +485,59 @@ class AiIntelligenceModuleTest extends TestCase
         $this->assertSame([$english->id], array_column($englishResponse->json('data.message.leads'), 'id'));
     }
 
+    public function test_ask_alt_does_not_confuse_riyad_and_picks_the_first_person(): void
+    {
+        config([
+            'ai_intelligence.enabled' => true,
+            'ai_intelligence.api_key' => 'test-only',
+            'ai_intelligence.model' => 'gpt-4o-mini',
+        ]);
+
+        $super = $this->makeUser('Ask ALT Pick', 'super_admin');
+        $riyad = $this->makeUser('Riyad Magdy Zzgate', 'admin');
+        $moayad = $this->makeUser('Moayad Shehadeh Zzgate', 'agent');
+        $first = $this->makeUser('Zzbron Alpha', 'agent');
+        $second = $this->makeUser('Zzbron Alpha Junior', 'agent');
+
+        Http::fake([
+            'api.openai.com/*' => Http::response([
+                'output' => [[
+                    'content' => [[
+                        'type' => 'output_text',
+                        'text' => json_encode([
+                            'subject' => 'people',
+                            'person_name' => 'Riyad',
+                            'name_variants' => ['Mayed', 'Moayad'],
+                            'lead_focus' => 'any',
+                            'follow_previous' => false,
+                            'terms' => ['Riyad'],
+                            'reply_if_none' => 'none',
+                        ]),
+                    ]],
+                ]],
+            ], 200),
+        ]);
+
+        $found = $this->asUser($super)->postJson('/api/admin/ai-ask/messages', [
+            'message' => 'Riyad Magdy Zzgate',
+        ]);
+        $found->assertOk();
+        $ids = array_column($found->json('data.message.people'), 'id');
+        $this->assertContains($riyad->id, $ids);
+        $this->assertNotContains($moayad->id, $ids);
+
+        $this->asUser($super)->postJson('/api/admin/ai-ask/messages', [
+            'message' => 'Zzbron Alpha',
+        ])->assertOk();
+
+        $picked = $this->asUser($super)->postJson('/api/admin/ai-ask/messages', [
+            'message' => 'he is the first one',
+        ]);
+        $picked->assertOk();
+        $this->assertSame([$first->id], array_column($picked->json('data.message.people'), 'id'));
+        $this->assertNotContains($second->id, array_column($picked->json('data.message.people'), 'id'));
+    }
+
     /**
      * @return array<string, mixed>
      */
