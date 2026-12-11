@@ -53,6 +53,7 @@
       :start-with-context="chatContext"
       @close="closeChat"
     />
+    <AskAltChat v-if="showLayout" />
     <ViewLeadModal
       v-if="showLayout"
       v-model="showLeadViewModal"
@@ -92,6 +93,7 @@ import NavProgressBar from './components/layout/NavProgressBar.vue'
 // their chunks download in parallel with the page's own API calls instead of
 // blocking the first paint on a cold/incognito load.
 const ChatPopup = defineAsyncComponent(() => import('./components/chat/ChatPopup.vue'))
+const AskAltChat = defineAsyncComponent(() => import('./components/ai-intelligence/AskAltChat.vue'))
 const BirthdayCelebrationLayer = defineAsyncComponent(() => import('./components/layout/BirthdayCelebrationLayer.vue'))
 const UaeNationalDayLayer = defineAsyncComponent(() => import('./components/layout/UaeNationalDayLayer.vue'))
 const LoginWelcomeSplash = defineAsyncComponent(() => import('./components/layout/LoginWelcomeSplash.vue'))
@@ -163,6 +165,7 @@ export default {
     Navbar,
     Footer,
     ChatPopup,
+    AskAltChat,
     ChatFloatingButton,
     ViewLeadModal,
   },

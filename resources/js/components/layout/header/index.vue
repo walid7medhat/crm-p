@@ -310,18 +310,10 @@
         </li>
 
         <li v-if="isSuperAdmin">
-          <router-link to="/ai-intelligence" custom v-slot="{ navigate, href }">
-            <a
-              :href="href"
-              class="sidebar-nav-link"
-              :class="{ active: isSidebarSubItemActive('/ai-intelligence') }"
-              @mouseenter="prefetchRoute('/ai-intelligence')"
-              @click="navigate"
-            >
-              <iconify-icon icon="lucide:brain-circuit" class="menu-icon" />
-              <span>AI Intelligence</span>
-            </a>
-          </router-link>
+          <a href="#" class="sidebar-nav-link" @click.prevent="openAskAlt()">
+            <iconify-icon icon="lucide:sparkles" class="menu-icon" />
+            <span>Ask ALT</span>
+          </a>
         </li>
 
         <li v-if="isSuperAdmin">
@@ -1074,6 +1066,7 @@ import { useLayoutActiveState } from '@/composables/useLayoutActiveState.js';
 import { useRoutePrefetch } from '@/composables/useRoutePrefetch.js';
 import { startNavProgress } from '@/composables/useNavProgress.js';
 import { useBrand } from '@/composables/useBrand.js';
+import { openAskAlt } from '@/composables/useAskAlt.js';
 import MyQrCardModal from '@/components/qr-card/MyQrCardModal.vue';
 import { useQrCardStatus } from '@/composables/useQrCardStatus.js';
 

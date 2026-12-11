@@ -916,6 +916,11 @@ Route::middleware(['jwt.auth'])->group(function () {
                 ->whereNumber('run');
             Route::post('/admin/ai-intelligence/runs/{run}/retry', [\App\Http\Controllers\Api\Admin\AiIntelligenceController::class, 'retry'])
                 ->whereNumber('run');
+
+            Route::get('/admin/ai-ask/messages', [\App\Http\Controllers\Api\Admin\AskAltController::class, 'index']);
+            Route::post('/admin/ai-ask/messages', [\App\Http\Controllers\Api\Admin\AskAltController::class, 'store'])
+                ->middleware('throttle:ai-ask');
+            Route::delete('/admin/ai-ask/messages', [\App\Http\Controllers\Api\Admin\AskAltController::class, 'destroy']);
         });
     });
 

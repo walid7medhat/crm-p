@@ -68,6 +68,64 @@ class OpenAiResponsesClient
     }
 
     /**
+     * One strict JSON response. The caller supplies the schema.
+     *
+     * @param  array<string, mixed>  $schema
+     * @return array<string, mixed>
+     */
+    public function structured(string $instructions, string $input, string $name, array $schema, int $maxTokens = 900): array
+    {
+        $key = (string) (config('ai_intelligence.api_key') ?: config('services.openai.api_key'));
+        if ($key === '') {
+            throw new RuntimeException('OpenAI API key is not configured.');
+        }
+
+        $model = (string) (config('ai_intelligence.model') ?: config('services.openai.model') ?: 'gpt-4o-mini');
+        $timeout = max(10, (int) config('ai_intelligence.timeout', 40));
+
+        try {
+            $response = Http::withToken($key)
+                ->acceptJson()
+                ->timeout($timeout)
+                ->connectTimeout(10)
+                ->post('https://api.openai.com/v1/responses', [
+                    'model' => $model,
+                    'store' => false,
+                    'instructions' => $instructions,
+                    'input' => $input,
+                    'max_output_tokens' => $maxTokens,
+                    'text' => [
+                        'format' => [
+                            'type' => 'json_schema',
+                            'name' => $name,
+                            'strict' => true,
+                            'schema' => $schema,
+                        ],
+                    ],
+                ])
+                ->throw();
+        } catch (RequestException $exception) {
+            $status = $exception->response?->status();
+            if ($status === 429) {
+                throw new RuntimeException('OpenAI rate limit.', 429);
+            }
+            if ($status !== null && $status >= 500) {
+                throw new RuntimeException('OpenAI is unavailable.', $status);
+            }
+
+            throw new RuntimeException('OpenAI rejected the request.', $status ?: 400);
+        }
+
+        $body = $response->json();
+        $decoded = json_decode(self::outputText(is_array($body) ? $body : []), true);
+        if (! is_array($decoded)) {
+            throw new RuntimeException('OpenAI returned an unreadable response.');
+        }
+
+        return $decoded;
+    }
+
+    /**
      * Reads only token counts the API actually returned.
      *
      * @param  array<string, mixed>  $body
@@ -105,6 +163,19 @@ class OpenAiResponsesClient
             throw new RuntimeException('OpenAI returned an unreadable response.');
         }
 
+        $decoded = json_decode(self::outputText($body), true);
+        if (! is_array($decoded) || ! isset($decoded['results']) || ! is_array($decoded['results'])) {
+            throw new RuntimeException('OpenAI returned a malformed classification.');
+        }
+
+        return $decoded['results'];
+    }
+
+    /**
+     * @param  array<string, mixed>  $body
+     */
+    public static function outputText(array $body): string
+    {
         $text = '';
         foreach ($body['output'] ?? [] as $item) {
             if (! is_array($item)) {
@@ -124,11 +195,6 @@ class OpenAiResponsesClient
             $text = $body['output_text'];
         }
 
-        $decoded = json_decode($text, true);
-        if (! is_array($decoded) || ! isset($decoded['results']) || ! is_array($decoded['results'])) {
-            throw new RuntimeException('OpenAI returned a malformed classification.');
-        }
-
-        return $decoded['results'];
+        return $text;
     }
 }

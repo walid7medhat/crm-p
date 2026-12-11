@@ -132,6 +132,10 @@ class AppServiceProvider extends ServiceProvider
             return \Illuminate\Cache\RateLimiting\Limit::perMinute(120)
                 ->by('ai-intelligence-poll:'.($request->user()?->id ?? $request->ip()));
         });
+        \Illuminate\Support\Facades\RateLimiter::for('ai-ask', function (\Illuminate\Http\Request $request) {
+            return \Illuminate\Cache\RateLimiting\Limit::perHour(40)
+                ->by('ai-ask:'.($request->user()?->id ?? $request->ip()));
+        });
 
         // Forgot-password: stricter — email sending cost + enumeration resistance.
         \Illuminate\Support\Facades\RateLimiter::for('auth-forgot-password', function (\Illuminate\Http\Request $request) {

@@ -25,6 +25,10 @@ class AiIntelligenceModuleTest extends TestCase
 
     protected function tearDown(): void
     {
+        if ($this->userIds !== [] && \Illuminate\Support\Facades\Schema::hasTable('ai_ask_messages')) {
+            DB::table('ai_ask_messages')->whereIn('user_id', $this->userIds)->delete();
+        }
+
         if ($this->userIds !== []) {
             $runIds = AiAnalysisRun::query()->whereIn('created_by', $this->userIds)->pluck('id');
             AiLeadInsight::query()->whereIn('ai_analysis_run_id', $runIds)->delete();
@@ -256,6 +260,68 @@ class AiIntelligenceModuleTest extends TestCase
             'ai_intelligence.enabled',
             (string) file_get_contents(app_path('Services/LeadIntelligenceService.php'))
         );
+    }
+
+    public function test_ask_alt_returns_only_real_leads_and_does_not_change_them(): void
+    {
+        config([
+            'ai_intelligence.enabled' => true,
+            'ai_intelligence.api_key' => 'test-only',
+            'ai_intelligence.model' => 'gpt-4o-mini',
+        ]);
+
+        $super = $this->makeUser('Ask ALT Super', 'super_admin');
+        $agent = $this->makeUser('Ask ALT Agent', 'agent');
+        $stageId = $this->makeStage();
+        $lead = $this->makeLead($super, $stageId, 'sale');
+        $before = $lead->fresh()->only(['stage_id', 'status_lead', 'responsible_person_id']);
+        DB::table('lead_comments')->insert([
+            'lead_id' => $lead->id,
+            'user_id' => $super->id,
+            'comment' => 'بدور على شقة إيجار في مارينا',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->asUser($agent)->postJson('/api/admin/ai-ask/messages', ['message' => 'rent'])
+            ->assertForbidden();
+
+        Http::fake([
+            'api.openai.com/*' => Http::sequence()
+                ->push([
+                    'output' => [[
+                        'content' => [[
+                            'type' => 'output_text',
+                            'text' => json_encode(['terms' => ['rent', 'إيجار'], 'reply_if_none' => 'No rental leads.']),
+                        ]],
+                    ]],
+                ])
+                ->push([
+                    'output' => [[
+                        'content' => [[
+                            'type' => 'output_text',
+                            'text' => json_encode([
+                                'reply' => 'I found one rental lead.',
+                                'matches' => [
+                                    ['lead_id' => $lead->id, 'reason' => 'The note asks for a rental.'],
+                                    ['lead_id' => 999999999, 'reason' => 'Invented.'],
+                                ],
+                            ]),
+                        ]],
+                    ]],
+                ]),
+        ]);
+
+        $response = $this->asUser($super)->postJson('/api/admin/ai-ask/messages', [
+            'message' => 'who wants to rent',
+        ]);
+
+        $response->assertOk();
+        $leads = $response->json('data.message.leads');
+        $this->assertCount(1, $leads);
+        $this->assertSame($lead->id, $leads[0]['id']);
+        $this->assertSame($before, $lead->fresh()->only(['stage_id', 'status_lead', 'responsible_person_id']));
+        $this->assertStringNotContainsString('050', json_encode($response->json('data.message')));
     }
 
     /**
