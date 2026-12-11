@@ -391,6 +391,100 @@ class AiIntelligenceModuleTest extends TestCase
         $this->assertTrue($match['owner']);
     }
 
+    public function test_ask_alt_matches_the_full_agent_name_then_filters_that_agents_leads(): void
+    {
+        config([
+            'ai_intelligence.enabled' => true,
+            'ai_intelligence.api_key' => 'test-only',
+            'ai_intelligence.model' => 'gpt-4o-mini',
+        ]);
+
+        $super = $this->makeUser('Ask ALT Assign', 'super_admin');
+        $agent = $this->makeUser('Zzxylon Qarmady', 'agent');
+        $other = $this->makeUser('Zzxylon Murid', 'agent');
+        $stageId = $this->makeStage();
+        $sale = $this->makeLead($agent, $stageId, 'sale');
+        $rent = $this->makeLead($agent, $stageId, 'rent');
+        $this->makeLead($other, $stageId, 'sale');
+
+        Http::fake([
+            'api.openai.com/*' => Http::response([
+                'output' => [[
+                    'content' => [[
+                        'type' => 'output_text',
+                        'text' => json_encode([
+                            'subject' => 'leads',
+                            'person_name' => '',
+                            'name_variants' => ['Zzxylon Murid'],
+                            'lead_focus' => 'any',
+                            'follow_previous' => false,
+                            'terms' => ['Zzxylon', 'Murid'],
+                            'reply_if_none' => 'none',
+                        ]),
+                    ]],
+                ]],
+            ], 200),
+        ]);
+
+        $response = $this->asUser($super)->postJson('/api/admin/ai-ask/messages', [
+            'message' => 'leads assigned to Zzxylon Qarmady interested in sale',
+        ]);
+
+        $response->assertOk();
+        $message = $response->json('data.message');
+        $this->assertCount(1, $message['people']);
+        $this->assertSame($agent->id, $message['people'][0]['id']);
+        $this->assertSame([$sale->id], array_column($message['leads'], 'id'));
+        $this->assertNotContains($rent->id, array_column($message['leads'], 'id'));
+    }
+
+    public function test_ask_alt_finds_a_lead_by_the_client_name_in_arabic_or_english(): void
+    {
+        config([
+            'ai_intelligence.enabled' => true,
+            'ai_intelligence.api_key' => 'test-only',
+            'ai_intelligence.model' => 'gpt-4o-mini',
+        ]);
+
+        $super = $this->makeUser('Ask ALT Clients', 'super_admin');
+        $stageId = $this->makeStage();
+        $arabic = $this->makeLead($super, $stageId, 'sale');
+        $arabic->forceFill(['lead_name' => 'ام عيسي'])->save();
+        $english = $this->makeLead($super, $stageId, 'sale');
+        $english->forceFill(['lead_name' => 'Dr.Nobert Leo Raja'])->save();
+
+        Http::fake([
+            'api.openai.com/*' => Http::response([
+                'output' => [[
+                    'content' => [[
+                        'type' => 'output_text',
+                        'text' => json_encode([
+                            'subject' => 'people',
+                            'person_name' => '',
+                            'name_variants' => [],
+                            'lead_focus' => 'any',
+                            'follow_previous' => false,
+                            'terms' => [],
+                            'reply_if_none' => 'لا توجد معلومات.',
+                        ]),
+                    ]],
+                ]],
+            ], 200),
+        ]);
+
+        $arabicResponse = $this->asUser($super)->postJson('/api/admin/ai-ask/messages', [
+            'message' => 'ام عيسي',
+        ]);
+        $arabicResponse->assertOk();
+        $this->assertSame([$arabic->id], array_column($arabicResponse->json('data.message.leads'), 'id'));
+
+        $englishResponse = $this->asUser($super)->postJson('/api/admin/ai-ask/messages', [
+            'message' => 'Dr.Nobert Leo Raja',
+        ]);
+        $englishResponse->assertOk();
+        $this->assertSame([$english->id], array_column($englishResponse->json('data.message.leads'), 'id'));
+    }
+
     /**
      * @return array<string, mixed>
      */
