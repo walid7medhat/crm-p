@@ -37,7 +37,7 @@
 
     <div class="ai-breakdown">
       <div>
-        <h3>Classification</h3>
+        <p class="ai-breakdown__title">Classification</p>
         <ul>
           <li><span>Match</span><strong>{{ summary.classification?.match || 0 }}</strong></li>
           <li><span>No match</span><strong>{{ summary.classification?.no_match || 0 }}</strong></li>
@@ -45,7 +45,7 @@
         </ul>
       </div>
       <div>
-        <h3>Branches</h3>
+        <p class="ai-breakdown__title">Branches</p>
         <ul>
           <li v-for="(count, label) in summary.branches || {}" :key="label">
             <span>{{ label }}</span><strong>{{ count }}</strong>
@@ -54,7 +54,7 @@
         </ul>
       </div>
       <div>
-        <h3>Expressions</h3>
+        <p class="ai-breakdown__title">Expressions</p>
         <ul>
           <li v-for="item in summary.keywords || []" :key="item.label">
             <span>{{ item.label }}</span><strong>{{ item.count }}</strong>
@@ -63,7 +63,7 @@
         </ul>
       </div>
       <div>
-        <h3>Why they matched</h3>
+        <p class="ai-breakdown__title">Why they matched</p>
         <ul>
           <li v-for="item in summary.match_reasons || []" :key="item.label">
             <span>{{ item.label }}</span><strong>{{ item.count }}</strong>
@@ -186,11 +186,11 @@ function openLead(row) {
   border-radius: 12px;
   padding: 12px;
 }
-.ai-metric__n { display: block; font-size: 22px; font-weight: 700; color: var(--color-primary, #0b0736); }
+.ai-metric__n { display: block; font-size: 16px; font-weight: 700; line-height: 1.2; color: var(--color-primary, #0b0736); }
 .ai-metric__l, .ai-sub { color: var(--neutral-600, #667085); font-size: 12px; }
 .ai-metric--match .ai-metric__n { color: #067647; }
 .ai-metric--review .ai-metric__n { color: #b54708; }
-.ai-breakdown h3 { margin: 0 0 8px; font-size: 13px; }
+.ai-breakdown__title { margin: 0 0 8px; font-size: 13px; font-weight: 700; line-height: 1.3; color: var(--color-primary, #0b0736); }
 .ai-breakdown ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .ai-breakdown li { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
 .ai-note, .ai-empty { font-size: 12px; color: var(--neutral-700, #475467); }

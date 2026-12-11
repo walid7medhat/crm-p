@@ -113,7 +113,7 @@
     </section>
 
     <section v-if="runs.length" class="ai-card">
-      <h2>Recent analyses</h2>
+      <p class="ai-card__title">Recent analyses</p>
       <button
         v-for="run in runs"
         :key="run.id"
@@ -309,10 +309,10 @@ function branchLabel(key) {
 </script>
 
 <style scoped>
-.ai-page { display: flex; flex-direction: column; gap: 16px; padding-bottom: 32px; }
+.ai-page { display: flex; flex-direction: column; gap: 16px; padding-bottom: 32px; font-size: 13px; line-height: 1.4; }
 .ai-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
-.ai-head .ai-title { margin: 0; font-size: 18px; font-weight: 700; line-height: 1.2; color: var(--color-primary, #0b0736); }
-.ai-head p, .ai-progress-copy, .ai-instruction-preview { margin: 6px 0 0; color: var(--neutral-600, #667085); font-size: 13px; }
+.ai-head .ai-title { margin: 0; font-size: 16px !important; font-weight: 700; line-height: 1.2; color: var(--color-primary, #0b0736); }
+.ai-head p, .ai-progress-copy, .ai-instruction-preview { margin: 4px 0 0; color: var(--neutral-600, #667085); font-size: 12px; }
 .ai-model { font-size: 12px; border-radius: 999px; padding: 4px 8px; background: rgba(var(--color-primary-rgb, 11, 7, 54), 0.08); }
 .ai-card {
   background: var(--base, #fff);
@@ -325,17 +325,20 @@ function branchLabel(key) {
 .ai-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .ai-span-2 { grid-column: span 2; }
 .ai-grid label, .ai-instruction { display: flex; flex-direction: column; gap: 6px; font-size: 12px; font-weight: 650; }
+.ai-grid select, .ai-grid input, .ai-instruction textarea, .ai-submit, .ai-text, .ai-section__title, .ai-history {
+  font-size: 13px;
+  line-height: 1.3;
+}
 .ai-grid select, .ai-grid input, .ai-instruction textarea {
   border: 1px solid rgba(var(--color-primary-rgb, 11, 7, 54), 0.16);
   border-radius: 10px;
   padding: 8px 10px;
-  font: inherit;
   font-weight: 450;
   background: transparent;
   color: inherit;
 }
 .ai-sections { border: 0; margin: 16px 0; padding: 0; display: grid; gap: 12px; }
-.ai-sections legend { font-size: 13px; font-weight: 700; margin-bottom: 8px; }
+.ai-sections legend { font-size: 13px; font-weight: 700; margin-bottom: 8px; line-height: 1.3; }
 .ai-section { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
 .ai-section__title {
   border: 0;
@@ -371,7 +374,7 @@ function branchLabel(key) {
   text-align: left;
 }
 .ai-history.is-on { border-color: var(--color-primary, #0b0736); }
-.ai-card h2 { margin: 0 0 8px; font-size: 16px; }
+.ai-card__title { margin: 0 0 8px; font-size: 14px; font-weight: 700; line-height: 1.3; color: var(--color-primary, #0b0736); }
 @media (max-width: 900px) {
   .ai-grid, .ai-span-2 { grid-template-columns: 1fr 1fr; }
   .ai-span-2 { grid-column: span 2; }
