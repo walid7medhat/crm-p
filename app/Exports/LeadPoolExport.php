@@ -28,7 +28,7 @@ class LeadPoolExport implements FromQuery, WithHeadings, WithMapping, ShouldAuto
         return Lead::query()
             ->select([
                 'id', 'lead_number', 'lead_name', 'first_name', 'second_name', 'last_name',
-                'work_phone', 'work_phone_2', 'email', 'lead_source', 'lead_branch_source',
+                'work_phone', 'work_phone_2', 'email', 'lead_source',
                 'lead_type', 'status_lead', 'budget', 'budget_from', 'budget_to',
                 'property_type_id', 'area_id', 'bedrooms', 'responsible_person_id', 'created_at',
             ])
@@ -45,7 +45,7 @@ class LeadPoolExport implements FromQuery, WithHeadings, WithMapping, ShouldAuto
     {
         return [
             'Lead #', 'Lead Name', 'Client Name', 'Primary Phone', 'Secondary Phone', 'Email',
-            'Source', 'Branch Source', 'Lead Type', 'Status', 'Budget', 'Property Type', 'Area',
+            'Source', 'Lead Type', 'Status', 'Budget', 'Property Type', 'Area',
             'Bedrooms', 'Last Responsible', 'Created',
         ];
     }
@@ -65,7 +65,6 @@ class LeadPoolExport implements FromQuery, WithHeadings, WithMapping, ShouldAuto
             (string) $lead->work_phone_2,
             (string) $lead->email,
             (string) $lead->lead_source,
-            (string) $lead->lead_branch_source,
             ucfirst((string) $lead->lead_type),
             (string) $lead->status_lead,
             self::budget($lead),
