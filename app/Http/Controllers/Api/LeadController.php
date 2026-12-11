@@ -53,7 +53,46 @@ class LeadController extends Controller
     /**
      * Get all leads with auto-revert check and hierarchy support
              */
-        public function index(Request $request): JsonResponse
+        /**
+         * Lead Pool export: super_admin / admin / branch_admin, only with a search applied.
+         * $leadsQuery already carries the user's scope, the search filters and the tab.
+         */
+        private function exportLeadPool(Request $request, $leadsQuery): \Symfony\Component\HttpFoundation\Response
+        {
+            $user = auth()->user();
+            if (! $user || ! $user->hasRole(['super_admin', 'admin', 'branch_admin'])) {
+                return ApiResponse::error('Unauthorized - You cannot export Lead Pool leads', 403);
+            }
+            if ((int) $request->stage_id !== \App\Services\Leads\BrokerDetector::POOL_STAGE_ID) {
+                return ApiResponse::error('Export is only available in the Lead Pool.', 422);
+            }
+            $base = ['stage_id', 'paginate', 'page', 'per_page', 'pool_tab', 'lead_type', 'export_excel', 'with_total', 'count_total'];
+            $hasSearch = collect($request->except($base))
+                ->filter(fn ($v) => is_array($v) ? array_filter($v, 'filled') !== [] : filled($v))
+                ->isNotEmpty();
+            if (! $hasSearch) {
+                return ApiResponse::error('Apply a search before exporting.', 422);
+            }
+
+            $max = \App\Exports\LeadPoolExport::MAX_ROWS;
+            $ids = (clone $leadsQuery)
+                ->select('leads.id')
+                ->reorder()
+                ->orderByDesc('leads.id')
+                ->limit($max)
+                ->pluck('id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+
+            $tab = preg_replace('/[^a-z]/', '', (string) $request->input('pool_tab', 'pool')) ?: 'pool';
+
+            return Excel::download(
+                new \App\Exports\LeadPoolExport($ids),
+                "lead-pool-{$tab}-" . now()->format('Y-m-d-His') . '.xlsx'
+            );
+        }
+
+        public function index(Request $request): \Symfony\Component\HttpFoundation\Response
         {
             try {
                 // $this->checkAndRevertLeads();
@@ -522,6 +561,10 @@ class LeadController extends Controller
                     } elseif ($request->lead_type === 'none') {
                         $leadsQuery->whereRaw("($normalizedTypeSql) = 'none'");
                     }
+                }
+                // Lead Pool "Export Excel": every lead matching the open search + tab.
+                if ($request->boolean('export_excel')) {
+                    return $this->exportLeadPool($request, $leadsQuery);
                 }
                 // Paginated response (used by Lead Pool view) — flat leads array + pagination meta.
                 if ($isPaginatedPool) {
