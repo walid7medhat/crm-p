@@ -944,6 +944,7 @@ Route::middleware('role:super_admin|admin')->group(function () {
 
 // Before apiResource so "phone-duplicates" / "total-count" aren't taken as a {lead} id.
 Route::get('/leads/phone-duplicates', [LeadController::class, 'phoneDuplicates']);
+Route::get('/leads/referral-clients', [LeadController::class, 'searchReferralClients']);
 Route::get('/leads/inactive-sales', [LeadController::class, 'inactiveSales']);
 Route::get('/leads/total-count', [LeadController::class, 'totalCount']);
 Route::get('/leads/{lead}/comment-portal-links', [LeadController::class, 'commentPortalLinks']);

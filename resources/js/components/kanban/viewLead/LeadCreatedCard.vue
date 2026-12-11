@@ -173,7 +173,7 @@
                                                 @click="pickClient(client)"
                                             >
                                                 <span class="referral-result__name">{{ clientName(client) }}</span>
-                                                <span class="referral-result__phone">{{ matchedClientPhone(client) }}</span>
+                                                <span class="referral-result__phone">{{ clientPhone(client) }}</span>
                                             </button>
                                         </div>
                                         <p v-else-if="showNoPhoneMatches" class="referral-search__status">No client found for this number.</p>
@@ -232,7 +232,7 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import api from '@/plugins/axios'
 import { isNonEmptyPhoneValid } from '@/utils/phone'
 import vSelect from 'vue-select'
@@ -258,10 +258,12 @@ const sourceError = ref('')
 const sourceForm = ref({ lead_source: '', referral_type: null, source_client_name: '', source_client_phone: '' })
 const apiSources = ref([])
 const loadingSources = ref(false)
-const clientsList = ref([])
 const loadingClients = ref(false)
 const clientPhoneQuery = ref('')
 const pickedClient = ref(null)
+const phoneMatches = ref([])
+let referralSearchTimer = null
+let referralSearchToken = 0
 
 const referralTypeOptions = [
     { value: 'existing', text: 'Existing Client', icon: 'lucide:user-check' },
@@ -312,59 +314,53 @@ async function fetchSources() {
     }
 }
 
-async function fetchClients() {
-    if (clientsList.value.length || loadingClients.value) return
-    loadingClients.value = true
-    try {
-        const response = await api.get('/my-clients')
-        const data = response.data?.data || response.data || []
-        clientsList.value = (Array.isArray(data) ? data : []).filter(c => c?.id !== props.lead?.id)
-    } catch (error) {
-        console.error('Error fetching clients:', error)
-    } finally {
-        loadingClients.value = false
-    }
-}
-
 const clientName = (c) =>
     c?.name || c?.lead_name || `${c?.first_name || ''} ${c?.last_name || ''}`.trim() || 'Unnamed client'
-const clientPhone = (c) => c?.work_phone || c?.phone || ''
+const clientPhone = (c) => c?.phone || c?.work_phone || c?.work_phone_2 || ''
 const clientInitials = (c) => {
     const parts = clientName(c).split(/\s+/).filter(Boolean)
     return ((parts[0]?.[0] || '') + (parts[1]?.[0] || '')).toUpperCase() || '?'
 }
-const phoneDigits = (value) => {
-    let digits = String(value ?? '').replace(/\D/g, '')
-    if (digits.startsWith('00')) digits = digits.slice(2)
-    return digits
-}
-const phoneNeedles = (value) => {
-    const digits = phoneDigits(value)
-    if (digits.length < 3) return []
-    const needles = [digits]
-    if (digits.startsWith('971') && digits.length > 3) needles.push(digits.slice(3))
-    if (digits.startsWith('0') && digits.length > 1) needles.push(digits.slice(1))
-    return needles.filter(n => n.length >= 3)
-}
-const phoneHits = (stored, query) => {
-    const haystack = phoneDigits(stored)
-    if (haystack.length < 3) return false
-    const local = haystack.startsWith('971') ? haystack.slice(3) : haystack
-    return phoneNeedles(query).some(n => haystack.includes(n) || local.includes(n))
-}
-const clientPhoneFields = (c) => [clientPhone(c), c?.work_phone_2].filter(Boolean)
-const matchedClientPhone = (c) =>
-    clientPhoneFields(c).find(p => phoneHits(p, clientPhoneQuery.value)) || clientPhone(c)
-const phoneMatches = computed(() => {
-    const query = clientPhoneQuery.value
-    if (phoneNeedles(query).length === 0) return []
-    return clientsList.value
-        .filter(c => clientPhoneFields(c).some(p => phoneHits(p, query)))
-        .slice(0, 6)
-})
+const referralQueryDigits = (value) => String(value ?? '')
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/\D/g, '')
 const showNoPhoneMatches = computed(() =>
-    !loadingClients.value && phoneNeedles(clientPhoneQuery.value).length > 0 && phoneMatches.value.length === 0
+    !loadingClients.value && referralQueryDigits(clientPhoneQuery.value).length >= 3 && phoneMatches.value.length === 0
 )
+
+function scheduleReferralSearch() {
+    clearTimeout(referralSearchTimer)
+    if (referralQueryDigits(clientPhoneQuery.value).length < 3) {
+        phoneMatches.value = []
+        loadingClients.value = false
+        return
+    }
+    loadingClients.value = true
+    const token = ++referralSearchToken
+    referralSearchTimer = setTimeout(async () => {
+        try {
+            const response = await api.get('/leads/referral-clients', {
+                params: {
+                    phone: clientPhoneQuery.value,
+                    except: props.lead?.id || undefined,
+                },
+            })
+            if (token !== referralSearchToken) return
+            const data = response.data?.data || response.data || []
+            phoneMatches.value = Array.isArray(data) ? data : []
+        } catch (error) {
+            if (token !== referralSearchToken) return
+            phoneMatches.value = []
+            console.error('Error searching referral clients:', error)
+        } finally {
+            if (token === referralSearchToken) loadingClients.value = false
+        }
+    }, 250)
+}
+
+watch(clientPhoneQuery, scheduleReferralSearch)
+onBeforeUnmount(() => clearTimeout(referralSearchTimer))
 
 function pickClient(client) {
     pickedClient.value = client
@@ -374,7 +370,6 @@ function pickClient(client) {
 function setReferralType(type) {
     sourceForm.value.referral_type = type
     sourceError.value = ''
-    if (type === 'existing') fetchClients()
 }
 
 function startSourceEdit() {
@@ -391,15 +386,17 @@ function startSourceEdit() {
         ? { id: Number(referrerId), name: lead.source_client_name || '', work_phone: lead.source_client_phone || '' }
         : null
     clientPhoneQuery.value = ''
+    phoneMatches.value = []
     sourceError.value = ''
     editingSource.value = true
     fetchSources()
-    if (isExisting) fetchClients()
 }
 
 function cancelSourceEdit() {
     editingSource.value = false
     sourceError.value = ''
+    clientPhoneQuery.value = ''
+    phoneMatches.value = []
 }
 
 watch(() => sourceForm.value.lead_source, () => { sourceError.value = '' })

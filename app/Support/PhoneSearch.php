@@ -103,6 +103,49 @@ class PhoneSearch
         return array_slice($variants, 0, 12);
     }
 
+    /**
+     * Referral client picker. Same 05… / +971 / 00971 shapes as applyWorkPhone,
+     * and also whatsapp_number — that field is what the lead card shows when
+     * work_phone is empty. A bare "971" / "+971" matches nothing here; that
+     * would be every UAE lead.
+     *
+     * Returns false when the typed value is too short or too broad to search.
+     */
+    public static function applyReferralPhones($query, string $raw): bool
+    {
+        if (self::isBareUaeCode($raw)) {
+            return false;
+        }
+
+        $variants = self::typedVariants($raw);
+        if ($variants === []) {
+            return false;
+        }
+
+        $table = $query->getModel()->getTable();
+        $phone2 = self::digitsExpr($table.'.work_phone_2');
+        $whatsapp = self::digitsExpr($table.'.whatsapp_number');
+
+        $query->where(function ($outer) use ($table, $phone2, $whatsapp, $variants) {
+            $outer->whereIn($table.'.id', function ($sub) use ($variants) {
+                $sub->select('id')->from('leads')->where(function ($phones) use ($variants) {
+                    foreach ($variants as $variant) {
+                        $phones->orWhere('work_phone_digits', 'like', $variant.'%');
+                    }
+                });
+            });
+
+            $outer->orWhere(function ($other) use ($phone2, $whatsapp, $variants) {
+                foreach ($variants as $variant) {
+                    $other->orWhereRaw($phone2.' LIKE ?', [$variant.'%']);
+                    $other->orWhereRaw($whatsapp.' LIKE ?', [$variant.'%']);
+                }
+            });
+        });
+
+        return true;
+    }
+
     public static function applyWorkPhone($query, Request $request): void
     {
         if (! $request->filled('work_phone')) {

@@ -445,7 +445,7 @@
                                                                     @click="pickExistingClient(client)"
                                                                 >
                                                                     <span class="referral-result__name">{{ clientName(client) }}</span>
-                                                                    <span class="referral-result__phone">{{ matchedClientPhone(client) }}</span>
+                                                                    <span class="referral-result__phone">{{ clientPhone(client) }}</span>
                                                                 </button>
                                                             </div>
                                                             <p v-else-if="showNoPhoneMatches" class="referral-search__status">No client found for this number.</p>
@@ -851,10 +851,12 @@
     // additional fields selection
     
     
-    const clientsList = ref([])
     const isLoadingClients = ref(false)
     const selectedExistingClient = ref(null)
     const clientPhoneQuery = ref('')
+    const phoneMatches = ref([])
+    let referralSearchTimer = null
+    let referralSearchToken = 0
 
 
 
@@ -1116,71 +1118,57 @@
     }
     const loggedInUserId = getLoggedInUserId()
     // جلب قائمة العملاء للمستخدم الحالي
-const fetchClientsList = async () => {
-    try {
-        isLoadingClients.value = true
-        // غير هذا الـ endpoint حسب API الخاص بك
-        const response = await api.get('/my-clients') // أو '/clients?assigned_to_me=true'
-        clientsList.value = response.data.data || response.data || []
-        console.log('Clients loaded:', clientsList.value)
-    } catch (error) {
-        console.error('Error fetching clients:', error)
-        clientsList.value = []
-    } finally {
-        isLoadingClients.value = false
-    }
-}
-
 const clientName = (c) =>
     c?.name || c?.lead_name || `${c?.first_name || ''} ${c?.last_name || ''}`.trim() || 'Unnamed client'
-const clientPhone = (c) => c?.work_phone || c?.phone || ''
+const clientPhone = (c) => c?.phone || c?.work_phone || c?.work_phone_2 || ''
 const clientInitials = (c) => {
     const parts = clientName(c).split(/\s+/).filter(Boolean)
     return ((parts[0]?.[0] || '') + (parts[1]?.[0] || '')).toUpperCase() || '?'
 }
 
-const phoneDigits = (value) => {
-    let digits = String(value ?? '').replace(/\D/g, '')
-    if (digits.startsWith('00')) digits = digits.slice(2)
-    return digits
-}
-
-const phoneNeedles = (value) => {
-    const digits = phoneDigits(value)
-    if (digits.length < 3) return []
-    const needles = [digits]
-    if (digits.startsWith('971') && digits.length > 3) needles.push(digits.slice(3))
-    if (digits.startsWith('0') && digits.length > 1) needles.push(digits.slice(1))
-    return needles.filter((needle) => needle.length >= 3)
-}
-
-const phoneHits = (stored, query) => {
-    const haystack = phoneDigits(stored)
-    if (haystack.length < 3) return false
-    const local = haystack.startsWith('971') ? haystack.slice(3) : haystack
-    return phoneNeedles(query).some((needle) => haystack.includes(needle) || local.includes(needle))
-}
-
-const clientPhoneFields = (client) => [clientPhone(client), client?.work_phone_2].filter(Boolean)
-
-const matchedClientPhone = (client) => {
-    const hit = clientPhoneFields(client).find((phone) => phoneHits(phone, clientPhoneQuery.value))
-    return hit || clientPhone(client)
-}
-
-const phoneMatches = computed(() => {
-    const query = clientPhoneQuery.value
-    if (phoneNeedles(query).length === 0) return []
-    return clientsList.value
-        .filter((client) => clientPhoneFields(client).some((phone) => phoneHits(phone, query)))
-        .slice(0, 6)
-})
+const referralQueryDigits = (value) => String(value ?? '')
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/\D/g, '')
 
 const showNoPhoneMatches = computed(() => (
     !isLoadingClients.value
-    && phoneNeedles(clientPhoneQuery.value).length > 0
+    && referralQueryDigits(clientPhoneQuery.value).length >= 3
     && phoneMatches.value.length === 0
 ))
+
+function scheduleReferralSearch() {
+    clearTimeout(referralSearchTimer)
+    if (referralQueryDigits(clientPhoneQuery.value).length < 3) {
+        phoneMatches.value = []
+        isLoadingClients.value = false
+        return
+    }
+    isLoadingClients.value = true
+    const token = ++referralSearchToken
+    referralSearchTimer = setTimeout(async () => {
+        try {
+            const response = await api.get('/leads/referral-clients', {
+                params: { phone: clientPhoneQuery.value },
+            })
+            if (token !== referralSearchToken) return
+            const data = response.data?.data || response.data || []
+            phoneMatches.value = Array.isArray(data) ? data : []
+        } catch (error) {
+            if (token !== referralSearchToken) return
+            phoneMatches.value = []
+            console.error('Error searching referral clients:', error)
+        } finally {
+            if (token === referralSearchToken) isLoadingClients.value = false
+        }
+    }, 250)
+}
+
+watch(clientPhoneQuery, () => {
+    if (leadDraft?.isApplying?.value) return
+    scheduleReferralSearch()
+})
+onBeforeUnmount(() => clearTimeout(referralSearchTimer))
 
 const pickExistingClient = (client) => {
     selectedExistingClient.value = client
@@ -1195,6 +1183,7 @@ const clearSelectedClient = () => {
 const resetReferralData = () => {
     selectedExistingClient.value = null
     clientPhoneQuery.value = ''
+    phoneMatches.value = []
     form.value.source_client_name = ''
     form.value.source_client_phone = ''
 }
@@ -1497,13 +1486,10 @@ watch(selectedExistingClient, (client) => {
             resetReferralData()
         })
 
-        watch(() => form.value.referral_type, async (type) => {
+        watch(() => form.value.referral_type, () => {
             if (leadDraft.isApplying.value) return
             resetReferralData()
             delete validationErrors.value.referral_type
-            if (type === 'existing' && clientsList.value.length === 0) {
-                await fetchClientsList()
-            }
         })
     
     const fetchSources = async () => {

@@ -748,14 +748,19 @@ class LeadController extends Controller
             $leadData['source_client_email'] = $request->input('source_client_email');
             $leadData['source_relation'] = $request->input('source_relation');
 
-            // Referred by an existing client: mark it on source_relation with the client's lead id
-            // (only a lead this user added or is responsible for — same list as /my-clients).
+            // Referred by an existing client: keep the link only when this user can
+            // see that lead in the CRM (same rule as the referral phone search).
             if ($request->input('referral_type') === 'existing') {
                 $referrerId = (int) $request->input('source_client_id');
-                $referrerId = $referrerId > 0 && Lead::whereKey($referrerId)
-                    ->where(fn ($q) => $q->where('added_by', $user->id)->orWhere('responsible_person_id', $user->id))
-                    ->exists() ? $referrerId : null;
-                $leadData['source_relation'] = Lead::existingClientRelation($referrerId);
+                $referrer = $referrerId > 0 ? Lead::query()->find($referrerId) : null;
+                if ($referrer && $user->canViewLead($referrer)) {
+                    $leadData['source_relation'] = Lead::existingClientRelation($referrer->id);
+                    $leadData['source_client_name'] = $referrer->lead_name
+                        ?: trim(($referrer->first_name ?? '').' '.($referrer->last_name ?? ''));
+                    $leadData['source_client_phone'] = $this->leadContactPhone($referrer);
+                } else {
+                    $leadData['source_relation'] = Lead::existingClientRelation(null);
+                }
             }
         }
             $lead = Lead::create($leadData);
@@ -1371,7 +1376,7 @@ class LeadController extends Controller
                 }
                 $changes['source_client_name'] = $referrer->lead_name
                     ?: trim(($referrer->first_name ?? '').' '.($referrer->last_name ?? ''));
-                $changes['source_client_phone'] = $referrer->work_phone;
+                $changes['source_client_phone'] = $this->leadContactPhone($referrer);
                 $changes['source_relation'] = Lead::existingClientRelation($referrer->id);
             } else {
                 $changes['source_client_name'] = trim((string) $data['source_client_name']);
@@ -2896,6 +2901,111 @@ public function changeStage(Request $request, Lead $lead): JsonResponse
         }
     }
     
+    /**
+     * Phone lookup for the Referral "Existing Client" picker.
+     * Leads this user can already see in the CRM — not only leads they added —
+     * matched with the same 05… / +971 rules as the lead list search.
+     */
+    public function searchReferralClients(Request $request): JsonResponse
+    {
+        $user = Auth::user();
+        $typed = \App\Support\SearchText::digitsToAscii(trim((string) $request->query('phone', '')));
+        $digits = \App\Support\SearchText::phoneDigits($typed);
+
+        if (strlen($digits) < 3 || \App\Support\PhoneSearch::isBareUaeCode($typed)) {
+            return ApiResponse::success([], 'Type at least 3 digits');
+        }
+
+        $variants = \App\Support\PhoneSearch::typedVariants($typed);
+        $query = Lead::query()->select([
+            'id',
+            'lead_name',
+            'first_name',
+            'last_name',
+            'work_phone',
+            'work_phone_2',
+            'whatsapp_number',
+        ]);
+
+        if (! \App\Support\PhoneSearch::applyReferralPhones($query, $typed)) {
+            return ApiResponse::success([], 'Type at least 3 digits');
+        }
+
+        $except = (int) $request->query('except', 0);
+        if ($except > 0) {
+            $query->where('id', '!=', $except);
+        }
+
+        $this->applyViewerLeadScope($query, $user);
+
+        $clients = $query->orderByDesc('updated_at')->limit(8)->get()->map(function (Lead $lead) use ($variants) {
+            $name = $lead->lead_name ?: trim(($lead->first_name ?? '').' '.($lead->last_name ?? ''));
+
+            return [
+                'id' => $lead->id,
+                'name' => $name !== '' ? $name : 'Unnamed client',
+                'phone' => $this->matchedLeadPhone($lead, $variants),
+                'work_phone' => $lead->work_phone,
+                'work_phone_2' => $lead->work_phone_2,
+            ];
+        });
+
+        return ApiResponse::success($clients, 'Referral clients retrieved successfully');
+    }
+
+    /**
+     * Same visibility as the lead list: a client you can open in the CRM
+     * can be picked as the referrer.
+     */
+    private function applyViewerLeadScope($query, User $user): void
+    {
+        if ($user->hasRole('super_admin') || (int) $user->id === 30 || (int) $user->id === 33) {
+            \App\Support\Brand\BrandCrmScope::constrainLeads($query);
+
+            return;
+        }
+
+        if ($user->isAccountant()) {
+            $user->applyLeadResponsibleScope($query, $user->getBranchUserIds());
+        } elseif ($user->hasAnyRole(['manager', 'team_lead', 'admin', 'branch_admin']) || $user->seesBranchLeads()) {
+            $user->applyLeadResponsibleScope($query, array_merge($user->leadScopeUserIds(), [$user->id]));
+        } else {
+            $query->where('responsible_person_id', $user->id);
+        }
+
+        \App\Support\Brand\BrandCrmScope::constrainLeads($query);
+    }
+
+    /** Phone shown for a referrer: the number that matched, else the first one on the lead. */
+    private function matchedLeadPhone(Lead $lead, array $variants): ?string
+    {
+        foreach (['work_phone', 'work_phone_2', 'whatsapp_number'] as $field) {
+            $stored = Lead::phoneDigits($lead->{$field});
+            if ($stored === '') {
+                continue;
+            }
+            foreach ($variants as $variant) {
+                if (str_starts_with($stored, $variant)) {
+                    return $lead->{$field};
+                }
+            }
+        }
+
+        return $this->leadContactPhone($lead);
+    }
+
+    private function leadContactPhone(Lead $lead): ?string
+    {
+        foreach (['work_phone', 'work_phone_2', 'whatsapp_number'] as $field) {
+            $value = trim((string) $lead->{$field});
+            if ($value !== '') {
+                return $value;
+            }
+        }
+
+        return null;
+    }
+
       public function getMyClients(Request $request)
     {
         try {
