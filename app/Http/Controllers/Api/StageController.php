@@ -15,6 +15,7 @@ use App\Models\Area;
 use App\Models\Stage;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use App\Models\Deal;
 use App\Models\Lead;
 use App\Models\User;
 use App\Services\LeadKanbanHeatCache;
@@ -531,6 +532,11 @@ class StageController extends Controller
             // stage. A ROW_NUMBER() over every lead has to sort the whole table
             // before rn <= perPage can throw the rest away.
             $idsByStage = $this->firstPageLeadIdsByStage($baseLeadsQuery, $stages, $perPage + 1);
+            // Exact header badges: a Converted lead with two deals counts as two.
+            // Pagination stays on lead rows (computed above); this only adds the extras.
+            $convertedBadgeExtra = (! $isDuplicateFilter && ! $countsPending)
+                ? $this->extraDealsByConvertedStage($baseLeadsQuery, $stageIds)
+                : [];
 
             $allIds = collect($idsByStage)->flatten()->unique()->values()->all();
             $leadsById = empty($allIds)
@@ -580,6 +586,7 @@ class StageController extends Controller
                 } else {
                     $total = (int) ($exactCountsByStage[$stage->id] ?? 0);
                     $lastPage = max(1, (int) ceil($total / max(1, $perPage)));
+                    $badgeCount = $total + (int) ($convertedBadgeExtra[(int) $stage->id] ?? 0);
 
                     $stagesWithLeads[] = [
                         'id' => $stage->id,
@@ -587,6 +594,7 @@ class StageController extends Controller
                         'order' => $stage->order,
                         'color' => $stage->color,
                         'lead_count' => $total,
+                        'badge_count' => $badgeCount,
                         'leads' => $leads,
                         'pagination' => [
                             'current_page' => 1,
@@ -766,6 +774,7 @@ class StageController extends Controller
 
                 return ApiResponse::success([
                     'counts' => $counts,
+                    'badge_counts' => $this->badgeCountsIncludingDeals($counts, $baseLeadsQuery, $stageIds),
                     'analytics' => $analytics,
                 ], 'Stage counts retrieved successfully');
             }
@@ -794,6 +803,7 @@ class StageController extends Controller
 
             return ApiResponse::success([
                 'counts' => $counts,
+                'badge_counts' => $this->badgeCountsIncludingDeals($counts, $baseLeadsQuery, $stageIds),
                 'analytics' => $analytics,
             ], 'Stage counts retrieved successfully');
         } catch (\Exception $e) {
@@ -886,6 +896,96 @@ class StageController extends Controller
      * search/shortcut filter param — shared by getStagesWithLeads() and getLeadAnalytics()
      * so the two endpoints' counts can never drift apart.
      */
+    /**
+     * Header badge for each stage. Same as the lead-row count, except a Converted
+     * lead with extra deals counts once per deal (two deals → two).
+     *
+     * @param  array<int|string, int>  $counts
+     * @param  \Illuminate\Database\Eloquent\Builder  $baseLeadsQuery
+     * @param  array<int, int>  $stageIds
+     * @return array<int|string, int>
+     */
+    private function badgeCountsIncludingDeals(array $counts, $baseLeadsQuery, array $stageIds): array
+    {
+        if ($counts === []) {
+            return $counts;
+        }
+
+        $badges = $counts;
+        foreach ($this->extraDealsByConvertedStage($baseLeadsQuery, $stageIds) as $stageId => $extra) {
+            $key = (string) $stageId;
+            if (array_key_exists($key, $badges)) {
+                $badges[$key] = (int) $badges[$key] + $extra;
+            } elseif (array_key_exists($stageId, $badges)) {
+                $badges[$stageId] = (int) $badges[$stageId] + $extra;
+            }
+        }
+
+        return $badges;
+    }
+
+    /**
+     * Extra deals beyond the first on each lead sitting in a Converted stage.
+     * The lead itself is already in the stage's lead count, so a card with one
+     * deal adds nothing and a card with two deals adds one.
+     *
+     * @param  \Illuminate\Database\Eloquent\Builder  $baseLeadsQuery
+     * @param  array<int, int>  $stageIds
+     * @return array<int, int>  stage id => extra deals
+     */
+    private function extraDealsByConvertedStage($baseLeadsQuery, array $stageIds): array
+    {
+        $convertedIds = array_values(array_intersect(
+            array_map('intval', $stageIds),
+            Lead::convertedStageIds()
+        ));
+        if ($convertedIds === []) {
+            return [];
+        }
+
+        try {
+            $leadSub = \App\Support\LeadBoardIndexHint::apply(clone $baseLeadsQuery)
+                ->whereIn('leads.stage_id', $convertedIds)
+                ->reorder()
+                ->select('leads.id', 'leads.stage_id', 'leads.converted_to_deal_id');
+
+            $dealSub = Deal::query()->reorder()->select('deals.id', 'deals.lead_id');
+
+            $byLeadId = DB::query()
+                ->fromSub(clone $leadSub, 'conv_leads')
+                ->joinSub(clone $dealSub, 'conv_deals', 'conv_deals.lead_id', '=', 'conv_leads.id')
+                ->selectRaw('conv_leads.id as lead_id, conv_leads.stage_id as stage_id, conv_deals.id as deal_id');
+
+            $byLegacyLink = DB::query()
+                ->fromSub(clone $leadSub, 'conv_leads')
+                ->whereNotNull('conv_leads.converted_to_deal_id')
+                ->joinSub(clone $dealSub, 'conv_deals', 'conv_deals.id', '=', 'conv_leads.converted_to_deal_id')
+                ->selectRaw('conv_leads.id as lead_id, conv_leads.stage_id as stage_id, conv_deals.id as deal_id');
+
+            $perLead = DB::query()
+                ->fromSub($byLeadId->union($byLegacyLink), 'pairs')
+                ->groupBy('lead_id', 'stage_id')
+                ->selectRaw('lead_id, stage_id, COUNT(*) as deal_cnt');
+
+            $rows = DB::query()
+                ->fromSub($perLead, 'per_lead')
+                ->groupBy('stage_id')
+                ->selectRaw('stage_id, SUM(CASE WHEN deal_cnt > 1 THEN deal_cnt - 1 ELSE 0 END) as extra')
+                ->get();
+        } catch (\Throwable $e) {
+            \Log::warning('converted stage deal badge failed', ['error' => $e->getMessage()]);
+
+            return [];
+        }
+
+        $extra = [];
+        foreach ($rows as $row) {
+            $extra[(int) $row->stage_id] = (int) $row->extra;
+        }
+
+        return $extra;
+    }
+
     private function scopedLeadsQuery(Request $request, User $user)
     {
         $baseLeadsQuery = Lead::query();

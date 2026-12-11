@@ -2438,6 +2438,9 @@ async function forceDeleteArchived(lead) {
 const columns = ref([])
 
 function stageCountForColumn(col) {
+    const badges = stageBadgeCounts.value
+    const badge = badges?.[col.status] ?? badges?.[String(col.status)]
+    if (badge != null) return badge
     if (stagePagination.value[col.status]?.total != null) {
         return stagePagination.value[col.status].total
     }
@@ -2488,8 +2491,7 @@ function formatStageCount(value) {
 const totalLeadsCount = computed(() => {
     let sum = 0
     for (const col of columns.value) {
-        const t = stagePagination.value[col.status]?.total
-        sum += typeof t === 'number' ? t : (col.leads?.length || 0)
+        sum += Number(stageCountForColumn(col)) || 0
     }
     return sum
 })
@@ -2642,6 +2644,7 @@ function cloneBoardState() {
             pagination: col.pagination ? { ...col.pagination } : undefined,
         })),
         stagePagination: JSON.parse(JSON.stringify(stagePagination.value || {})),
+        stageBadgeCounts: { ...stageBadgeCounts.value },
     }
 }
 
@@ -2659,6 +2662,7 @@ function restoreBoardFromSearchSnapshot() {
     if (snap?.columns?.length) {
         columns.value = snap.columns
         stagePagination.value = snap.stagePagination || {}
+        stageBadgeCounts.value = snap.stageBadgeCounts || {}
         syncStageOrderMapFromColumns(columns.value)
         loading.value = false
         isSearching.value = false
@@ -2865,7 +2869,11 @@ const kanbanContainerRef = ref(null)
 const scrollInterval = ref(null)
 const showLeftZone = ref(true)
 const showRightZone = ref(true)
-const stagePagination = ref({})          
+const stagePagination = ref({})
+// Header number for each column. Converted stages count every deal, so a lead
+// with two deals adds two. Pagination totals stay one-per-lead so Load more
+// still walks lead cards.
+const stageBadgeCounts = ref({})          
 const loadingMoreLeads = ref({})          
 const leadsPerPage = ref(20)              
 const SCROLL_SPEED = 10
@@ -3396,7 +3404,30 @@ function applyBoardAnalytics(analytics, params = {}) {
     }
 }
 
-function applyExactStageCounts(counts, perPage = leadsPerPage.value) {
+function rememberStageBadges(badgeCounts) {
+    if (!badgeCounts || typeof badgeCounts !== 'object') return
+    const next = {}
+    for (const [key, value] of Object.entries(badgeCounts)) {
+        const n = Number(value) || 0
+        next[key] = n
+        const numeric = Number(key)
+        if (Number.isFinite(numeric)) next[numeric] = n
+    }
+    stageBadgeCounts.value = next
+}
+
+function bumpStageBadge(stageId, delta) {
+    const current = stageBadgeCounts.value[stageId] ?? stageBadgeCounts.value[String(stageId)]
+    if (current == null) return
+    const next = Math.max(0, Number(current) + delta)
+    stageBadgeCounts.value = {
+        ...stageBadgeCounts.value,
+        [stageId]: next,
+        [String(stageId)]: next,
+    }
+}
+
+function applyExactStageCounts(counts, perPage = leadsPerPage.value, badgeCounts = null) {
     if (!counts || typeof counts !== 'object') return
     const pageSize = Math.max(1, Number(perPage) || leadsPerPage.value)
     const nextPagination = { ...stagePagination.value }
@@ -3418,8 +3449,11 @@ function applyExactStageCounts(counts, perPage = leadsPerPage.value) {
         return col
     })
     stagePagination.value = nextPagination
-    // lead_count badges read from stagePagination in the template via helpers —
-    // also stamp a display total on the column when present.
+    if (badgeCounts && typeof badgeCounts === 'object' && Object.keys(badgeCounts).length) {
+        rememberStageBadges(badgeCounts)
+    }
+    // lead_count on the column stays the lead-row total (Load more). The header
+    // number is stageBadgeCounts when the server sent one.
     columns.value = columns.value.map((col) => {
         const pag = stagePagination.value[col.status]
         if (!pag || pag.total == null) return col
@@ -3439,7 +3473,7 @@ async function enrichBoardMetaInBackground(params) {
         })
         if (generation !== boardMetaEnrichGeneration) return
         const data = response?.data?.data || {}
-        applyExactStageCounts(data.counts || {}, params.per_page)
+        applyExactStageCounts(data.counts || {}, params.per_page, data.badge_counts)
         applyBoardAnalytics(data.analytics, params)
         saveColumnsToCache()
     } catch {
@@ -3483,6 +3517,8 @@ function applyStagesWithLeadsResponse(response, params) {
     syncStageOrderMapFromColumns(newData)
 
     const newStagePagination = {}
+    const newBadges = {}
+    let anyBadge = false
     stagesData.forEach(stage => {
         newStagePagination[stage.id] = {
             currentPage: stage.pagination?.current_page || 1,
@@ -3491,8 +3527,21 @@ function applyStagesWithLeadsResponse(response, params) {
             total: stage.pagination?.total || stage.lead_count || 0,
             hasMorePages: stage.pagination?.has_more_pages || false
         }
+        if (stage.badge_count != null && stage.badge_count !== '') {
+            anyBadge = true
+            const n = Number(stage.badge_count) || 0
+            newBadges[stage.id] = n
+            newBadges[String(stage.id)] = n
+        }
     })
     stagePagination.value = newStagePagination
+    // Deal-weighted Converted totals arrive with exact counts. Until then, keep a
+    // cached badge only while this response is still waiting on stage-counts.
+    if (anyBadge) {
+        stageBadgeCounts.value = newBadges
+    } else if (!responseData?.counts_pending) {
+        stageBadgeCounts.value = {}
+    }
 
     error.value = null
 }
@@ -3626,6 +3675,7 @@ function saveColumnsToCache() {
             columns: snapshot,
             // Persist exact stage totals so the badge is not the loaded page size
             stagePagination: stagePagination.value || {},
+            stageBadgeCounts: stageBadgeCounts.value || {},
             // Temp / call chips — painted instantly on next open while stage-counts refreshes.
             analytics: { ...leadAnalyticsServer.value },
         }
@@ -3680,6 +3730,9 @@ function loadCachedColumns() {
         syncStageOrderMapFromColumns(parsed.columns)
         if (parsed.stagePagination && typeof parsed.stagePagination === 'object') {
             stagePagination.value = parsed.stagePagination
+        }
+        if (parsed.stageBadgeCounts && typeof parsed.stageBadgeCounts === 'object') {
+            stageBadgeCounts.value = parsed.stageBadgeCounts
         }
         if (parsed.analytics && typeof parsed.analytics === 'object') {
             applyBoardAnalytics(parsed.analytics)
@@ -3948,6 +4001,23 @@ function handleLeadConverted(deal) {
         stageId: updatedLead.stage_id,
     })
     if (updatedLead?.id) {
+        // A second (or later) deal on a lead already in Converted does not add a
+        // card, but the column count should still go up by one.
+        const previousDeals = Array.isArray(existing?.deals) ? existing.deals : []
+        if (!deal?._alreadyExisted && previousDeals.length >= 1) {
+            bumpStageBadge(existing.stage_id || updatedLead.stage_id, 1)
+            const dealId = payload.id
+            if (dealId && !previousDeals.some((item) => String(item?.id) === String(dealId))) {
+                existing.deals = [
+                    {
+                        id: dealId,
+                        deal_number: payload.deal_number || null,
+                        deal_type: payload.deal_type || null,
+                    },
+                    ...previousDeals,
+                ]
+            }
+        }
         handleUpdatedLead({ ...(existing || {}), ...updatedLead }, 'updated')
     } else {
         fetchLeads(true)
