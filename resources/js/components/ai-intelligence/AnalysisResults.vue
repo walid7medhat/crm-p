@@ -37,7 +37,7 @@
 
     <div class="ai-breakdown">
       <div>
-        <h3>Classification</h3>
+        <p class="ai-breakdown__title">Classification</p>
         <ul>
           <li><span>Match</span><strong>{{ summary.classification?.match || 0 }}</strong></li>
           <li><span>No match</span><strong>{{ summary.classification?.no_match || 0 }}</strong></li>
@@ -45,7 +45,7 @@
         </ul>
       </div>
       <div>
-        <h3>Branches</h3>
+        <p class="ai-breakdown__title">Branches</p>
         <ul>
           <li v-for="(count, label) in summary.branches || {}" :key="label">
             <span>{{ label }}</span><strong>{{ count }}</strong>
@@ -54,7 +54,7 @@
         </ul>
       </div>
       <div>
-        <h3>Expressions</h3>
+        <p class="ai-breakdown__title">Expressions</p>
         <ul>
           <li v-for="item in summary.keywords || []" :key="item.label">
             <span>{{ item.label }}</span><strong>{{ item.count }}</strong>
@@ -63,7 +63,7 @@
         </ul>
       </div>
       <div>
-        <h3>Why they matched</h3>
+        <p class="ai-breakdown__title">Why they matched</p>
         <ul>
           <li v-for="item in summary.match_reasons || []" :key="item.label">
             <span>{{ item.label }}</span><strong>{{ item.count }}</strong>
@@ -106,7 +106,7 @@
           </tr>
           <tr v-for="row in results" :key="row.id">
             <td>
-              <router-link class="ai-lead" :to="row.lead_url">{{ row.lead_name || 'Lead' }}</router-link>
+              <button type="button" class="ai-lead" @click="openLead(row)">{{ row.lead_name || 'Lead' }}</button>
               <div class="ai-sub">#{{ row.lead_id }} · {{ row.stage_name || 'Stage' }} · {{ row.branch_label || 'Branch' }}</div>
             </td>
             <td>
@@ -139,6 +139,7 @@
 
 <script setup>
 import { computed } from 'vue'
+import { openLeadView } from '@/composables/useLeadViewModal.js'
 
 const props = defineProps({
   run: { type: Object, default: null },
@@ -167,6 +168,11 @@ function label(value) {
 function exactQuotes(row) {
   return (row.evidence || []).filter((item) => item?.kind === 'confirmed' && String(item.quote || '').trim() !== '')
 }
+
+function openLead(row) {
+  if (!row?.lead_id) return
+  openLeadView(row.lead_id)
+}
 </script>
 
 <style scoped>
@@ -180,11 +186,11 @@ function exactQuotes(row) {
   border-radius: 12px;
   padding: 12px;
 }
-.ai-metric__n { display: block; font-size: 22px; font-weight: 700; color: var(--color-primary, #0b0736); }
+.ai-metric__n { display: block; font-size: 16px; font-weight: 700; line-height: 1.2; color: var(--color-primary, #0b0736); }
 .ai-metric__l, .ai-sub { color: var(--neutral-600, #667085); font-size: 12px; }
 .ai-metric--match .ai-metric__n { color: #067647; }
 .ai-metric--review .ai-metric__n { color: #b54708; }
-.ai-breakdown h3 { margin: 0 0 8px; font-size: 13px; }
+.ai-breakdown__title { margin: 0 0 8px; font-size: 13px; font-weight: 700; line-height: 1.3; color: var(--color-primary, #0b0736); }
 .ai-breakdown ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .ai-breakdown li { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; }
 .ai-note, .ai-empty { font-size: 12px; color: var(--neutral-700, #475467); }
@@ -204,7 +210,16 @@ function exactQuotes(row) {
 .ai-table { width: 100%; min-width: 720px; border-collapse: collapse; font-size: 13px; }
 .ai-table th, .ai-table td { padding: 10px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid rgba(var(--color-primary-rgb, 11, 7, 54), 0.08); }
 .ai-table th { font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--neutral-600, #667085); }
-.ai-lead { color: var(--color-primary, #0b0736); font-weight: 650; }
+.ai-lead {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-primary, #0b0736);
+  font: inherit;
+  font-weight: 650;
+  text-align: left;
+  cursor: pointer;
+}
 .ai-reason { max-width: 280px; }
 .ai-pill { display: inline-flex; border-radius: 999px; padding: 2px 8px; font-size: 11px; font-weight: 650; }
 .ai-pill--match { background: #e7f8ef; color: #067647; }
