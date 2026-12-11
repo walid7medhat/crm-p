@@ -1695,14 +1695,13 @@ const hasAnySearchCriteria = computed(() => {
     return hasTextSearch || hasPills || hasQuery;
 });
 
-// Lead Pool advanced search (filter modal) is admin/super_admin-only — other users
-// get plain text search via the input field only.
-// Lead Pool: the advanced search popup is for super_admin / admin only — by role, so a
-// manager / team_lead holding the generic 'admin' permission still gets text search only.
+// Lead Pool: the advanced search popup is for super_admin / admin / branch_admin only — by
+// role, so a manager / team_lead holding the generic 'admin' permission still gets text
+// search only. Branch admins search within their own branch (the server scopes the pool).
 const canUseLeadSearchModal = computed(() => {
     if (activeKanbanTab.value !== 'lead-pool') return true;
     const roles = user.value?.roles || [];
-    return roles.includes('super_admin') || roles.includes('admin');
+    return roles.includes('super_admin') || roles.includes('admin') || roles.includes('branch_admin');
 });
 
 // Switching to the Lead Pool while the popup is open (opened on the Leads tab) — close it
