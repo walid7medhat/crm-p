@@ -511,7 +511,7 @@ const leadTypeChips = computed(() => LEAD_TYPE_CHIPS.filter((t) => t.value !== '
 // ---- Lead Pool tabs (the server hides broker leads from viewers without permission) ----
 const POOL_TABS = [
     { value: 'all', label: 'All', icon: 'lucide:layers' },
-    { value: 'pool', label: 'Pool', icon: 'lucide:inbox' },
+    { value: 'pool', label: 'Lead Pool', icon: 'lucide:inbox' },
     { value: 'broker', label: 'Broker', icon: 'lucide:briefcase' },
     { value: 'blacklist', label: 'Blacklist', icon: 'lucide:ban' },
 ]

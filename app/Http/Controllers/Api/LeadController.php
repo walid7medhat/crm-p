@@ -2909,14 +2909,11 @@ public function changeStage(Request $request, Lead $lead): JsonResponse
     public function searchReferralClients(Request $request): JsonResponse
     {
         $user = Auth::user();
-        $typed = \App\Support\SearchText::digitsToAscii(trim((string) $request->query('phone', '')));
+        // ?q= is a name or a phone; ?phone= is kept for older callers.
+        $typed = \App\Support\SearchText::digitsToAscii(trim((string) $request->query('q', $request->query('phone', ''))));
         $digits = \App\Support\SearchText::phoneDigits($typed);
+        $isName = preg_match('/\p{L}/u', $typed) === 1;
 
-        if (strlen($digits) < 3 || \App\Support\PhoneSearch::isBareUaeCode($typed)) {
-            return ApiResponse::success([], 'Type at least 3 digits');
-        }
-
-        $variants = \App\Support\PhoneSearch::typedVariants($typed);
         $query = Lead::query()->select([
             'id',
             'lead_name',
@@ -2927,8 +2924,41 @@ public function changeStage(Request $request, Lead $lead): JsonResponse
             'whatsapp_number',
         ]);
 
-        if (! \App\Support\PhoneSearch::applyReferralPhones($query, $typed)) {
-            return ApiResponse::success([], 'Type at least 3 digits');
+        if ($isName) {
+            // Name: any part of the lead name or first + last name.
+            $name = trim(preg_replace('/\s+/u', ' ', $typed));
+            if (mb_strlen($name) < 2) {
+                return ApiResponse::success([], 'Type at least 2 letters');
+            }
+            $like = '%'.addcslashes($name, '%_\\').'%';
+            $query->where(function ($q) use ($like) {
+                $q->where('lead_name', 'like', $like)
+                    ->orWhereRaw("CONCAT_WS(' ', first_name, last_name) LIKE ?", [$like]);
+            });
+            $variants = [];
+        } else {
+            if (strlen($digits) < 3 || \App\Support\PhoneSearch::isBareUaeCode($typed)) {
+                return ApiResponse::success([], 'Type at least 3 digits');
+            }
+
+            $variants = \App\Support\PhoneSearch::typedVariants($typed);
+            // Start of the number in any 05… / +971 shape, or (4+ digits) any part of it,
+            // e.g. the last digits of the client's number.
+            $query->where(function ($q) use ($typed, $digits) {
+                $q->where(function ($prefix) use ($typed) {
+                    if (! \App\Support\PhoneSearch::applyReferralPhones($prefix, $typed)) {
+                        $prefix->whereRaw('1 = 0');
+                    }
+                });
+                if (strlen($digits) >= 4) {
+                    $part = '%'.ltrim($digits, '0').'%';
+                    $phone2 = \App\Support\PhoneSearch::digitsExpr('leads.work_phone_2');
+                    $whatsapp = \App\Support\PhoneSearch::digitsExpr('leads.whatsapp_number');
+                    $q->orWhere('work_phone_digits', 'like', $part)
+                        ->orWhereRaw($phone2.' LIKE ?', [$part])
+                        ->orWhereRaw($whatsapp.' LIKE ?', [$part]);
+                }
+            });
         }
 
         $except = (int) $request->query('except', 0);
@@ -2938,13 +2968,14 @@ public function changeStage(Request $request, Lead $lead): JsonResponse
 
         $this->applyViewerLeadScope($query, $user);
 
-        $clients = $query->orderByDesc('updated_at')->limit(8)->get()->map(function (Lead $lead) use ($variants) {
+        $part = ! $isName && strlen($digits) >= 4 ? ltrim($digits, '0') : '';
+        $clients = $query->orderByDesc('updated_at')->limit(8)->get()->map(function (Lead $lead) use ($variants, $part) {
             $name = $lead->lead_name ?: trim(($lead->first_name ?? '').' '.($lead->last_name ?? ''));
 
             return [
                 'id' => $lead->id,
                 'name' => $name !== '' ? $name : 'Unnamed client',
-                'phone' => $this->matchedLeadPhone($lead, $variants),
+                'phone' => $this->matchedLeadPhone($lead, $variants, $part),
                 'work_phone' => $lead->work_phone,
                 'work_phone_2' => $lead->work_phone_2,
             ];
@@ -2977,7 +3008,7 @@ public function changeStage(Request $request, Lead $lead): JsonResponse
     }
 
     /** Phone shown for a referrer: the number that matched, else the first one on the lead. */
-    private function matchedLeadPhone(Lead $lead, array $variants): ?string
+    private function matchedLeadPhone(Lead $lead, array $variants, string $part = ''): ?string
     {
         foreach (['work_phone', 'work_phone_2', 'whatsapp_number'] as $field) {
             $stored = Lead::phoneDigits($lead->{$field});
@@ -2986,6 +3017,13 @@ public function changeStage(Request $request, Lead $lead): JsonResponse
             }
             foreach ($variants as $variant) {
                 if (str_starts_with($stored, $variant)) {
+                    return $lead->{$field};
+                }
+            }
+        }
+        if ($part !== '') {
+            foreach (['work_phone', 'work_phone_2', 'whatsapp_number'] as $field) {
+                if (str_contains(Lead::phoneDigits($lead->{$field}), $part)) {
                     return $lead->{$field};
                 }
             }
