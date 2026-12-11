@@ -2,7 +2,7 @@
   <div class="dashboard-main-body ai-page">
     <header class="ai-head">
       <div>
-        <h1>AI Intelligence</h1>
+        <p class="ai-title" role="heading" aria-level="1">AI Intelligence</p>
         <p>Read-only lead analysis for Super Admin review. Results never change lead stage, status, or assignment.</p>
       </div>
       <span v-if="status" class="ai-model">{{ status.model }}</span>
@@ -311,7 +311,7 @@ function branchLabel(key) {
 <style scoped>
 .ai-page { display: flex; flex-direction: column; gap: 16px; padding-bottom: 32px; }
 .ai-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
-.ai-head h1 { margin: 0; font-size: 28px; color: var(--color-primary, #0b0736); }
+.ai-head .ai-title { margin: 0; font-size: 18px; font-weight: 700; line-height: 1.2; color: var(--color-primary, #0b0736); }
 .ai-head p, .ai-progress-copy, .ai-instruction-preview { margin: 6px 0 0; color: var(--neutral-600, #667085); font-size: 13px; }
 .ai-model { font-size: 12px; border-radius: 999px; padding: 4px 8px; background: rgba(var(--color-primary-rgb, 11, 7, 54), 0.08); }
 .ai-card {
