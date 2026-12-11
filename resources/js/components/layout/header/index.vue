@@ -310,6 +310,21 @@
         </li>
 
         <li v-if="isSuperAdmin">
+          <router-link to="/ai-intelligence" custom v-slot="{ navigate, href }">
+            <a
+              :href="href"
+              class="sidebar-nav-link"
+              :class="{ active: isSidebarSubItemActive('/ai-intelligence') }"
+              @mouseenter="prefetchRoute('/ai-intelligence')"
+              @click="navigate"
+            >
+              <iconify-icon icon="lucide:brain-circuit" class="menu-icon" />
+              <span>AI Intelligence</span>
+            </a>
+          </router-link>
+        </li>
+
+        <li v-if="isSuperAdmin">
           <router-link to="/daily-motivation" custom v-slot="{ navigate, href }">
             <a
               :href="href"

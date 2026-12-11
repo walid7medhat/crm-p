@@ -124,6 +124,15 @@ class AppServiceProvider extends ServiceProvider
                 ->by('osint-poll:'.($request->user()?->id ?? $request->ip()));
         });
 
+        \Illuminate\Support\Facades\RateLimiter::for('ai-intelligence-start', function (\Illuminate\Http\Request $request) {
+            return \Illuminate\Cache\RateLimiting\Limit::perHour(20)
+                ->by('ai-intelligence-start:'.($request->user()?->id ?? $request->ip()));
+        });
+        \Illuminate\Support\Facades\RateLimiter::for('ai-intelligence-poll', function (\Illuminate\Http\Request $request) {
+            return \Illuminate\Cache\RateLimiting\Limit::perMinute(120)
+                ->by('ai-intelligence-poll:'.($request->user()?->id ?? $request->ip()));
+        });
+
         // Forgot-password: stricter — email sending cost + enumeration resistance.
         \Illuminate\Support\Facades\RateLimiter::for('auth-forgot-password', function (\Illuminate\Http\Request $request) {
             $email = strtolower(trim((string) $request->input('email', '')));
