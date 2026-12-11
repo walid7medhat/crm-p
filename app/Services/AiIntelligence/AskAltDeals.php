@@ -8,6 +8,7 @@ use App\Models\Stage;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Read-only deal data for Ask ALT. Every query goes through Deal::visibleFor(),
@@ -16,6 +17,9 @@ use Illuminate\Support\Carbon;
 class AskAltDeals
 {
     private ?User $viewer = null;
+
+    /** @var list<int>|null */
+    private ?array $wonStages = null;
 
     public function __construct(private AskAltData $data)
     {
@@ -48,7 +52,8 @@ class AskAltDeals
         $total = (clone $query)->count();
         $amount = (float) (clone $query)->sum('deal_total_amount');
         $deals = $query->with(['stage:id,name', 'responsiblePerson:id,name'])
-            ->orderByDesc('id')
+            ->orderByRaw(($this->closedOnly($filters) ? $this->closedDate() : 'deals.created_at').' desc')
+            ->orderByDesc('deals.id')
             ->limit(max(1, min(20, $limit)))
             ->get()
             ->map(fn (Deal $deal) => $this->facts($deal))
@@ -67,7 +72,7 @@ class AskAltDeals
         $query = $this->filtered($filters);
         $total = (clone $query)->count();
         $amount = (float) (clone $query)->sum('deal_total_amount');
-        $dateColumn = ($filters['date_field'] ?? 'created') === 'won' ? 'won_date' : 'created_at';
+        $dateColumn = $this->closedOnly($filters) ? $this->closedDate() : 'deals.created_at';
         $expressions = [
             'agent' => 'responsible_person_id',
             'stage' => 'stage_id',
@@ -173,6 +178,9 @@ class AskAltDeals
             'source' => (string) ($deal->source ?? ''),
             'created' => $deal->created_at?->toDateString() ?? '',
             'won' => $deal->won_date?->toDateString() ?? '',
+            'closed_on' => in_array((int) $deal->stage_id, $this->wonStageIds(), true)
+                ? (($deal->won_date ?? $deal->created_at)?->toDateString() ?? '')
+                : '',
         ];
     }
 
@@ -225,10 +233,13 @@ class AskAltDeals
             $query->where('status', $status);
         }
 
-        $dateColumn = ($filters['date_field'] ?? 'created') === 'won' ? 'won_date' : 'created_at';
-        if ($dateColumn === 'won_date' && ! ($filters['date_from'] ?? null) && ! ($filters['date_to'] ?? null)) {
-            $query->whereNotNull('won_date');
+        // Closed = in a "won" deal stage, dated by won_date or else created_at: the same
+        // rule as the owner financial report, so the numbers match it.
+        $closed = $this->closedOnly($filters);
+        if ($closed) {
+            $query->whereIn('deals.stage_id', $this->wonStageIds() ?: [0]);
         }
+        $dateColumn = $closed ? DB::raw($this->closedDate()) : 'deals.created_at';
         if ($from = $this->date($filters['date_from'] ?? null)) {
             $query->where($dateColumn, '>=', $from->startOfDay());
         }
@@ -249,6 +260,28 @@ class AskAltDeals
         }
 
         return $query;
+    }
+
+    private function closedOnly(array $filters): bool
+    {
+        return ($filters['date_field'] ?? 'created') === 'won';
+    }
+
+    /** When a closed deal closed: its won date, else when it was created (as the owner report). */
+    private function closedDate(): string
+    {
+        return 'COALESCE(deals.won_date, deals.created_at)';
+    }
+
+    /** @return list<int> */
+    private function wonStageIds(): array
+    {
+        return $this->wonStages ??= Stage::query()
+            ->where('stage_type', 'deal')
+            ->whereRaw('LOWER(name) LIKE ?', ['%won%'])
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
     }
 
     private function date(mixed $value): ?Carbon

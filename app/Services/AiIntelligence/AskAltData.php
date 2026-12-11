@@ -267,6 +267,66 @@ class AskAltData
         return array_slice($people, 0, 150);
     }
 
+    /** HR date fields Ask ALT may report (dates only: never the document numbers). */
+    public const EMPLOYEE_DATES = [
+        'contract_end' => 'contract_end_date',
+        'probation_end' => 'probation_end_date',
+        'visa' => 'visa_validity',
+        'passport' => 'passport_expiry_date',
+        'emirates_id' => 'emirates_id_expiry_date',
+        'labor_card' => 'labor_card_expiry_date',
+        'insurance' => 'insurance_expiry_date',
+        'iloe' => 'iloe_expiry_date',
+        'joining' => 'joining_date',
+    ];
+
+    /**
+     * Employees whose contract, probation, visa, passport, insurance… date falls in a
+     * range ("whose contract ends this month or next"). HR data: super_admin and HR only.
+     *
+     * @return array<string, mixed>
+     */
+    public function employeeDates(string $kind, ?string $from, ?string $to): array
+    {
+        $viewer = $this->viewer;
+        if (! $viewer || ! ($viewer->seesAllLeads() || $viewer->hasRole('hr'))) {
+            return ['error' => 'Contract and document dates are HR data: only HR and super admins can see them.'];
+        }
+        $column = self::EMPLOYEE_DATES[$kind] ?? null;
+        if (! $column || ! Schema::hasTable('employee_profiles')) {
+            return ['error' => 'Unknown date type.'];
+        }
+        $start = $this->date($from) ?? now();
+        $end = $this->date($to) ?? $start->copy()->endOfMonth();
+        if ($end->lt($start)) {
+            [$start, $end] = [$end, $start];
+        }
+
+        $rows = DB::table('employee_profiles as p')
+            ->join('users as u', 'u.id', '=', 'p.user_id')
+            ->where('u.status', 'active')
+            ->whereBetween("p.{$column}", [$start->toDateString(), $end->toDateString()])
+            ->orderBy("p.{$column}")
+            ->limit(80)
+            ->get(['u.id', 'u.name', "p.{$column} as date"]);
+
+        $today = now()->startOfDay();
+
+        return [
+            'kind' => $kind,
+            'from' => $start->toDateString(),
+            'to' => $end->toDateString(),
+            'total' => $rows->count(),
+            'people' => $rows->map(fn ($row) => [
+                'person_id' => (int) $row->id,
+                'name' => (string) $row->name,
+                'date' => substr((string) $row->date, 0, 10),
+                'days_left' => (int) $today->diffInDays(Carbon::parse($row->date)->startOfDay(), false),
+            ])->values()->all(),
+            'note' => 'Active employees only. days_left is negative when the date has passed.',
+        ];
+    }
+
     /**
      * Employees the viewer may see, by name, job title, department or role, or the
      * team under one manager (everyone below them in the hierarchy).
@@ -419,6 +479,8 @@ class AskAltData
             $date = $day->toDateString();
             $byStatus = [];
             $seen = [];
+            $ins = [];
+            $outs = [];
             foreach ($records[$date] ?? [] as $row) {
                 if (isset($seen[$row->user_id])) {
                     continue;
@@ -430,6 +492,13 @@ class AskAltData
                     $label .= ' ('.$in.')';
                 }
                 $byStatus[(string) ($row->status ?: 'recorded')][] = $label;
+                if ($in) {
+                    $ins[] = ['name' => (string) $names[$row->user_id], 'time' => $in];
+                }
+                $out = $row->check_out?->format('H:i');
+                if ($out && $out !== $in) {
+                    $outs[] = ['name' => (string) $names[$row->user_id], 'time' => $out];
+                }
             }
 
             $days[] = [
@@ -438,6 +507,10 @@ class AskAltData
                 'employees' => $names->count(),
                 'by_status' => $byStatus,
                 'no_record' => $names->except(array_keys($seen))->values()->all(),
+                // Ready answers for "who came first / last", "who clocked out last".
+                'first_check_ins' => array_slice($ins, 0, 3),
+                'last_check_ins' => array_reverse(array_slice($ins, -3)),
+                'last_check_outs' => array_reverse(array_slice(collect($outs)->sortBy('time')->values()->all(), -3)),
             ];
         }
 

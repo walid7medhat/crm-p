@@ -866,7 +866,8 @@ class AiIntelligenceModuleTest extends TestCase
         $super = $this->makeUser('Ask ALT Deals Super', 'super_admin');
         $mine = $this->makeUser('Zzdeal Mine', 'agent');
         $other = $this->makeUser('Zzdeal Other', 'agent');
-        $stageId = $this->makeStage();
+        $stageId = DB::table('stages')->insertGetId(['name' => 'AI Deal Won '.uniqid(), 'order' => 9100, 'stage_type' => 'deal', 'created_at' => now(), 'updated_at' => now()]);
+        $this->stageIds[] = $stageId;
         $tag = 'Zzdeal'.uniqid();
         $makeDeal = fn (User $agent, float $amount) => Deal::withoutEvents(fn () => Deal::query()->create([
             'deal_name' => $tag.' '.$agent->name, 'deal_type' => 'secondary', 'stage_id' => $stageId, 'status' => 'draft',
@@ -1038,6 +1039,127 @@ class AiIntelligenceModuleTest extends TestCase
             DB::table('employee_profiles')->where('user_id', $one->id)->delete();
             DB::table('designations')->where('id', $designation)->delete();
             Lead::withoutGlobalScopes()->whereKey($lead->id)->forceDelete();
+        }
+    }
+
+    public function test_ask_alt_matches_arabic_full_names_with_abd_and_double_letters(): void
+    {
+        $super = $this->makeUser('Zzname Super', 'super_admin');
+        $tag = 'Zx'.substr(str_shuffle('bcdfghjklmnpqrstvwxz'), 0, 5);
+        $walid = $this->makeUser('Walid Medhatt Abdelmaksoud '.$tag, 'agent');
+
+        $chat = app(\App\Services\AiIntelligence\AskAltChat::class);
+        (new \ReflectionProperty($chat, 'data'))->getValue($chat)->forViewer($super);
+        $resolve = fn (array $names) => (new \ReflectionMethod($chat, 'resolveAgents'))->invoke($chat, $names);
+        $ids = fn (array $found) => array_column($found['people'], 'id');
+
+        $this->assertContains($walid->id, $ids($resolve(['وليد مدحت عبد المقصود'])), 'عبد المقصود = Abdelmaksoud, مدحت = Medhatt.');
+        $this->assertContains($walid->id, $ids($resolve(['وليد مدحت عبدالمقصود'])));
+        $this->assertContains($walid->id, $ids($resolve(['Walid Medhat Abdel Maksoud'])));
+        $this->assertContains($walid->id, $ids($resolve(['وليد مدحت'])));
+
+        $close = $resolve(['وليد مدحت عبدالمؤمن']);
+        $this->assertSame('close', $close['status'], 'One word off: offer the closest person, do not say nothing.');
+        $this->assertContains($walid->id, $ids($close));
+    }
+
+    public function test_ask_alt_closed_deals_follow_the_won_stage_even_without_a_won_date(): void
+    {
+        $super = $this->makeUser('Zzclosed Super', 'super_admin');
+        $agent = $this->makeUser('Zzclosed Agent', 'agent');
+        $won = DB::table('stages')->insertGetId(['name' => 'AI Deal Won '.uniqid(), 'order' => 9100, 'stage_type' => 'deal', 'created_at' => now(), 'updated_at' => now()]);
+        $open = DB::table('stages')->insertGetId(['name' => 'AI Booking '.uniqid(), 'order' => 9101, 'stage_type' => 'deal', 'created_at' => now(), 'updated_at' => now()]);
+        array_push($this->stageIds, $won, $open);
+        $tag = 'Zzclosed'.uniqid();
+        $lastMonth = now()->subMonthNoOverflow()->startOfMonth()->addDays(9);
+        $make = fn (int $stage, $created) => Deal::withoutEvents(function () use ($stage, $created, $tag, $agent) {
+            $deal = Deal::query()->create([
+                'deal_name' => $tag, 'deal_type' => 'secondary', 'stage_id' => $stage, 'status' => 'draft', 'currency' => 'AED',
+                'deal_total_amount' => 500000, 'created_by' => $agent->id, 'added_by' => $agent->id, 'responsible_person_id' => $agent->id,
+            ]);
+            $deal->forceFill(['created_at' => $created])->saveQuietly();
+
+            return $deal;
+        });
+        $closed = $make($won, $lastMonth);
+        $stillOpen = $make($open, now());
+
+        try {
+            $deals = app(\App\Services\AiIntelligence\AskAltDeals::class)->forViewer($super);
+            $filters = ['agent_id' => null, 'stage' => null, 'deal_type' => 'any', 'status' => null, 'date_field' => 'won',
+                'date_from' => $lastMonth->copy()->startOfMonth()->toDateString(), 'date_to' => $lastMonth->copy()->endOfMonth()->toDateString(),
+                'min_amount' => null, 'max_amount' => null, 'text' => $tag];
+
+            $this->assertSame(1, $deals->countDeals($filters, 'none')['total'], 'A Deal Won deal with no won date counts on its created date.');
+            $latest = $deals->listDeals(['date_from' => null, 'date_to' => null] + $filters, 1)['deals'];
+            $this->assertSame([$closed->id], array_column($latest, 'deal_id'), 'Latest closed deal, not the newest open one.');
+            $this->assertSame($lastMonth->toDateString(), $latest[0]['closed_on']);
+        } finally {
+            Deal::withoutEvents(fn () => Deal::query()->whereIn('id', [$closed->id, $stillOpen->id])->forceDelete());
+        }
+    }
+
+    public function test_ask_alt_attendance_gives_the_first_and_last_arrivals_of_the_day(): void
+    {
+        $super = $this->makeUser('Zzfirst Super', 'super_admin');
+        $early = $this->makeUser('Zzfirst Early', 'agent');
+        $middle = $this->makeUser('Zzfirst Middle', 'agent');
+        $late = $this->makeUser('Zzfirst Late', 'agent');
+        $day = '2001-01-10'; // A day with no real records, so only these three count.
+        foreach ([[$early, '07:48', '17:00'], [$middle, '09:10', '19:30'], [$late, '11:05', null]] as [$user, $in, $out]) {
+            DB::table('attendances')->insert(['user_id' => $user->id, 'employee_name' => $user->name, 'status' => 'present', 'date' => $day,
+                'check_in' => $day.' '.$in.':00', 'check_out' => $out ? $day.' '.$out.':00' : null, 'created_at' => now(), 'updated_at' => now()]);
+        }
+
+        try {
+            $roll = app(\App\Services\AiIntelligence\AskAltData::class)->forViewer($super)->attendance($day, $day, null, null)['days'][0];
+
+            $this->assertSame(['name' => 'Zzfirst Early', 'time' => '07:48'], $roll['first_check_ins'][0]);
+            $this->assertSame(['name' => 'Zzfirst Late', 'time' => '11:05'], $roll['last_check_ins'][0], 'Last to arrive is ready, even with many employees.');
+            $this->assertSame(['name' => 'Zzfirst Middle', 'time' => '19:30'], $roll['last_check_outs'][0]);
+        } finally {
+            DB::table('attendances')->whereIn('user_id', [$early->id, $middle->id, $late->id])->delete();
+        }
+    }
+
+    public function test_ask_alt_attendance_by_name_and_hr_contract_dates_for_hr_only(): void
+    {
+        config(['ai_intelligence.enabled' => true, 'ai_intelligence.api_key' => 'test-only', 'ai_intelligence.model' => 'gpt-4o-mini']);
+        $super = $this->makeUser('Zzhr Super', 'super_admin');
+        $agent = $this->makeUser('Zzhr Agent', 'agent');
+        $tag = 'Zz'.substr(str_shuffle('bcdfghjklmnpqrstvwxz'), 0, 6);
+        $walid = $this->makeUser($tag.' Medhatt Abdelmaksoud', 'agent');
+        $today = now()->toDateString();
+        DB::table('attendances')->insert(['user_id' => $walid->id, 'employee_name' => $walid->name, 'status' => 'present', 'date' => $today,
+            'check_in' => $today.' 09:00:00', 'created_at' => now(), 'updated_at' => now()]);
+        $contractEnd = now()->addMonthNoOverflow()->startOfMonth()->addDays(4)->toDateString();
+        DB::table('employee_profiles')->insert(['user_id' => $walid->id, 'contract_end_date' => $contractEnd, 'passport_number' => 'P-SECRET-123', 'created_at' => now(), 'updated_at' => now()]);
+
+        $call = fn (string $id, string $name, array $arguments) => ['type' => 'function_call', 'call_id' => $id, 'name' => $name, 'arguments' => json_encode($arguments)];
+        $plan = $this->openAiText(['intent' => 'complex', 'stage_name' => '', 'person_name' => '', 'name_variants' => [], 'lead_focus' => 'any', 'follow_previous' => false, 'terms' => []]);
+        $calls = ['output' => [
+            $call('a1', 'attendance', ['date_from' => $today, 'date_to' => $today, 'status' => null, 'person_id' => null, 'person_name' => $tag.' Medhat']),
+            $call('h1', 'employee_dates', ['kind' => 'contract_end', 'date_from' => $today, 'date_to' => now()->addMonthNoOverflow()->endOfMonth()->toDateString()]),
+        ]];
+        $final = $this->openAiText(['reply' => 'تمام', 'lead_ids' => [], 'person_ids' => [], 'deal_ids' => [], 'listing_ids' => [], 'suggestions' => []]);
+        Http::fake(['api.openai.com/*' => Http::sequence()->push($plan)->push($calls)->push($final)->push($plan)->push($calls)->push($final)]);
+
+        try {
+            $this->actingAs($super, 'api');
+            app(\App\Services\AiIntelligence\AskAltChat::class)->ask($super->id, $tag.' بصم امته النهارده؟ ومين العقد بتاعه هينتهي؟');
+            $out = $this->toolOutputs();
+            $this->assertSame([$walid->id], array_column($out['a1']['rows'], 'person_id'), 'The name is resolved to that one person.');
+            $this->assertSame('09:00', $out['a1']['rows'][0]['check_in']);
+            $contract = collect($out['h1']['people'])->firstWhere('person_id', $walid->id);
+            $this->assertSame($contractEnd, $contract['date']);
+            $this->assertStringNotContainsString('P-SECRET-123', json_encode($out), 'Dates only, never document numbers.');
+
+            $this->actingAs($agent, 'api');
+            app(\App\Services\AiIntelligence\AskAltChat::class)->ask($agent->id, 'مين العقد بتاعه هينتهي؟');
+            $this->assertArrayHasKey('error', $this->toolOutputs()['h1'], 'Contract dates are HR data: not for a sales agent.');
+        } finally {
+            DB::table('attendances')->where('user_id', $walid->id)->delete();
+            DB::table('employee_profiles')->where('user_id', $walid->id)->delete();
         }
     }
 

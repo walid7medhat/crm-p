@@ -143,7 +143,7 @@ class AskAltChat
             $cards = [];
             if ($resolved['status'] === 'one' && $reading['mode'] === 'assigned_leads') {
                 $cards = $this->leadsForAgent((int) $people[0]['id'], $reading['focus']);
-            } elseif (! in_array($resolved['status'], ['many', 'accounts'], true)) {
+            } elseif (! in_array($resolved['status'], ['many', 'accounts', 'close'], true)) {
                 $cards = $this->leadsByClientName($reading['names']);
             }
             if ($resolved['status'] === 'none' && $cards !== []) {
@@ -388,6 +388,7 @@ class AskAltChat
             'intent chat: just chat back naturally, then briefly offer what you can do (leads, deals, listings, an agent and their numbers, attendance).',
             'When leads are shown: say how many, then give a useful observation from the data (for example who has not been contacted lately, common sources, budgets, which agent holds most) and suggest one practical next step.',
             'When match is many: ask which person they mean, naming them briefly.',
+            'If match is close: nobody has that exact full name, but these people share all of it except one word. Say you did not find the exact name and ask whether they meant one of them (name them). Do not describe them as the person asked about until confirmed.',
             'If match is accounts: no account carries that name, but these accounts have it in their email, so they look like one person with several CRM accounts. Say so and list them with their role and job title.',
             'When nothing was found: say so kindly and suggest a better way to ask. If all_stages is given, mention a few close stage names.',
             'Lead cards and person cards are shown under your reply, so do not list every field again; summarise.',
@@ -698,6 +699,25 @@ class AskAltChat
                 return $result;
             case 'attendance':
                 $personId = $arguments['person_id'] ?? null;
+                $personName = trim((string) ($arguments['person_name'] ?? ''));
+                if (! is_numeric($personId) && $personName !== '') {
+                    // One named person: resolve the name here, so the model never has to
+                    // pick them out of the whole company's list.
+                    $resolved = $this->resolveAgents($this->consistentNames($personName, []));
+                    foreach ($resolved['people'] as $person) {
+                        $seenPeople[(int) $person['id']] = $person;
+                    }
+                    if ($resolved['status'] !== 'one') {
+                        return [
+                            'match' => $resolved['status'],
+                            'people' => array_map(fn (array $person) => ['id' => $person['id']] + $this->personFacts($person), $resolved['people']),
+                            'note' => $resolved['status'] === 'none'
+                                ? 'No employee with that name. Ask how it is written.'
+                                : 'Several people fit: ask which one, or call attendance again with person_id.',
+                        ];
+                    }
+                    $personId = $resolved['people'][0]['id'];
+                }
 
                 return $this->data->attendance(
                     is_string($arguments['date_from'] ?? null) ? $arguments['date_from'] : null,
@@ -719,6 +739,12 @@ class AskAltChat
                 }
 
                 return $found;
+            case 'employee_dates':
+                return $this->data->employeeDates(
+                    (string) ($arguments['kind'] ?? 'contract_end'),
+                    is_string($arguments['date_from'] ?? null) ? $arguments['date_from'] : null,
+                    is_string($arguments['date_to'] ?? null) ? $arguments['date_to'] : null,
+                );
             case 'activity_ranking':
                 return $this->data->activity(
                     is_string($arguments['date_from'] ?? null) ? $arguments['date_from'] : null,
@@ -767,7 +793,7 @@ class AskAltChat
                 'stage' => $nullableString + ['description' => 'Deal stage name, partial match.'],
                 'deal_type' => ['type' => 'string', 'enum' => ['any', 'primary', 'secondary', 'rental']],
                 'status' => $nullableString,
-                'date_field' => ['type' => 'string', 'enum' => ['created', 'won'], 'description' => 'won = closed/won deals by their won date.'],
+                'date_field' => ['type' => 'string', 'enum' => ['created', 'won'], 'description' => 'won = closed deals only (in a Deal Won stage), dated by won date or else created date; lists newest closed first. created = all deals by created date.'],
                 'date_from' => $nullableString + ['description' => 'YYYY-MM-DD, inclusive.'],
                 'date_to' => $nullableString + ['description' => 'YYYY-MM-DD, inclusive.'],
                 'min_amount' => ['type' => ['number', 'null']],
@@ -789,7 +815,7 @@ class AskAltChat
         ];
 
         return [
-            $tool('find_people', 'Find employees or agents by name. Returns id, role, department, attendance. Use the id as agent_id. match accounts = no name matched but these accounts share that name in their email: the same person with several CRM accounts; list them all.', [
+            $tool('find_people', 'Find employees or agents by name. Returns id, role, department, attendance. Use the id as agent_id. match accounts = no name matched but these accounts share that name in their email: the same person with several CRM accounts; list them all. match close = no exact full name, these differ by one word: ask if they meant one of them.', [
                 'name' => ['type' => 'string'],
             ]),
             $tool('find_leads_by_client_name', 'Find leads whose client name matches.', [
@@ -843,6 +869,11 @@ class AskAltChat
                 'active_only' => ['type' => 'boolean'],
                 'limit' => ['type' => 'integer'],
             ]),
+            $tool('employee_dates', 'HR dates: employees whose contract ends, probation ends, or visa, passport, Emirates ID, labor card, insurance or ILOE expires in a date range; or who joined in it. Use for "whose contract ends this month or next", "passports expiring soon". Dates only, no document numbers. HR and super admins only.', [
+                'kind' => ['type' => 'string', 'enum' => array_keys(AskAltData::EMPLOYEE_DATES)],
+                'date_from' => $nullableString + ['description' => 'YYYY-MM-DD; null = today.'],
+                'date_to' => $nullableString + ['description' => 'YYYY-MM-DD; null = end of that month.'],
+            ]),
             $tool('activity_ranking', 'Who worked the most in a period: comments, tasks created and completed, deals created per person, ranked. Use for "most active employee", "مين أنشط واحد", "who is doing the most work".', [
                 'date_from' => $nullableString + ['description' => 'YYYY-MM-DD; null = 30 days ago.'],
                 'date_to' => $nullableString + ['description' => 'YYYY-MM-DD; null = today.'],
@@ -853,6 +884,7 @@ class AskAltChat
                 'date_to' => $nullableString + ['description' => 'YYYY-MM-DD; null = same as date_from.'],
                 'status' => $nullableString + ['description' => 'Leave null to check every employee day by day (recommended); a value such as late only lists those records.'],
                 'person_id' => ['type' => ['integer', 'null'], 'description' => 'One employee id from find_people; null = everyone visible.'],
+                'person_name' => $nullableString + ['description' => 'One employee by name, as written in the question (e.g. وليد مدحت); used when person_id is null. null = everyone.'],
             ]),
         ];
     }
@@ -867,11 +899,16 @@ class AskAltChat
             '"Not contacted for N days" or "quiet" or "محدش كلمه": use inactive_days.',
             'One lead\'s story or details: find it with find_leads_by_client_name (or list_leads with text), then call lead_story with its id.',
             'An agent named in the question: call find_people first and use the returned id. If match is many, ask which one they mean and stop.',
+            '"Last / latest deal closed" (آخر ديل اتقفل): list_deals with date_field won, NO dates, limit 1, and give its closed_on date. Do not limit it to this month.',
+            'If a period has no closed deals, call list_deals again with date_field won, no dates, limit 1, and say when the most recent one closed, so the answer is never just "none".',
             'Deals: closed / won / اتقفلت means date_field won with the period as dates; use count_deals for numbers and totals (it also sums value), list_deals to show some, deal_story for one deal. Amounts are in the deal currency (usually AED).',
             'Listings (properties, units, شقق, فلل, inventory, عقارات): use search_listings. Put the area and property type in English. "for rent" / "إيجار" = purpose rent, "للبيع" = sale. "my listings" = mine true. Sold or rented units = state sold or rented.',
             'Unit numbers and owners are private: a listing has unit_number only when the person asking may see it. If it is missing, never guess or hint at it, and never confirm which listing a unit number belongs to; say they can request access from the listing page. Owner names and phones are never available here.',
             'Attendance questions (who attended, who was late, absent or present on a day or period, excluding someone): call attendance with the right dates and status null, so every employee is checked. Answer from days: by_status lists who has a record, no_record lists everyone with nothing recorded that day. When asked who came, who was absent or for the team\'s attendance, cover all of them, and mention people with no record separately (not checked in, off or missing), never as present. "excluding X" or "غير X" means leave X out of the answer.',
+            'One named person\'s attendance ("وليد مدحت بصم امته النهارده", "did Sara come today", "Ahmed was late this week?"): call attendance with person_name set to the name as written (or person_id), for the right dates.',
+            'Who came first or last, who clocked in or out last ("مين أول موظف جه النهارده", "مين آخر واحد بصم", "ومين آخر واحد"): call attendance for that day with status null and answer from days[].first_check_ins, last_check_ins and last_check_outs. "بصم" alone means check-in; also mention the latest check-out if there is one. Never say nothing was recorded for a day that CONVERSATION already showed records for: call the tool again instead.',
             'Best or worst attendance over a period ("مين أكتر واحد الاتندنس بتاعته مظبوطة", "who is late the most this month"): call attendance for that period and rank from per_person (fewest late and absent days = best). Never answer an attendance question without calling attendance for it.',
+            'Employee contracts, probation, visas, passports, IDs, insurance or ILOE (العقد، الفيزا، الباسبور، الإقامة، التأمين، "هينتهي"، "expiring"): use employee_dates with the right kind and dates ("this month or next" = today to the end of next month). These are about employees, never leads or clients.',
             'Most active or hardest-working employee: call activity_ranking. Never rank people by how many leads they hold; an account holding many leads (a pool or admin account) is not the most active.',
             'Employees by job title, department or role, or someone\'s team or subordinates (التابعين، الفريق، اللي تحته): use list_people; for "under X" first find X with find_people and pass manager_id. With no person named, "التابعين" means the team under the person asking.',
             'A follow-up that describes the person just asked about ("هو تيك ليد", "he is in marketing") after find_people found nothing: call list_people with that job title or department and offer the people found.',
@@ -1324,6 +1361,10 @@ class AskAltChat
             if ($byEmail !== []) {
                 return ['status' => count($byEmail) > 1 ? 'accounts' : 'one', 'people' => array_slice($byEmail, 0, 8)];
             }
+            $close = $this->closestPeople($names);
+            if ($close !== []) {
+                return ['status' => 'close', 'people' => $close];
+            }
 
             return ['status' => 'none', 'people' => []];
         }
@@ -1332,6 +1373,48 @@ class AskAltChat
         }
 
         return ['status' => 'one', 'people' => $people];
+    }
+
+    /**
+     * Nobody has the full name (3+ words): offer people who share every word but one,
+     * so "وليد مدحت عبدالمؤمن" still suggests "Walid Medhatt Abdelmaksoud".
+     *
+     * @param  list<string>  $names
+     * @return list<array<string, mixed>>
+     */
+    private function closestPeople(array $names): array
+    {
+        $shorter = [];
+        foreach ($names as $name) {
+            $tokens = $this->nameTokens($name);
+            if (count($tokens) < 3) {
+                continue;
+            }
+            foreach (array_keys($tokens) as $drop) {
+                $rest = $tokens;
+                unset($rest[$drop]);
+                $shorter[] = implode(' ', $rest);
+            }
+        }
+        if ($shorter === []) {
+            return [];
+        }
+
+        $matched = [];
+        $this->visiblePeople()
+            ->with(['roles:id,name', 'employeeProfile.designation:id,name', 'employeeProfile.department:id,name'])
+            ->chunkById(200, function ($users) use (&$matched, $shorter) {
+                foreach ($users as $user) {
+                    foreach ($shorter as $name) {
+                        if ($this->personMatchesName($user, $name)) {
+                            $matched[$user->id] = $user;
+                            break;
+                        }
+                    }
+                }
+            });
+
+        return array_slice(array_values(array_map(fn (User $user) => $this->personCard($user), $matched)), 0, 5);
     }
 
     /**
@@ -1395,6 +1478,7 @@ class AskAltChat
     private function nameTokens(string $value): array
     {
         $parts = preg_split('/[^\p{L}\p{N}]+/u', trim($value)) ?: [];
+        $parts = $this->joinAbdNames($parts);
         $tokens = [];
         foreach ($parts as $part) {
             if ($this->isNameStop($part) || ! $this->keepNamePart($part)) {
@@ -1428,6 +1512,34 @@ class AskAltChat
         return array_values(array_filter($names, function ($name) {
             return is_string($name) && (str_starts_with($name, '#') || count($this->nameTokens($name)) >= 2);
         }));
+    }
+
+    /**
+     * "عبد المقصود" / "Abdel Maksoud" are one name: join abd / abdel / abdul / عبد with
+     * the word after it, so they match "Abdelmaksoud" written as one word.
+     *
+     * @param  list<string>  $parts
+     * @return list<string>
+     */
+    private function joinAbdNames(array $parts): array
+    {
+        $out = [];
+        $count = count($parts);
+        for ($i = 0; $i < $count; $i++) {
+            $part = (string) $parts[$i];
+            if ($i + 1 < $count && in_array(mb_strtolower($part), ['عبد', 'abd', 'abdel', 'abdul', 'abdal', 'abdell'], true) && $parts[$i + 1] !== '') {
+                $joined = $part.$parts[++$i];
+                // "Abd El Maksoud": the article is part of the name too.
+                if ($i + 1 < $count && in_array(mb_strtolower((string) $parts[$i]), ['el', 'al', 'ul'], true)) {
+                    $joined .= $parts[++$i];
+                }
+                $out[] = $joined;
+                continue;
+            }
+            $out[] = $part;
+        }
+
+        return $out;
     }
 
     private function sameToken(string $left, string $right): bool
@@ -1469,6 +1581,8 @@ class AskAltChat
         $out = [];
         foreach ($latinForms as $latin) {
             $skeleton = preg_replace('/[aeiou]/', '', $latin) ?? $latin;
+            // Medhatt = Medhat: a doubled letter is one sound.
+            $skeleton = preg_replace('/(.)\1+/', '$1', $skeleton) ?? $skeleton;
             if ($skeleton !== '') {
                 $out[$skeleton] = $skeleton;
             }
@@ -1497,8 +1611,10 @@ class AskAltChat
         $base = strtr($token, $map);
         $withW = strtr($base, ['ج' => 'g', 'ي' => 'y', 'و' => 'w']);
         $withJ = strtr($base, ['ج' => 'j', 'ي' => 'i', 'و' => '']);
+        // و starting a name is w (وليد = Walid), inside it is a vowel (مقصود = Maksoud).
+        $withU = strtr(preg_replace('/^و/u', 'w', $base) ?? $base, ['ج' => 'g', 'ي' => 'i', 'و' => 'u']);
         $forms = [];
-        foreach ([$withW, $withJ] as $form) {
+        foreach ([$withW, $withJ, $withU] as $form) {
             $forms[] = preg_replace('/[^a-z]/', '', mb_strtolower($form)) ?? '';
         }
 
@@ -1517,6 +1633,13 @@ class AskAltChat
             return $arabic
                 ? 'ملقتش الاسم ده لا عند الموظفين ولا في أسماء الليدات.'
                 : 'I could not find that name on an agent or on a lead.';
+        }
+        if ($status === 'close') {
+            $names = implode('، ', array_column($people, 'name'));
+
+            return $arabic
+                ? 'ملقتش الاسم ده بالظبط. تقصد '.$names.'؟'
+                : 'I could not find that exact name. Did you mean '.$names.'?';
         }
         if ($status === 'many') {
             return ($arabic
@@ -1793,6 +1916,8 @@ class AskAltChat
             '- A short follow-up that only adds a detail ("طيب امبارح", "and last week?", "وسارة؟", "only rent") continues the previous question in CONVERSATION: use complex, unless it plainly asks for something new.',
             '- Anything about DEALS (ديلز، صفقات، deals closed, deal value, commission) or LISTINGS (properties, units, شقق، فلل، عقارات، listings for rent or sale, my listings) is report, or complex when it mixes several filters. Never lead_search for these.',
             '- lead_story: wants the details, history or a summary of one client lead. Example: "ايه حكاية العميل محمد علي؟".',
+            '- A follow-up to an attendance answer stays attendance: after "مين أول موظف جه النهارده", "ومين اخر واحد" means the last one to arrive that day (complex), never chat.',
+            '- Employee contracts, visas, passports, insurance or probation ending or expiring ("مين الموظفين اللي هينتهي العقد بتاعهم الشهر ده") are complex, about employees, not leads.',
             '- complex also covers: employees by job title, department or team ("مين التيك ليد", "الموظفين التابعين", "هو تيك ليد" after a name was not found), the most active employee, and best or worst attendance over a period.',
             '- complex: needs several filters or steps together that the other intents cannot express. Example: "Sara\'s rent leads from this week that went quiet".',
             'Ordinary Arabic or English words are never a person name. Only treat words as a name when they look like a name.',
