@@ -326,9 +326,10 @@ class AskAltDeals
             $query->where('deal_type', $type);
         }
 
+        // Deals keep status "draft"; a guessed "won" / "closed" means closed deals, not a status.
         $status = trim((string) ($filters['status'] ?? ''));
-        if ($status !== '') {
-            $query->where('status', $status);
+        if ($status !== '' && ! $this->meansClosed($status)) {
+            $query->where('deals.status', $status);
         }
 
         // Closed = in a "won" deal stage, dated by won_date or else created_at: the same
@@ -362,7 +363,12 @@ class AskAltDeals
 
     private function closedOnly(array $filters): bool
     {
-        return ($filters['date_field'] ?? 'created') === 'won';
+        return ($filters['date_field'] ?? 'created') === 'won' || $this->meansClosed((string) ($filters['status'] ?? ''));
+    }
+
+    private function meansClosed(string $status): bool
+    {
+        return in_array(mb_strtolower(trim($status)), ['won', 'closed', 'completed', 'complete', 'done', 'deal won', 'success', 'successful'], true);
     }
 
     /**

@@ -1206,6 +1206,10 @@ class AiIntelligenceModuleTest extends TestCase
             $filters = ['agent_id' => $agent->id, 'stage' => null, 'deal_type' => 'any', 'status' => null, 'date_field' => 'won',
                 'date_from' => now()->startOfMonth()->toDateString(), 'date_to' => now()->toDateString(), 'min_amount' => null, 'max_amount' => null, 'text' => $tag];
             $this->assertSame(1, $deals->countDeals($filters, 'none')['total'], 'Only the Deal Won deal, dated by its history; not SPA Signed or the open one.');
+            foreach (['won', 'closed', 'Completed'] as $guess) {
+                $this->assertSame(1, $deals->countDeals(['status' => $guess] + $filters, 'none')['total'], "status $guess means closed deals, not an empty status filter.");
+                $this->assertSame(1, $deals->countDeals(['status' => $guess, 'date_field' => 'created'] + $filters, 'none')['total']);
+            }
             $this->assertSame(Deal::query()->whereKey($wonDeal->id)->value('won_date'), null, 'Deals are only read, never changed.');
 
             $stats = $deals->analytics(now()->startOfMonth()->toDateString(), now()->toDateString(), 'any', $agent->id);
