@@ -21,6 +21,20 @@
                 <span>{{ t.label }}</span>
                 <b class="pool-tab__count">{{ tabCounts[t.value] ?? 0 }}</b>
             </button>
+            <!-- Export: admins only, once a search is applied. -->
+            <button
+                v-if="canExportPool && hasExportableSearch"
+                type="button"
+                class="pool-export"
+                :disabled="exporting || loading"
+                title="Download the leads matching this search as Excel"
+                @click="exportPool"
+            >
+                <span v-if="exporting" class="spinner-border spinner-border-sm" role="status" aria-hidden="true" />
+                <iconify-icon v-else icon="lucide:download" />
+                <span>{{ exporting ? 'Exporting…' : 'Export Excel' }}</span>
+                <small v-if="exportCount != null">({{ exportCount }})</small>
+            </button>
             <button
                 v-if="canSeeBrokers && isSuperAdmin"
                 type="button"
@@ -645,6 +659,56 @@ const hasActivePoolSearch = computed(() => {
     const q = currentQuery.value
     return !!(q && typeof q === 'object' && Object.keys(q).length > 0)
 })
+// Lead Pool export (super_admin / admin / branch_admin), only with a real search applied.
+const canExportPool = isAdminOrSuper || currentUserRoles.includes('branch_admin')
+const EXPORT_IGNORED_KEYS = ['lead_type', 'page', 'per_page', 'paginate', 'stage_id', 'pool_tab']
+const hasExportableSearch = computed(() => {
+    const q = currentQuery.value || {}
+    return Object.entries(q).some(([key, value]) => {
+        if (EXPORT_IGNORED_KEYS.includes(key)) return false
+        if (Array.isArray(value)) return value.some((v) => v !== null && v !== '')
+        return value !== null && value !== undefined && value !== '' && value !== false
+    })
+})
+const exportCount = computed(() => {
+    const n = leadTypeFilter.value ? typeCounts.value[leadTypeFilter.value] : tabCounts.value[poolTab.value]
+    return Number.isFinite(Number(n)) ? Number(n) : null
+})
+const exporting = ref(false)
+async function exportPool() {
+    if (exporting.value) return
+    exporting.value = true
+    try {
+        const { page, per_page, ...params } = buildFetchParams()
+        const response = await api.get('/leads', {
+            params: { ...params, export_excel: 1 },
+            responseType: 'blob',
+        })
+        const disposition = response.headers?.['content-disposition'] || ''
+        const match = disposition.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i)
+        const fileName = match ? decodeURIComponent(match[1]) : `lead-pool-${poolTab.value}.xlsx`
+        const url = URL.createObjectURL(response.data)
+        const link = document.createElement('a')
+        link.href = url
+        link.download = fileName
+        document.body.appendChild(link)
+        link.click()
+        link.remove()
+        setTimeout(() => URL.revokeObjectURL(url), 1000)
+        if (exportCount.value != null && exportCount.value > 20000) {
+            Swal.fire({ icon: 'info', title: 'Export limited', text: 'The file holds the newest 20,000 leads. Narrow the search to export the rest.' })
+        }
+    } catch (error) {
+        let message = 'Failed to export leads'
+        const blob = error?.response?.data
+        if (blob instanceof Blob) {
+            try { message = JSON.parse(await blob.text())?.message || message } catch (_) { /* not JSON */ }
+        }
+        Swal.fire({ icon: 'error', title: 'Export failed', text: message })
+    } finally {
+        exporting.value = false
+    }
+}
 const MergedLeadsModal = defineAsyncComponent(() => import('./MergedLeadsModal.vue'))
 const {
     show: showMergedModal,
@@ -2081,6 +2145,26 @@ defineExpose({
 .pool-tab--blacklist.active .pool-tab__count { background: #b91c1c; }
 .pool-tab--icon { margin-left: auto; padding: 7px 10px; }
 .pool-tab--icon:hover { color: #b45309; }
+.pool-export {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    border: 1px solid #16a34a;
+    background: #16a34a;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 700;
+    box-shadow: 0 2px 6px rgba(22, 163, 74, 0.25);
+    cursor: pointer;
+    transition: background 0.15s ease;
+}
+.pool-export:hover:not(:disabled) { background: #15803d; border-color: #15803d; }
+.pool-export:disabled { opacity: 0.7; cursor: default; }
+.pool-export small { font-weight: 600; opacity: 0.85; }
+.pool-export + .pool-tab--icon { margin-left: 6px; }
 
 /* Broker tab: the lead's real stage when it is parked in Lost / Unqualified. */
 .lead-pool-wrapper .lead-stage-chip {
