@@ -43,6 +43,103 @@ class AskAltDeals
     }
 
     /**
+     * A deal performance picture for a period: closed count and value, average deal,
+     * win rate, days to close, best agents and sources, a 6-month trend, the open
+     * pipeline by stage, and the change from the period before.
+     *
+     * @return array<string, mixed>
+     */
+    public function analytics(?string $from, ?string $to, string $dealType = 'any', ?int $agentId = null): array
+    {
+        $end = $this->date($to) ?? now();
+        $start = $this->date($from) ?? $end->copy()->startOfMonth();
+        if ($end->lt($start)) {
+            [$start, $end] = [$end, $start];
+        }
+        $closedIds = $this->wonStageIds();
+        $lostIds = Stage::query()->where('stage_type', 'deal')->whereRaw('LOWER(name) LIKE ?', ['%lost%'])->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $closedOn = $this->closedDate();
+
+        $base = function () use ($dealType, $agentId) {
+            $query = $this->visible();
+            if (in_array($dealType, ['primary', 'secondary', 'rental'], true)) {
+                $query->where('deals.deal_type', $dealType);
+            }
+            if ($agentId) {
+                $query->where('deals.responsible_person_id', $agentId);
+            }
+
+            return $query;
+        };
+        $closedIn = fn (Carbon $a, Carbon $b) => $base()->whereIn('deals.stage_id', $closedIds ?: [0])
+            ->whereBetween(DB::raw($closedOn), [$a->copy()->startOfDay(), $b->copy()->endOfDay()]);
+        $summary = function (Carbon $a, Carbon $b) use ($closedIn) {
+            $row = $closedIn($a, $b)->toBase()->reorder()
+                ->selectRaw('COUNT(*) as n, COALESCE(SUM(deal_total_amount), 0) as amount, COALESCE(SUM(deal_total_amount * deal_commission / 100), 0) as commission')
+                ->first();
+
+            return ['closed' => (int) $row->n, 'amount' => round((float) $row->amount, 2), 'commission' => round((float) $row->commission, 2)];
+        };
+
+        $now = $summary($start, $end);
+        $days = $start->diffInDays($end) + 1;
+        $prevEnd = $start->copy()->subDay();
+        $before = $summary($prevEnd->copy()->subDays($days - 1), $prevEnd);
+        $change = fn ($a, $b) => $b > 0 ? round(($a - $b) / $b * 100) : null;
+
+        $lost = $base()->whereIn('deals.stage_id', $lostIds ?: [0])
+            ->whereBetween('deals.updated_at', [$start->copy()->startOfDay(), $end->copy()->endOfDay()])->count();
+        $speed = $closedIn($start, $end)->whereNotNull('deals.won_date')->toBase()->reorder()
+            ->selectRaw('AVG(DATEDIFF(deals.won_date, deals.created_at)) as d')->value('d');
+
+        $group = function (string $column, int $limit) use ($closedIn, $start, $end) {
+            return $closedIn($start, $end)->toBase()->reorder()
+                ->selectRaw($column.' as k, COUNT(*) as n, COALESCE(SUM(deal_total_amount), 0) as amount')
+                ->groupByRaw($column)->orderByDesc('amount')->limit($limit)->get();
+        };
+        $agents = $group('deals.responsible_person_id', 5);
+        $names = User::query()->whereIn('id', $agents->pluck('k')->filter())->pluck('name', 'id');
+        $rows = fn ($items, $label) => $items->map(fn ($r) => ['key' => $label($r->k), 'closed' => (int) $r->n, 'amount' => round((float) $r->amount, 2)])->values()->all();
+
+        $trendStart = $end->copy()->startOfMonth()->subMonths(5);
+        $trend = $base()->whereIn('deals.stage_id', $closedIds ?: [0])
+            ->where(DB::raw($closedOn), '>=', $trendStart)->where(DB::raw($closedOn), '<=', $end->copy()->endOfDay())
+            ->toBase()->reorder()
+            ->selectRaw("DATE_FORMAT({$closedOn}, '%Y-%m') as m, COUNT(*) as n, COALESCE(SUM(deal_total_amount), 0) as amount")
+            ->groupBy('m')->orderBy('m')->get()
+            ->map(fn ($r) => ['month' => $r->m, 'closed' => (int) $r->n, 'amount' => round((float) $r->amount, 2)])->all();
+
+        $pipeline = $base()->whereNotIn('deals.stage_id', array_merge($closedIds, $lostIds) ?: [0])->toBase()->reorder()
+            ->selectRaw('deals.stage_id as k, COUNT(*) as n, COALESCE(SUM(deal_total_amount), 0) as amount')
+            ->groupBy('deals.stage_id')->get();
+        $stageNames = Stage::query()->whereIn('id', $pipeline->pluck('k')->filter())->get(['id', 'name', 'deal_type'])->keyBy('id');
+
+        return [
+            'from' => $start->toDateString(),
+            'to' => $end->toDateString(),
+            'closed' => $now['closed'],
+            'closed_amount' => $now['amount'],
+            'commission' => $now['commission'],
+            'average_deal' => $now['closed'] ? round($now['amount'] / $now['closed'], 2) : 0,
+            'previous_period' => $before + ['from' => $prevEnd->copy()->subDays($days - 1)->toDateString(), 'to' => $prevEnd->toDateString()],
+            'change_percent' => ['closed' => $change($now['closed'], $before['closed']), 'amount' => $change($now['amount'], $before['amount'])],
+            'lost' => $lost,
+            'win_rate_percent' => ($now['closed'] + $lost) > 0 ? round($now['closed'] / ($now['closed'] + $lost) * 100) : null,
+            'average_days_to_close' => $speed !== null ? (int) round((float) $speed) : null,
+            'by_type' => $rows($group('deals.deal_type', 3), fn ($k) => (string) ($k ?: 'Not set')),
+            'top_agents' => $rows($agents, fn ($k) => (string) ($names[$k] ?? 'Not set')),
+            'top_sources' => $rows($group('deals.source', 5), fn ($k) => (string) ($k ?: 'Not set')),
+            'monthly_trend' => $trend,
+            'open_pipeline' => $pipeline->map(fn ($r) => [
+                'stage' => (string) ($stageNames[$r->k]->name ?? 'Not set').' ('.($stageNames[$r->k]->deal_type ?? '').')',
+                'deals' => (int) $r->n,
+                'amount' => round((float) $r->amount, 2),
+            ])->sortByDesc('amount')->values()->all(),
+            'note' => 'Closed = in a Deal Won stage, dated by won date, else the last stage change, else created date. Amounts in AED. Lost = moved to Lost in the period.',
+        ];
+    }
+
+    /**
      * @param  array<string, mixed>  $filters
      * @return array{total: int, total_amount: float, deals: list<array<string, mixed>>}
      */
@@ -179,7 +276,8 @@ class AskAltDeals
             'created' => $deal->created_at?->toDateString() ?? '',
             'won' => $deal->won_date?->toDateString() ?? '',
             'closed_on' => in_array((int) $deal->stage_id, $this->wonStageIds(), true)
-                ? (($deal->won_date ?? $deal->created_at)?->toDateString() ?? '')
+                ? substr((string) ($deal->won_date ?? DB::table('lead_histories')->where('deal_id', $deal->id)->whereNull('deleted_at')
+                    ->where('changes', 'like', '%stage_changed%')->max('created_at') ?? $deal->created_at), 0, 10)
                 : '',
         ];
     }
@@ -267,21 +365,20 @@ class AskAltDeals
         return ($filters['date_field'] ?? 'created') === 'won';
     }
 
-    /** When a closed deal closed: its won date, else when it was created (as the owner report). */
+    /**
+     * When a closed deal closed, read without changing the deal: its won date, else its
+     * last stage change in the deal history (the move into the closed stage it is in),
+     * else when it was created.
+     */
     private function closedDate(): string
     {
-        return 'COALESCE(deals.won_date, deals.created_at)';
+        return "COALESCE(deals.won_date, (SELECT MAX(h.created_at) FROM lead_histories h WHERE h.deal_id = deals.id AND h.deleted_at IS NULL AND h.changes LIKE '%stage_changed%'), deals.created_at)";
     }
 
     /** @return list<int> */
     private function wonStageIds(): array
     {
-        return $this->wonStages ??= Stage::query()
-            ->where('stage_type', 'deal')
-            ->whereRaw('LOWER(name) LIKE ?', ['%won%'])
-            ->pluck('id')
-            ->map(fn ($id) => (int) $id)
-            ->all();
+        return $this->wonStages ??= \App\Support\Deals\ClosedDealStages::ids();
     }
 
     private function date(mixed $value): ?Carbon

@@ -1068,7 +1068,7 @@ class AiIntelligenceModuleTest extends TestCase
         $super = $this->makeUser('Zzclosed Super', 'super_admin');
         $agent = $this->makeUser('Zzclosed Agent', 'agent');
         $won = DB::table('stages')->insertGetId(['name' => 'AI Deal Won '.uniqid(), 'order' => 9100, 'stage_type' => 'deal', 'created_at' => now(), 'updated_at' => now()]);
-        $open = DB::table('stages')->insertGetId(['name' => 'AI Booking '.uniqid(), 'order' => 9101, 'stage_type' => 'deal', 'created_at' => now(), 'updated_at' => now()]);
+        $open = DB::table('stages')->insertGetId(['name' => 'AI Booking '.uniqid(), 'order' => 9099, 'stage_type' => 'deal', 'created_at' => now(), 'updated_at' => now()]);
         array_push($this->stageIds, $won, $open);
         $tag = 'Zzclosed'.uniqid();
         $lastMonth = now()->subMonthNoOverflow()->startOfMonth()->addDays(9);
@@ -1160,6 +1160,69 @@ class AiIntelligenceModuleTest extends TestCase
         } finally {
             DB::table('attendances')->where('user_id', $walid->id)->delete();
             DB::table('employee_profiles')->where('user_id', $walid->id)->delete();
+        }
+    }
+
+    public function test_closed_deals_are_the_won_stage_only_and_use_history_dates(): void
+    {
+        $super = $this->makeUser('Zzana Super', 'super_admin');
+        $agent = $this->makeUser('Zzana Agent', 'agent');
+        $stage = function (string $name, int $order) {
+            $id = DB::table('stages')->insertGetId(['name' => $name.' '.uniqid(), 'order' => $order, 'stage_type' => 'deal', 'created_at' => now(), 'updated_at' => now()]);
+            $this->stageIds[] = $id;
+
+            return $id;
+        };
+        $new = $stage('AI New', 9201);
+        $spa = $stage('AI SPA Signed (Deal Done)', 9202);
+        $won = $stage('AI Deal Won', 9203);
+        $moved = $stage('AI Tenant moved in', 9204);
+        $lost = $stage('AI Deal Lost', 9205);
+
+        $closed = \App\Support\Deals\ClosedDealStages::ids();
+        $this->assertContains($won, $closed, 'Closed = the Deal Won stage.');
+        $this->assertNotContains($spa, $closed, 'SPA Signed is not closed.');
+        $this->assertNotContains($moved, $closed);
+        $this->assertNotContains($lost, $closed);
+        $this->assertNotContains($new, $closed);
+
+        $tag = 'Zzana'.uniqid();
+        $make = fn (int $stageId, float $amount, $created) => Deal::withoutEvents(function () use ($stageId, $amount, $created, $tag, $agent) {
+            $deal = Deal::query()->create(['deal_name' => $tag, 'deal_type' => 'secondary', 'stage_id' => $stageId, 'status' => 'draft', 'currency' => 'AED',
+                'deal_total_amount' => $amount, 'deal_commission' => 2, 'created_by' => $agent->id, 'added_by' => $agent->id, 'responsible_person_id' => $agent->id]);
+            $deal->forceFill(['created_at' => $created])->saveQuietly();
+
+            return $deal;
+        });
+        // Created months ago, moved to Deal Won this month: closes this month, by its history.
+        $wonDeal = $make($won, 2000000, now()->subMonths(5));
+        DB::table('lead_histories')->insert(['deal_id' => $wonDeal->id, 'changes' => json_encode(['action' => 'stage_changed']), 'created_at' => now()->startOfMonth()->addHours(10), 'updated_at' => now()]);
+        $spaDeal = $make($spa, 1000000, now()->startOfMonth());
+        $openDeal = $make($new, 3000000, now()->startOfMonth());
+        $lead = $this->makeLead($agent, $this->makeStage(), 'rent');
+
+        try {
+            $deals = app(\App\Services\AiIntelligence\AskAltDeals::class)->forViewer($super);
+            $filters = ['agent_id' => $agent->id, 'stage' => null, 'deal_type' => 'any', 'status' => null, 'date_field' => 'won',
+                'date_from' => now()->startOfMonth()->toDateString(), 'date_to' => now()->toDateString(), 'min_amount' => null, 'max_amount' => null, 'text' => $tag];
+            $this->assertSame(1, $deals->countDeals($filters, 'none')['total'], 'Only the Deal Won deal, dated by its history; not SPA Signed or the open one.');
+            $this->assertSame(Deal::query()->whereKey($wonDeal->id)->value('won_date'), null, 'Deals are only read, never changed.');
+
+            $stats = $deals->analytics(now()->startOfMonth()->toDateString(), now()->toDateString(), 'any', $agent->id);
+            $this->assertSame(1, $stats['closed']);
+            $this->assertEqualsWithDelta(2000000, $stats['closed_amount'], 0.01);
+            $this->assertEqualsWithDelta(40000, $stats['commission'], 0.01);
+            $this->assertEqualsWithDelta(2000000, $stats['average_deal'], 0.01);
+            $this->assertSame(2, collect($stats['open_pipeline'])->sum('deals'), 'SPA Signed and New are still in the pipeline.');
+
+            $leads = app(\App\Services\AiIntelligence\AskAltData::class)->forViewer($super)->leadAnalytics(now()->toDateString(), now()->toDateString(), $agent->id);
+            $this->assertSame(1, $leads['new_leads']);
+            $this->assertSame(1, $leads['no_comment_yet']);
+            $this->assertSame('rent', $leads['by_type'][0]['key']);
+        } finally {
+            DB::table('lead_histories')->where('deal_id', $wonDeal->id)->delete();
+            Deal::withoutEvents(fn () => Deal::query()->whereIn('id', [$wonDeal->id, $spaDeal->id, $openDeal->id])->forceDelete());
+            Lead::withoutGlobalScopes()->whereKey($lead->id)->forceDelete();
         }
     }
 

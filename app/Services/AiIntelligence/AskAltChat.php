@@ -739,6 +739,23 @@ class AskAltChat
                 }
 
                 return $found;
+            case 'deal_analytics':
+                $agent = $arguments['agent_id'] ?? null;
+
+                return $this->deals->analytics(
+                    is_string($arguments['date_from'] ?? null) ? $arguments['date_from'] : null,
+                    is_string($arguments['date_to'] ?? null) ? $arguments['date_to'] : null,
+                    (string) ($arguments['deal_type'] ?? 'any'),
+                    is_numeric($agent) ? (int) $agent : null,
+                );
+            case 'lead_analytics':
+                $agent = $arguments['agent_id'] ?? null;
+
+                return $this->data->leadAnalytics(
+                    is_string($arguments['date_from'] ?? null) ? $arguments['date_from'] : null,
+                    is_string($arguments['date_to'] ?? null) ? $arguments['date_to'] : null,
+                    is_numeric($agent) ? (int) $agent : null,
+                );
             case 'employee_dates':
                 return $this->data->employeeDates(
                     (string) ($arguments['kind'] ?? 'contract_end'),
@@ -869,6 +886,17 @@ class AskAltChat
                 'active_only' => ['type' => 'boolean'],
                 'limit' => ['type' => 'integer'],
             ]),
+            $tool('deal_analytics', 'Deal performance for a period: closed deals and value, commission, average deal, win rate, average days to close, by type, top agents and sources, 6-month trend, open pipeline by stage, and the change from the previous period. Use for analytics, performance, "how are sales doing", "حلل الديلز", comparisons over time.', [
+                'date_from' => $nullableString + ['description' => 'YYYY-MM-DD; null = start of this month.'],
+                'date_to' => $nullableString + ['description' => 'YYYY-MM-DD; null = today.'],
+                'deal_type' => ['type' => 'string', 'enum' => ['any', 'primary', 'secondary', 'rental']],
+                'agent_id' => ['type' => ['integer', 'null'], 'description' => 'One agent id from find_people; null = everyone visible.'],
+            ]),
+            $tool('lead_analytics', 'Lead picture for a period: new leads and change from the previous period, per day, top sources and agents, rent vs buy, where they stand now, how many became deals (conversion), and how many have no comment yet. Use for lead analytics, "حلل الليدات", marketing or source performance.', [
+                'date_from' => $nullableString + ['description' => 'YYYY-MM-DD; null = start of this month.'],
+                'date_to' => $nullableString + ['description' => 'YYYY-MM-DD; null = today.'],
+                'agent_id' => ['type' => ['integer', 'null'], 'description' => 'One agent id from find_people; null = everyone visible.'],
+            ]),
             $tool('employee_dates', 'HR dates: employees whose contract ends, probation ends, or visa, passport, Emirates ID, labor card, insurance or ILOE expires in a date range; or who joined in it. Use for "whose contract ends this month or next", "passports expiring soon". Dates only, no document numbers. HR and super admins only.', [
                 'kind' => ['type' => 'string', 'enum' => array_keys(AskAltData::EMPLOYEE_DATES)],
                 'date_from' => $nullableString + ['description' => 'YYYY-MM-DD; null = today.'],
@@ -908,6 +936,8 @@ class AskAltChat
             'One named person\'s attendance ("وليد مدحت بصم امته النهارده", "did Sara come today", "Ahmed was late this week?"): call attendance with person_name set to the name as written (or person_id), for the right dates.',
             'Who came first or last, who clocked in or out last ("مين أول موظف جه النهارده", "مين آخر واحد بصم", "ومين آخر واحد"): call attendance for that day with status null and answer from days[].first_check_ins, last_check_ins and last_check_outs. "بصم" alone means check-in; also mention the latest check-out if there is one. Never say nothing was recorded for a day that CONVERSATION already showed records for: call the tool again instead.',
             'Best or worst attendance over a period ("مين أكتر واحد الاتندنس بتاعته مظبوطة", "who is late the most this month"): call attendance for that period and rank from per_person (fewest late and absent days = best). Never answer an attendance question without calling attendance for it.',
+            'Analytics, performance, insights or "how are we doing" (حلل، تحليل، أداء، إحصائيات، قارن الشهر ده بالشهر اللي فات): call deal_analytics and/or lead_analytics for the period (both when the question is general). Then act like a sharp sales analyst: lead with the 2 or 3 numbers that matter, compare with the previous period (up or down, by how much), point out what stands out (best agent or source, slow closing, weak win rate, leads with no comment yet, a big open pipeline stage), and end with one or two concrete recommendations. Use short lines starting with "- ". Only numbers from the tools.',
+            'Whenever you answer with numbers, add one short insight that the numbers show (a trend, a leader, a gap), not just the count.',
             'Employee contracts, probation, visas, passports, IDs, insurance or ILOE (العقد، الفيزا، الباسبور، الإقامة، التأمين، "هينتهي"، "expiring"): use employee_dates with the right kind and dates ("this month or next" = today to the end of next month). These are about employees, never leads or clients.',
             'Most active or hardest-working employee: call activity_ranking. Never rank people by how many leads they hold; an account holding many leads (a pool or admin account) is not the most active.',
             'Employees by job title, department or role, or someone\'s team or subordinates (التابعين، الفريق، اللي تحته): use list_people; for "under X" first find X with find_people and pass manager_id. With no person named, "التابعين" means the team under the person asking.',
@@ -1918,6 +1948,7 @@ class AskAltChat
             '- lead_story: wants the details, history or a summary of one client lead. Example: "ايه حكاية العميل محمد علي؟".',
             '- A follow-up to an attendance answer stays attendance: after "مين أول موظف جه النهارده", "ومين اخر واحد" means the last one to arrive that day (complex), never chat.',
             '- Employee contracts, visas, passports, insurance or probation ending or expiring ("مين الموظفين اللي هينتهي العقد بتاعهم الشهر ده") are complex, about employees, not leads.',
+            '- Analytics or performance questions ("حلل أداء الشهر ده", "how are sales doing", "analytics for deals", "إحصائيات الليدات") are report.',
             '- complex also covers: employees by job title, department or team ("مين التيك ليد", "الموظفين التابعين", "هو تيك ليد" after a name was not found), the most active employee, and best or worst attendance over a period.',
             '- complex: needs several filters or steps together that the other intents cannot express. Example: "Sara\'s rent leads from this week that went quiet".',
             'Ordinary Arabic or English words are never a person name. Only treat words as a name when they look like a name.',

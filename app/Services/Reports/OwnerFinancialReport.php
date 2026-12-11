@@ -178,12 +178,8 @@ class OwnerFinancialReport
     /** @return list<int> */
     public function wonStageIds(): array
     {
-        return $this->wonStageIds ??= Stage::query()
-            ->where('stage_type', 'deal')
-            ->whereRaw('LOWER(name) LIKE ?', ['%won%'])
-            ->pluck('id')
-            ->map(fn ($id) => (int) $id)
-            ->all();
+        // The "Deal Won" stages (shared with Ask ALT).
+        return $this->wonStageIds ??= \App\Support\Deals\ClosedDealStages::ids();
     }
 
     /** Deals matching the filters that live on the deals table and its relations. */

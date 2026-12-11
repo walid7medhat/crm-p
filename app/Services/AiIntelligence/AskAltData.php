@@ -267,6 +267,66 @@ class AskAltData
         return array_slice($people, 0, 150);
     }
 
+    /**
+     * A lead picture for a period: new leads and the change from the period before,
+     * top sources and agents, rent vs buy, where they stand now, how many became deals,
+     * and how many nobody has commented on yet.
+     *
+     * @return array<string, mixed>
+     */
+    public function leadAnalytics(?string $from, ?string $to, ?int $agentId = null): array
+    {
+        $end = $this->date($to) ?? now();
+        $start = $this->date($from) ?? $end->copy()->startOfMonth();
+        if ($end->lt($start)) {
+            [$start, $end] = [$end, $start];
+        }
+        $in = function (Carbon $a, Carbon $b) use ($agentId) {
+            $query = $this->visibleLeads()->whereBetween('leads.created_at', [$a->copy()->startOfDay(), $b->copy()->endOfDay()]);
+            if ($agentId) {
+                $query->where('leads.responsible_person_id', $agentId);
+            }
+
+            return $query;
+        };
+        $days = $start->diffInDays($end) + 1;
+        $prevEnd = $start->copy()->subDay();
+        $total = (clone $in($start, $end))->count();
+        $before = (clone $in($prevEnd->copy()->subDays($days - 1), $prevEnd))->count();
+
+        $group = function (string $column, int $limit) use ($in, $start, $end) {
+            return $in($start, $end)->toBase()->reorder()
+                ->selectRaw($column.' as k, COUNT(*) as n')->groupByRaw($column)->orderByDesc('n')->limit($limit)->get();
+        };
+        $agents = $group('leads.responsible_person_id', 5);
+        $stages = $group('leads.stage_id', 8);
+        $people = User::query()->whereIn('id', $agents->pluck('k')->filter())->pluck('name', 'id');
+        $stageNames = Stage::query()->whereIn('id', $stages->pluck('k')->filter())->pluck('name', 'id');
+        $list = fn ($rows, $label) => $rows->map(fn ($r) => ['key' => $label($r->k), 'leads' => (int) $r->n])->values()->all();
+
+        $converted = DB::table('deals')->whereNull('deleted_at')->whereNotNull('lead_id')
+            ->whereIn('lead_id', $in($start, $end)->select('leads.id'))->distinct()->count('lead_id');
+        $untouched = $in($start, $end)->whereNotExists(fn ($q) => $q->selectRaw('1')->from('lead_comments as c')
+            ->whereColumn('c.lead_id', 'leads.id')->whereNull('c.deleted_at'))->count();
+
+        return [
+            'from' => $start->toDateString(),
+            'to' => $end->toDateString(),
+            'new_leads' => $total,
+            'previous_period' => ['from' => $prevEnd->copy()->subDays($days - 1)->toDateString(), 'to' => $prevEnd->toDateString(), 'new_leads' => $before],
+            'change_percent' => $before > 0 ? round(($total - $before) / $before * 100) : null,
+            'per_day' => round($total / max(1, $days), 1),
+            'top_sources' => $list($group('leads.lead_source', 6), fn ($k) => (string) ($k ?: 'Not set')),
+            'by_type' => $list($group('leads.lead_type', 4), fn ($k) => (string) ($k ?: 'Not set')),
+            'top_agents' => $list($agents, fn ($k) => (string) ($people[$k] ?? 'Unassigned')),
+            'stage_now' => $list($stages, fn ($k) => (string) ($stageNames[$k] ?? 'Not set')),
+            'became_deals' => $converted,
+            'conversion_percent' => $total > 0 ? round($converted / $total * 100, 1) : null,
+            'no_comment_yet' => $untouched,
+            'note' => 'Leads created in the period that the person asking may see. stage_now is where those leads are today.',
+        ];
+    }
+
     /** HR date fields Ask ALT may report (dates only: never the document numbers). */
     public const EMPLOYEE_DATES = [
         'contract_end' => 'contract_end_date',
