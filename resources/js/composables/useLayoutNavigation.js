@@ -132,7 +132,6 @@ const SETTINGS_PREFIXES = [
   '/lead-pool-report',
   '/lead-pool-settings',
   '/owner-financial-intelligence',
-  '/accountant',
   '/lead-export',
   '/daily-leads-report',
   '/agent-performance',

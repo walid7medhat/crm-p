@@ -119,13 +119,6 @@
                 <span>Deals</span>
               </a>
             </li>
-            <!-- Accountant: super_admin, or the view-accountant-page permission. -->
-            <li v-if="canSeeAccountantNav" :class="['nav-link', { 'active-page': route.path === '/accountant' || route.path.startsWith('/accountant/') }]">
-              <router-link to="/accountant" class="sidebar-nav-link" @mouseenter="prefetchRoute('/accountant')">
-                <img :src="dealsIcon" class="imgicon submenu-icon" alt="" />
-                <span>Accountant</span>
-              </router-link>
-            </li>
             <li
               v-if="showCrmListingsDropdown"
               :class="{
@@ -191,6 +184,19 @@
             </li>
           </ul>
           </transition>
+        </li>
+
+        <!-- Accountant (own item, outside CRM): super_admin, or the view-accountant-page permission. -->
+        <li v-if="canSeeAccountantNav">
+          <router-link
+            to="/accountant"
+            class="sidebar-nav-link"
+            :class="{ active: route.path === '/accountant' || route.path.startsWith('/accountant/') }"
+            @mouseenter="prefetchRoute('/accountant')"
+          >
+            <img :src="dealsIcon" class="imgicon" alt="" width="20" height="20" />
+            <span>Accountant</span>
+          </router-link>
         </li>
 
         <li

@@ -47,7 +47,7 @@
 .acc-btn--sm { min-height: 28px; padding: 0 9px; font-size: 12px; border-radius: 8px; }
 .acc-btn:disabled { opacity: 0.6; cursor: default; }
 
-.acc-scroll { overflow-x: auto; border: 1px solid var(--acc-line); border-radius: 14px; background: var(--acc-surface); }
+.acc-scroll { overflow-x: auto; border: 1px solid var(--acc-line); border-radius: 14px; background: var(--acc-surface); padding-bottom: 12px; }
 .acc-table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
 .acc-table th { background: var(--acc-soft); color: var(--acc-ink); font-weight: 700; text-align: start; padding: 8px 10px; white-space: nowrap; font-size: 12px; }
 .acc-table th small { display: block; font-weight: 500; color: var(--acc-muted); font-size: 11px; }
@@ -84,3 +84,10 @@
 .acc-page { background: #fff; font-size: 13px; }
 body #app main.dashboard-main > .dashboard-main-router.dashboard-main-router:has(.acc-page),
 body.app-has-video-bg #app main.dashboard-main > .dashboard-main-router.dashboard-main-router:has(.acc-page) { padding: 10px 14px 14px !important; background: #fff !important; background-image: none !important; }
+
+/* Thin, rounded scrollbar for the Accountant tables */
+.acc-scroll { scrollbar-width: thin; scrollbar-color: rgba(115, 62, 135, 0.35) transparent; }
+.acc-scroll::-webkit-scrollbar { height: 6px; width: 6px; }
+.acc-scroll::-webkit-scrollbar-track { background: transparent; margin: 0 14px; }
+.acc-scroll::-webkit-scrollbar-thumb { background: rgba(115, 62, 135, 0.28); border-radius: 999px; }
+.acc-scroll::-webkit-scrollbar-thumb:hover { background: rgba(115, 62, 135, 0.55); }
