@@ -83,6 +83,9 @@ const baseRoutes = [
   { path: '/lead-pool-settings', component: () => import('./pages/lead-pool-settings.vue'), meta: { requiresAuth: true, requiresLeadPoolManager: true } },
   // Owner Financial Intelligence: super admins + user #30 (OwnerFinancialReport::canView).
   { path: '/owner-financial-intelligence', component: () => import('./pages/owner-financial-report.vue'), meta: { requiresAuth: true, requiresSuperAdmin: true, allowUser30: true } },
+  // Accountant: won-deal commissions + debit/credit ledger (super_admin, or the view-accountant-page permission).
+  { path: '/accountant', component: () => import('./pages/accountant.vue'), meta: { requiresAuth: true, requiresSuperAdmin: true, allowPermission: 'view-accountant-page' } },
+  { path: '/accountant/agents/:id', component: () => import('./pages/accountant-agent.vue'), meta: { requiresAuth: true, requiresSuperAdmin: true, allowPermission: 'view-accountant-page' } },
   { path: '/lead-export', component: () => import('./pages/lead-export.vue'), meta: { requiresAuth: true, requiresSuperAdmin: true, allowUser30: true, allowUser33: true } },
   // Daily Leads Report: super_admin, branch_admin and `view-daily-leads-report` (their branch only — scoped server-side).
   { path: '/daily-leads-report', component: () => import('./pages/daily-leads-report.vue'), meta: { requiresAuth: true, requiresSuperAdmin: true, allowBranchAdmin: true, allowPermission: 'view-daily-leads-report' } },

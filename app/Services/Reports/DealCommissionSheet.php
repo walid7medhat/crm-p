@@ -209,7 +209,7 @@ class DealCommissionSheet
     }
 
     /** Primary-role party of a type (a joint/secondary buyer never replaces the main one). */
-    private function party(Deal $deal, string $type)
+    public static function party(Deal $deal, string $type)
     {
         return $deal->parties->first(fn ($p) => $p->party_type === $type && $p->party_role !== 'secondary')
             ?? $deal->parties->firstWhere('party_type', $type);
@@ -256,7 +256,7 @@ class DealCommissionSheet
         return $bedrooms.'Br';
     }
 
-    private function join(Collection $values): ?string
+    public static function join(Collection $values): ?string
     {
         $out = $values->map(fn ($v) => is_string($v) ? trim($v) : $v)->filter(fn ($v) => $v !== null && $v !== '')->unique()->implode(', ');
 

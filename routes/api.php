@@ -151,6 +151,22 @@ Route::middleware(['jwt.auth', 'role:super_admin'])->prefix('maintenance')->grou
     Route::put('/', [\App\Http\Controllers\Api\MaintenanceController::class, 'update']);
 });
 
+// Accountant page: won-deal commissions + debit/credit ledger (super_admin, or the view-accountant-page permission).
+Route::middleware(['jwt.auth', 'role_or_permission:super_admin|view-accountant-page'])->prefix('accounting')->group(function () {
+    Route::get('/options', [\App\Http\Controllers\Api\Accounting\AccountingController::class, 'options']);
+    Route::get('/deals', [\App\Http\Controllers\Api\Accounting\AccountingController::class, 'deals']);
+    Route::get('/deals/export', [\App\Http\Controllers\Api\Accounting\AccountingController::class, 'export']);
+    Route::get('/deals/{deal}', [\App\Http\Controllers\Api\Accounting\AccountingController::class, 'deal'])->whereNumber('deal');
+    Route::get('/entries', [\App\Http\Controllers\Api\Accounting\AccountingController::class, 'entries']);
+    Route::get('/entries/export', [\App\Http\Controllers\Api\Accounting\AccountingController::class, 'exportEntries']);
+    Route::get('/agents/{user}/export', [\App\Http\Controllers\Api\Accounting\AccountingController::class, 'exportAgent'])->whereNumber('user');
+    Route::post('/entries', [\App\Http\Controllers\Api\Accounting\AccountingController::class, 'store']);
+    Route::put('/entries/{entry}', [\App\Http\Controllers\Api\Accounting\AccountingController::class, 'update'])->whereNumber('entry');
+    Route::delete('/entries/{entry}', [\App\Http\Controllers\Api\Accounting\AccountingController::class, 'destroy'])->whereNumber('entry');
+    Route::post('/entries/{entry}/restore', [\App\Http\Controllers\Api\Accounting\AccountingController::class, 'restore'])->whereNumber('entry');
+    Route::get('/agents/{user}', [\App\Http\Controllers\Api\Accounting\AccountingController::class, 'agent'])->whereNumber('user');
+});
+
 // Lead Pool "Broker" flag — words / email domains list (super_admin), manual mark (admins).
 Route::middleware(['jwt.auth', 'role:super_admin'])->prefix('broker-keywords')->group(function () {
     Route::get('/', [\App\Http\Controllers\Api\BrokerLeadController::class, 'keywords']);

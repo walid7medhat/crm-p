@@ -119,6 +119,13 @@
                 <span>Deals</span>
               </a>
             </li>
+            <!-- Accountant: super_admin, or the view-accountant-page permission. -->
+            <li v-if="canSeeAccountantNav" :class="['nav-link', { 'active-page': route.path === '/accountant' || route.path.startsWith('/accountant/') }]">
+              <router-link to="/accountant" class="sidebar-nav-link" @mouseenter="prefetchRoute('/accountant')">
+                <img :src="dealsIcon" class="imgicon submenu-icon" alt="" />
+                <span>Accountant</span>
+              </router-link>
+            </li>
             <li
               v-if="showCrmListingsDropdown"
               :class="{
@@ -1069,6 +1076,7 @@ import { useBrand } from '@/composables/useBrand.js';
 import { openAskAlt } from '@/composables/useAskAlt.js';
 import MyQrCardModal from '@/components/qr-card/MyQrCardModal.vue';
 import { useQrCardStatus } from '@/composables/useQrCardStatus.js';
+import { canSeeAccountant } from '@/utils/accountantAccess.js';
 
 const {
   isLuxvant: isLuxvantBrand,
@@ -1104,6 +1112,7 @@ const suggestionIcon = ref('/assets/icons/suggestion-icon.svg?v=2');
 const insightsIcon = ref('/assets/icons/insights-icon.svg?v=2');
 
 const route = useRoute();
+const canSeeAccountantNav = computed(() => canSeeAccountant(user.value));
 const router = useRouter();
 const { prefetchRoute, prefetchRoutes } = useRoutePrefetch(router);
 const activeDropdown = ref(null);
@@ -1775,6 +1784,11 @@ const mobileDockItems = computed(() => {
   }
   if (!isShowOnlyListing.value && !isHr.value && canShowLeadsTab.value) {
     items.push({ path: '/kanban_deal', label: 'Deals', iconSrc: dealsIcon.value });
+  }
+  // Accountant (won-deal commissions + ledger), right after Deals: super admins, or the
+  // view-accountant-page permission (AccountingEntry::canAccess on the server).
+  if (canSeeAccountant(user.value)) {
+    items.push({ path: '/accountant', label: 'Accountant', iconSrc: dealsIcon.value });
   }
 
   if (moreChildren.length || moreSections.length) {

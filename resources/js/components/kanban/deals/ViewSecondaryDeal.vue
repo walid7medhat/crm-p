@@ -789,6 +789,10 @@
           <div v-if="canManageCommissionDistribution" class="col-12">
             <CommissionDistributionReadonly :distribution="deal.commission_distribution" />
           </div>
+          <!-- Accounting (won deals; super_admin / view-accountant-page): the block hides itself otherwise. -->
+          <div class="col-12">
+            <DealAccountingBlock :deal-id="deal.id" :deal-label="deal.deal_number || ''" :stage-name="deal.stage?.name ?? null" />
+          </div>
           <!--<div class="col-md-6">-->
           <!--  <div class="info-group">-->
           <!--    <label class="info-label">Agent Share %</label>-->
@@ -815,6 +819,7 @@ import { formatDealAmount, formatDealPercent } from '@/utils/dealMoney'
 import DealDocumentsReadonly from './DealDocumentsReadonly.vue'
 import InlineSectionEditor from './InlineSectionEditor.vue'
 import CommissionDistributionReadonly from './CommissionDistributionReadonly.vue'
+import DealAccountingBlock from './DealAccountingBlock.vue'
 import { formatLanguageSelection } from '@/composables/useLanguageMultiSelect'
 import PropertyCardReadonly from './PropertyCardReadonly.vue'
 import AddPropertyForm from './AddPropertyForm.vue'

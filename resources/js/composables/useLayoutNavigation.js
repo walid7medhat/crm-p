@@ -132,6 +132,7 @@ const SETTINGS_PREFIXES = [
   '/lead-pool-report',
   '/lead-pool-settings',
   '/owner-financial-intelligence',
+  '/accountant',
   '/lead-export',
   '/daily-leads-report',
   '/agent-performance',
@@ -690,6 +691,8 @@ export function buildTopModuleNav(ctx = {}) {
     canSeeLeadsAndDeals && { id: 'leads', label: 'Leads', path: '/kanban', matchPaths: ['/kanban'] },
     canSeeListings && { id: 'property', label: 'Listings', path: '/alllisting', matchPaths: ['/alllisting', '/my-listing'] },
     canSeeLeadsAndDeals && { id: 'transaction', label: 'Deals', path: '/kanban_deal', matchPaths: ['/kanban_deal'] },
+    // Accountant (won-deal commissions + ledger): super admins, or the view-accountant-page permission.
+    (!!ctx.isSuperAdmin || (typeof ctx.hasPermission === 'function' && ctx.hasPermission('view-accountant-page') === true)) && { id: 'accountant', label: 'Accountant', path: '/accountant', matchPaths: ['/accountant'] },
   ];
   return items.filter(Boolean);
 }
