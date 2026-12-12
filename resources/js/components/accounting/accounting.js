@@ -84,3 +84,10 @@ export function downloadBlob(blob, filename) {
   a.remove()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
+
+/** "Deal name · Unit 123" (same as AccountingLedger::dealLabel on the server). */
+export function dealLabel(d) {
+  if (!d) return ''
+  const parts = [String(d.deal_name || '').trim(), d.unit_no ? `Unit ${d.unit_no}` : ''].filter(Boolean)
+  return parts.length ? parts.join(' · ') : (d.deal_number || `Deal #${d.id}`)
+}

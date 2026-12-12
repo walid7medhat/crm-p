@@ -106,7 +106,7 @@ class AccountantDealsReport
         if (! empty($filters['search'])) {
             $needle = mb_strtolower(trim((string) $filters['search']));
             $rows = array_values(array_filter($rows, function ($r) use ($needle) {
-                $hay = mb_strtolower(implode(' ', [$r['deal_number'], $r['unit_no'], $r['buyer'], $r['seller'], $r['agent']['name'] ?? '']));
+                $hay = mb_strtolower(implode(' ', [$r['deal_number'], $r['deal_name'] ?? '', $r['unit_no'], $r['buyer'], $r['seller'], $r['agent']['name'] ?? '']));
 
                 return str_contains($hay, $needle);
             }));
@@ -177,6 +177,7 @@ class AccountantDealsReport
         return [
             'id' => (int) $deal->id,
             'deal_number' => $deal->deal_number,
+            'deal_name' => $deal->deal_name ?: null,
             'deal_type' => $deal->deal_type,
             'deal_type_label' => DealCommissionSheet::DEAL_TYPE_LABELS[$deal->deal_type] ?? ucfirst((string) $deal->deal_type),
             'date' => $won ? Carbon::parse($won)->timezone('Asia/Dubai')->toDateString() : null,

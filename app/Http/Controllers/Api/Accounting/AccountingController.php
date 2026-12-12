@@ -48,7 +48,8 @@ class AccountingController extends Controller
                 ->map(fn ($v, $k) => ['value' => $k, 'label' => $v[0], 'type' => $v[1]])->values(),
             'deals' => collect($rows)->map(fn ($r) => [
                 'id' => $r['id'],
-                'label' => trim(($r['unit_no'] ?: ($r['deal_number'] ?: 'Deal #'.$r['id'])).' · '.($r['agent']['name'] ?? '—')),
+                'label' => AccountingLedger::dealLabel($r['deal_name'], $r['unit_no'], $r['deal_number'], $r['id']),
+                'hint' => implode(' · ', array_filter([$r['agent']['name'] ?? null, $r['deal_number']])),
                 'agent_id' => $r['agent']['id'] ?? null,
             ])->values(),
         ]);

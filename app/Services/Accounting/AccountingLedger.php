@@ -95,8 +95,9 @@ class AccountingLedger
             'deal' => $deal ? [
                 'id' => (int) $deal->id,
                 'deal_number' => $deal->deal_number,
+                'deal_name' => $deal->deal_name ?: null,
                 'unit_no' => $unit ?: null,
-                'label' => trim(($unit ?: ($deal->deal_name ?: '')).($deal->deal_number ? ' · '.$deal->deal_number : '')) ?: ('Deal #'.$deal->id),
+                'label' => self::dealLabel($deal->deal_name, $unit, $deal->deal_number, (int) $deal->id),
             ] : null,
             'agent' => $e->relationLoaded('agent') && $e->agent ? [
                 'id' => (int) $e->agent->id,
@@ -108,5 +109,13 @@ class AccountingLedger
             'created_by' => $e->relationLoaded('creator') && $e->creator ? ($e->creator->display_name ?: $e->creator->name) : null,
             'created_at' => $e->created_at?->toIso8601String(),
         ];
+    }
+
+    /** "Deal name · Unit 123"; falls back to the deal number, then "Deal #id". */
+    public static function dealLabel(?string $name, ?string $unit, ?string $number, int $id): string
+    {
+        $parts = array_filter([trim((string) $name), $unit ? 'Unit '.$unit : '']);
+
+        return $parts ? implode(' · ', $parts) : ($number ?: 'Deal #'.$id);
     }
 }

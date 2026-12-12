@@ -18,17 +18,20 @@
       <tbody>
         <tr v-for="e in items" :key="e.id">
           <td>{{ shortDate(e.entry_date) }}</td>
-          <td>{{ e.category_label }}</td>
+          <td><span class="acc-cut" :title="e.category_label">{{ e.category_label }}</span></td>
           <td>
-            <button v-if="e.deal" class="acc-lk" @click="$emit('open-deal', e.deal)">{{ e.deal.unit_no || e.deal.deal_number || ('#' + e.deal.id) }}</button>
+            <button v-if="e.deal" class="acc-lk acc-deal" :title="e.deal.label + (e.deal.deal_number ? ' · ' + e.deal.deal_number : '')" @click="$emit('open-deal', e.deal)">
+              <span class="acc-cut">{{ e.deal.deal_name || e.deal.deal_number || ('#' + e.deal.id) }}</span>
+              <small v-if="e.deal.unit_no" class="acc-cut">Unit {{ e.deal.unit_no }}</small>
+            </button>
             <span v-else>—</span>
           </td>
           <td v-if="showAgent">
-            <button v-if="e.agent" class="acc-lk" @click="$emit('open-agent', e.agent.id)">{{ e.agent.name }}</button>
+            <button v-if="e.agent" class="acc-lk acc-cut" :title="e.agent.name" @click="$emit('open-agent', e.agent.id)">{{ e.agent.name }}</button>
             <span v-else>—</span>
           </td>
-          <td>{{ e.reference || '—' }}</td>
-          <td class="wrap">{{ e.note || '' }}</td>
+          <td><span class="acc-cut" :title="e.reference || ''">{{ e.reference || '—' }}</span></td>
+          <td><span class="acc-cut acc-cut--wide" :title="e.note || ''">{{ e.note || '' }}</span></td>
           <td class="n acc-out">{{ e.type === 'debit' ? money(e.amount) : '' }}</td>
           <td class="n acc-in">{{ e.type === 'credit' ? money(e.amount) : '' }}</td>
           <td class="n"><b>{{ money(e.running_balance) }}</b></td>

@@ -9,14 +9,17 @@
       </thead>
       <tbody>
         <tr v-for="r in rows" :key="r.id">
-          <td v-for="c in cols" :key="c.key" :class="{ n: c.num, ed: c.key === 'received' || c.key === 'paid_to_broker', wrap: c.wrap }">
+          <td v-for="c in cols" :key="c.key" :class="{ n: c.num, ed: c.key === 'received' || c.key === 'paid_to_broker' }">
             <template v-if="c.key === 'date'">{{ shortDate(r.date) }}</template>
             <template v-else-if="c.key === 'agent'">
-              <button v-if="r.agent" class="acc-lk" @click="$emit('open-agent', r.agent.id)">{{ r.agent.name }}</button>
+              <button v-if="r.agent" class="acc-lk acc-cut" :title="r.agent.name" @click="$emit('open-agent', r.agent.id)">{{ r.agent.name }}</button>
               <span v-else>—</span>
             </template>
             <template v-else-if="c.key === 'unit_no'">
-              <button class="acc-lk" :title="'Open deal ' + (r.deal_number || r.id)" @click="$emit('open-deal', r)">{{ r.unit_no || r.deal_number || ('#' + r.id) }}</button>
+              <button class="acc-lk acc-deal" :title="dealLabel(r) + (r.deal_number ? ' · ' + r.deal_number : '')" @click="$emit('open-deal', r)">
+                <span class="acc-cut">{{ r.deal_name || r.deal_number || ('#' + r.id) }}</span>
+                <small v-if="r.unit_no" class="acc-cut">Unit {{ r.unit_no }}</small>
+              </button>
             </template>
             <template v-else-if="c.key === 'rate'">{{ pct(r.rate / 100, 2) }}</template>
             <template v-else-if="c.key === 'broker_pct'">
@@ -27,7 +30,7 @@
             <template v-else-if="c.key === 'balance'"><b v-if="r.balance > 0.005" class="acc-out">{{ money(r.balance) }}</b><span v-else>{{ money(r.balance) }}</span></template>
             <template v-else-if="c.key === 'status'"><span class="acc-tag" :class="STATUS[r.status]?.cls">{{ STATUS[r.status]?.label }}</span></template>
             <template v-else-if="c.num">{{ money(r[c.key]) }}</template>
-            <template v-else>{{ r[c.key] || '—' }}</template>
+            <span v-else class="acc-cut" :title="r[c.key] || ''">{{ r[c.key] || '—' }}</span>
           </td>
           <td><button class="acc-btn acc-btn--sm acc-btn--pri" @click="$emit('pay', r)"><i class="ri-add-line"></i>Record payment</button></td>
         </tr>
@@ -48,7 +51,7 @@
 
 <script setup>
 import { computed } from 'vue'
-import { STATUS, money, pct, shortDate } from './accounting.js'
+import { STATUS, dealLabel, money, pct, shortDate } from './accounting.js'
 
 const props = defineProps({
   rows: { type: Array, default: () => [] },
@@ -65,9 +68,9 @@ const ALL = [
   { key: 'branch', label: 'Branch' },
   { key: 'team_leader', label: 'Team leader' },
   { key: 'agent', label: 'Agent' },
-  { key: 'seller', label: 'Seller', wrap: true },
-  { key: 'buyer', label: 'Buyer', wrap: true },
-  { key: 'unit_no', label: 'Unit no.' },
+  { key: 'seller', label: 'Seller' },
+  { key: 'buyer', label: 'Buyer' },
+  { key: 'unit_no', label: 'Deal / unit' },
   { key: 'price', label: 'Unit price', num: true },
   { key: 'rate', label: 'Comm. %', num: true },
   { key: 'commission', label: 'Commission', num: true, hint: 'J × K' },

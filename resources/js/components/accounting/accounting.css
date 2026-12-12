@@ -38,7 +38,8 @@
 .acc-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .acc-bar .grow { flex: 1 1 200px; }
 .acc-bar select, .acc-bar input { min-height: 36px; padding: 5px 10px; border: 1px solid var(--acc-line); border-radius: 9px; background: var(--acc-surface); color: inherit; font-size: 13px; max-width: 100%; }
-.acc-bar input[type="date"] { width: 150px; }
+.acc-bar .accd { width: 150px; }
+.acc-bar .accs { min-width: 150px; max-width: 240px; }
 
 .acc-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--acc-line); background: var(--acc-surface); color: inherit; font-weight: 600; cursor: pointer; white-space: nowrap; font-size: 13px; }
 .acc-btn:hover { background: var(--acc-soft); color: var(--acc-p); }
@@ -91,3 +92,10 @@ body.app-has-video-bg #app main.dashboard-main > .dashboard-main-router.dashboar
 .acc-scroll::-webkit-scrollbar-track { background: transparent; margin: 0 14px; }
 .acc-scroll::-webkit-scrollbar-thumb { background: rgba(115, 62, 135, 0.28); border-radius: 999px; }
 .acc-scroll::-webkit-scrollbar-thumb:hover { background: rgba(115, 62, 135, 0.55); }
+
+/* Column limit: long text ends with "…", full text on hover (title). */
+.acc-cut { display: inline-block; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.acc-cut--wide { max-width: 220px; }
+.acc-deal { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 1px; text-decoration: none; line-height: 1.25; }
+.acc-deal > span { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--acc-line); }
+.acc-deal small { font-weight: 500; font-size: 11px; color: var(--acc-muted); }

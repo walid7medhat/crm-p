@@ -25,26 +25,12 @@
 
       <div class="acc-bar">
         <input id="acc-search" v-model="f.search" class="grow" placeholder="Search unit, buyer, seller, agent, deal no." @input="debouncedLoad">
-        <input id="acc-from" v-model="f.from" type="date" title="Won from" @change="loadDeals">
-        <input id="acc-to" v-model="f.to" type="date" title="Won to" @change="loadDeals">
-        <select id="acc-type" v-model="f.deal_type" @change="loadDeals">
-          <option value="">All types</option>
-          <option value="primary">Primary</option>
-          <option value="secondary">Resale</option>
-          <option value="rental">Rental</option>
-        </select>
-        <select v-if="options.branches.length" id="acc-branch" v-model="f.branch_id" @change="loadDeals">
-          <option value="">All branches</option>
-          <option v-for="b in options.branches" :key="b.id" :value="b.id">{{ b.name }}</option>
-        </select>
-        <select id="acc-agent" v-model="f.agent_id" @change="loadDeals">
-          <option value="">All agents</option>
-          <option v-for="a in options.agents" :key="a.id" :value="a.id">{{ a.name }}</option>
-        </select>
-        <select id="acc-status" v-model="f.status" @change="loadDeals">
-          <option value="">All statuses</option>
-          <option v-for="(s, k) in STATUS" :key="k" :value="k">{{ s.label }}</option>
-        </select>
+        <AccDate id="acc-from" v-model="f.from" placeholder="Won from" title="Won from" @change="loadDeals" />
+        <AccDate id="acc-to" v-model="f.to" placeholder="Won to" title="Won to" @change="loadDeals" />
+        <AccSelect id="acc-type" v-model="f.deal_type" :options="typeOpts" icon="ri-home-4-line" search-placeholder="Search types…" @change="loadDeals" />
+        <AccSelect v-if="options.branches.length" id="acc-branch" v-model="f.branch_id" :options="branchOpts" icon="ri-building-line" search-placeholder="Search branches…" @change="loadDeals" />
+        <AccSelect id="acc-agent" v-model="f.agent_id" :options="agentOpts" icon="ri-user-line" search-placeholder="Search agents…" @change="loadDeals" />
+        <AccSelect id="acc-status" v-model="f.status" :options="statusOpts" icon="ri-checkbox-circle-line" search-placeholder="Search statuses…" @change="loadDeals" />
         <button class="acc-btn" :disabled="exporting" @click="exportExcel"><i class="ri-file-excel-2-line"></i>Export Excel</button>
       </div>
 
@@ -62,21 +48,11 @@
 
       <div class="acc-bar">
         <input id="acc-l-search" v-model="lf.search" class="grow" placeholder="Search reference or note" @input="debouncedLedger">
-        <input id="acc-l-from" v-model="lf.from" type="date" title="From" @change="loadLedger(1)">
-        <input id="acc-l-to" v-model="lf.to" type="date" title="To" @change="loadLedger(1)">
-        <select id="acc-l-type" v-model="lf.type" @change="loadLedger(1)">
-          <option value="">Debit &amp; credit</option>
-          <option value="credit">Credits</option>
-          <option value="debit">Debits</option>
-        </select>
-        <select id="acc-l-cat" v-model="lf.category" @change="loadLedger(1)">
-          <option value="">All categories</option>
-          <option v-for="c in CATEGORIES" :key="c.value" :value="c.value">{{ c.label }}</option>
-        </select>
-        <select id="acc-l-agent" v-model="lf.agent_id" @change="loadLedger(1)">
-          <option value="">All agents</option>
-          <option v-for="a in options.agents" :key="a.id" :value="a.id">{{ a.name }}</option>
-        </select>
+        <AccDate id="acc-l-from" v-model="lf.from" placeholder="From date" title="From" @change="loadLedger(1)" />
+        <AccDate id="acc-l-to" v-model="lf.to" placeholder="To date" title="To" @change="loadLedger(1)" />
+        <AccSelect id="acc-l-type" v-model="lf.type" :options="entryTypeOpts" icon="ri-arrow-up-down-line" @change="loadLedger(1)" />
+        <AccSelect id="acc-l-cat" v-model="lf.category" :options="categoryOpts" icon="ri-price-tag-3-line" search-placeholder="Search categories…" @change="loadLedger(1)" />
+        <AccSelect id="acc-l-agent" v-model="lf.agent_id" :options="agentOpts" icon="ri-user-line" search-placeholder="Search agents…" @change="loadLedger(1)" />
         <button class="acc-btn" :disabled="exportingLedger" @click="exportLedger"><i :class="exportingLedger ? 'ri-loader-4-line' : 'ri-file-excel-2-line'"></i>Export Excel</button>
         <button class="acc-btn acc-btn--pri" @click="addEntry()"><i class="ri-add-line"></i>Add entry</button>
       </div>
@@ -115,13 +91,15 @@
 </template>
 
 <script setup>
-import { defineAsyncComponent, onMounted, reactive, ref } from 'vue'
+import { computed, defineAsyncComponent, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showCrmToast } from '@/utils/crmToast.js'
 import { openDealView, useDealViewModal } from '@/composables/useDealViewModal.js'
 import AccountingDealsTable from '@/components/accounting/AccountingDealsTable.vue'
 import AccountingLedgerTable from '@/components/accounting/AccountingLedgerTable.vue'
 import AccountingEntryModal from '@/components/accounting/AccountingEntryModal.vue'
+import AccSelect from '@/components/accounting/AccSelect.vue'
+import AccDate from '@/components/accounting/AccDate.vue'
 import { useUndoDelete } from '@/components/accounting/useUndoDelete.js'
 import { CATEGORIES, STATUS, accountingApi, apiError, downloadBlob, short, today } from '@/components/accounting/accounting.js'
 import '@/components/accounting/accounting.css'
@@ -134,6 +112,14 @@ const router = useRouter()
 
 const tab = ref(route.query.tab === 'ledger' ? 'ledger' : 'deals')
 const options = reactive({ agents: [], branches: [], deals: [] })
+
+// Options for the searchable filter selects ('' = no filter).
+const typeOpts = [{ value: '', label: 'All types' }, { value: 'primary', label: 'Primary' }, { value: 'secondary', label: 'Resale' }, { value: 'rental', label: 'Rental' }]
+const statusOpts = [{ value: '', label: 'All statuses' }, ...Object.entries(STATUS).map(([k, s]) => ({ value: k, label: s.label }))]
+const entryTypeOpts = [{ value: '', label: 'Debit & credit' }, { value: 'credit', label: 'Credits (money in)' }, { value: 'debit', label: 'Debits (money out)' }]
+const categoryOpts = [{ value: '', label: 'All categories' }, ...CATEGORIES.map((c) => ({ value: c.value, label: c.label }))]
+const agentOpts = computed(() => [{ value: '', label: 'All agents' }, ...options.agents.map((a) => ({ value: a.id, label: a.name }))])
+const branchOpts = computed(() => [{ value: '', label: 'All branches' }, ...options.branches.map((b) => ({ value: b.id, label: b.name }))])
 
 const f = reactive({ search: '', from: '', to: '', deal_type: '', branch_id: '', agent_id: '', status: '' })
 const rows = ref([])

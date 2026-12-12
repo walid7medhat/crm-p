@@ -72,7 +72,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import AccountingEntryModal from '@/components/accounting/AccountingEntryModal.vue'
 import { useUndoDelete } from '@/components/accounting/useUndoDelete.js'
 import { canSeeAccountantFromStorage } from '@/utils/accountantAccess.js'
-import { STATUS, accountingApi, apiError, money, pct, shortDate, today } from '@/components/accounting/accounting.js'
+import { STATUS, accountingApi, apiError, dealLabel as labelOf, money, pct, shortDate, today } from '@/components/accounting/accounting.js'
 
 const props = defineProps({
   dealId: { type: [Number, String], default: null },
@@ -128,7 +128,7 @@ function add(category) {
     category,
     type: isQ ? 'credit' : 'debit',
     deal_id: Number(props.dealId),
-    deal_label: props.dealLabel || row.value?.unit_no || `Deal #${props.dealId}`,
+    deal_label: row.value ? labelOf(row.value) : (props.dealLabel || `Deal #${props.dealId}`),
     user_id: row.value?.agent?.id ?? null,
     user_name: row.value?.agent?.name,
     entry_date: today(),

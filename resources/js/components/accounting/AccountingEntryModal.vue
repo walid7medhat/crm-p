@@ -13,24 +13,16 @@
         </div>
 
         <div class="acm__grid">
-          <label>Date<input id="acm-date" v-model="form.entry_date" type="date" required></label>
+          <label>Date<AccDate id="acm-date" v-model="form.entry_date" placeholder="Entry date" :clearable="false" /></label>
           <label>Amount (AED)<MoneyInput id="acm-amount" v-model="form.amount" placeholder="0.00" required /></label>
           <label class="full">Category
-            <select id="acm-category" v-model="form.category" @change="onCategory">
-              <option v-for="c in CATEGORIES" :key="c.value" :value="c.value">{{ c.label }}</option>
-            </select>
+            <AccSelect id="acm-category" v-model="form.category" :options="categorySelect" icon="ri-price-tag-3-line" search-placeholder="Search categories…" @change="onCategory" />
           </label>
           <label>Deal (optional)
-            <select id="acm-deal" v-model="form.deal_id" :disabled="lockDeal" @change="onDeal">
-              <option :value="null">— none —</option>
-              <option v-for="d in dealOptions" :key="d.id" :value="d.id">{{ d.label }}</option>
-            </select>
+            <AccSelect id="acm-deal" v-model="form.deal_id" :options="dealSelect" :disabled="lockDeal" icon="ri-home-4-line" placeholder="— none —" :search-placeholder="dealSearchPh" @change="onDeal" />
           </label>
           <label>Agent (optional)
-            <select id="acm-agent" v-model="form.user_id">
-              <option :value="null">— none —</option>
-              <option v-for="a in agentOptions" :key="a.id" :value="a.id">{{ a.name }}</option>
-            </select>
+            <AccSelect id="acm-agent" v-model="form.user_id" :options="agentSelect" icon="ri-user-line" placeholder="— none —" search-placeholder="Search agents…" @change="onAgent" />
           </label>
           <label>Reference<input id="acm-ref" v-model="form.reference" maxlength="120" placeholder="Cheque / transfer no."></label>
           <label>Note<input id="acm-note" v-model="form.note" maxlength="2000"></label>
@@ -55,6 +47,8 @@ import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { showCrmToast } from '@/utils/crmToast.js'
 import { CATEGORIES, accountingApi, apiError, today } from './accounting.js'
 import MoneyInput from '@/components/common/MoneyInput.vue'
+import AccSelect from './AccSelect.vue'
+import AccDate from './AccDate.vue'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -90,6 +84,17 @@ const agentOptions = computed(() => {
   if (props.preset?.user_id && !list.some((x) => x.id === props.preset.user_id)) list.unshift({ id: props.preset.user_id, name: props.preset.user_name || `User #${props.preset.user_id}` })
   return list
 })
+// Options for the searchable selects (hint = second line, also searched).
+const categorySelect = CATEGORIES.map((c) => ({ value: c.value, label: c.label, hint: c.type === 'credit' ? 'Credit · money in' : 'Debit · money out' }))
+const agentName = (id) => agentOptions.value.find((a) => a.id === id)?.name || ''
+// With an agent chosen, the Deal list shows only that agent's deals (the chosen deal always stays).
+const sameId = (a, b) => a != null && b != null && String(a) === String(b)
+const visibleDeals = computed(() => (form.user_id == null || form.user_id === ''
+  ? dealOptions.value
+  : dealOptions.value.filter((d) => sameId(d.agent_id, form.user_id) || sameId(d.id, form.deal_id))))
+const dealSearchPh = computed(() => (form.user_id ? `Search ${agentName(form.user_id) || 'this agent'}'s deals…` : 'Search deal name, unit or agent…'))
+const dealSelect = computed(() => [{ value: null, label: visibleDeals.value.length ? '— none —' : '— no won deals for this agent —' }, ...visibleDeals.value.map((d) => ({ value: d.id, label: d.label, hint: d.hint || agentName(d.agent_id) }))])
+const agentSelect = computed(() => [{ value: null, label: '— none —' }, ...agentOptions.value.map((a) => ({ value: a.id, label: a.name }))])
 const hint = computed(() => {
   if (form.category === 'commission_received' && form.deal_id) return "Adds to this deal's Amount received (Q)."
   if (form.category === 'broker_payout' && form.deal_id) return "Adds to this deal's Paid to broker (S) and the agent's statement."
@@ -123,6 +128,12 @@ watch(() => props.modelValue, (open) => {
 
 function onCategory() {
   form.type = CATEGORIES.find((c) => c.value === form.category)?.type || form.type
+}
+function onAgent() {
+  // Picked another agent: drop a deal that belongs to someone else (unless the deal is locked).
+  if (props.lockDeal || form.deal_id == null || !form.user_id) return
+  const d = dealOptions.value.find((x) => sameId(x.id, form.deal_id))
+  if (d?.agent_id && !sameId(d.agent_id, form.user_id)) form.deal_id = null
 }
 function onDeal() {
   const d = dealOptions.value.find((x) => x.id === form.deal_id)
@@ -168,6 +179,7 @@ async function save() {
 .acm__grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
 .acm__grid label { display: grid; gap: 4px; font-size: 12px; font-weight: 600; color: var(--color-text-secondary, #6b6678); margin: 0; }
 .acm__grid label.full { grid-column: 1 / -1; }
+.acm__grid .accs, .acm__grid .accd { width: 100%; }
 .acm__grid input, .acm__grid select { font-size: 13px; min-height: 36px; padding: 8px 10px; border: 1px solid var(--color-primary-border, #e7dcec); border-radius: 10px; background: var(--color-surface, #fff); color: inherit; width: 100%; }
 .acm__grid input:focus, .acm__grid select:focus { outline: 3px solid rgba(115, 62, 135, 0.25); border-color: var(--color-primary, #733E87); }
 .acm__hint { margin: 10px 0 0; font-size: 12px; color: var(--color-text-muted, #8b8798); }

@@ -60,42 +60,21 @@
             <i :style="{ width: flowW(flow.wait), background: 'var(--ax-wait)' }"></i>
           </div>
           <div class="ax-parts">
-            <div class="ax-part" style="border-color: var(--ax-paid)"><strong>Already paid to {{ firstName }}</strong><b>{{ aed(flow.paid) }}</b><small>{{ flowPct(flow.paid) }} · done</small></div>
-            <div class="ax-part" style="border-color: var(--ax-ready)"><strong>Ready to pay now</strong><b>{{ aed(flow.ready) }}</b><small>{{ flowPct(flow.ready) }} · the client paid, {{ firstName }} not yet</small></div>
-            <div class="ax-part" style="border-color: var(--ax-wait)"><strong>Waiting for the client</strong><b>{{ aed(flow.wait) }}</b><small>{{ flowPct(flow.wait) }} · payable once the developer / client pays</small></div>
-          </div>
-          <div class="ax-owe">
-            <i class="ri-hand-coin-line"></i>
-            <template v-if="s.balance >= 0"><span>The company owes {{ firstName }} now</span><b>{{ aed(s.balance) }}</b></template>
-            <template v-else><span>{{ firstName }} was paid ahead of collection by</span><b>{{ aed(-s.balance) }}</b></template>
+            <div class="ax-part" style="border-color: var(--ax-paid)">
+              <strong>Already paid to {{ firstName }}</strong><b>{{ aed(flow.paid) }}</b>
+              <small>{{ flowPct(flow.paid) }} · done<template v-if="a.avg_days_to_payout !== null"> · first paid on average {{ a.avg_days_to_payout }} {{ a.avg_days_to_payout === 1 ? 'day' : 'days' }} after winning</template></small>
+            </div>
+            <div class="ax-part" style="border-color: var(--ax-ready)">
+              <strong>Ready to pay now</strong><b>{{ aed(flow.ready) }}</b>
+              <small v-if="s.balance < -0.005" class="ax-ahead"><i class="ri-error-warning-line"></i> Paid ahead of collection by {{ aed(-s.balance) }}</small>
+              <small v-else>{{ flowPct(flow.ready) }} · the client paid, {{ firstName }} not yet</small>
+            </div>
+            <div class="ax-part" style="border-color: var(--ax-wait)">
+              <strong>Waiting for the client</strong><b>{{ aed(flow.wait) }}</b>
+              <small>{{ flowPct(flow.wait) }} · <template v-if="a.collection_rate !== null">client has paid {{ pct(a.collection_rate, 0) }} so far</template><template v-else>payable once the developer / client pays</template></small>
+            </div>
           </div>
         </section>
-
-        <div class="ax-facts">
-          <div class="ax-fact">
-            <i class="ri-bank-line"></i>
-            <div>
-              <b>{{ a.collection_rate === null ? 'Nothing yet' : pct(a.collection_rate, 0) + ' collected' }}</b>
-              <span>{{ a.collection_rate === null ? 'No commission to collect yet.' : `Clients and developers paid ${pct(a.collection_rate, 0)} of the commission so far.` }}</span>
-              <div class="ax-meter"><i :style="{ width: meterW(a.collection_rate) }"></i></div>
-            </div>
-          </div>
-          <div class="ax-fact">
-            <i class="ri-checkbox-circle-line"></i>
-            <div>
-              <b>{{ a.payout_rate === null ? 'Nothing to pay yet' : pct(a.payout_rate, 0) + ' paid out' }}</b>
-              <span>{{ a.payout_rate === null ? 'No money collected on these deals yet.' : `Of the money already collected, ${firstName} received ${pct(a.payout_rate, 0)} of their share.` }}</span>
-              <div class="ax-meter"><i :style="{ width: meterW(a.payout_rate) }"></i></div>
-            </div>
-          </div>
-          <div class="ax-fact">
-            <i class="ri-time-line"></i>
-            <div>
-              <b>{{ a.avg_days_to_payout === null ? 'No payments yet' : a.avg_days_to_payout + (a.avg_days_to_payout === 1 ? ' day' : ' days') }}</b>
-              <span>{{ a.avg_days_to_payout === null ? `Shows once ${firstName} gets a first payment on a deal.` : `On average from winning a deal to ${firstName}'s first payment.` }}</span>
-            </div>
-          </div>
-        </div>
 
         <div class="acc-grid2">
           <section class="acc-card">
@@ -177,7 +156,7 @@ import AccountingDealsTable from '@/components/accounting/AccountingDealsTable.v
 import AccountingLedgerTable from '@/components/accounting/AccountingLedgerTable.vue'
 import AccountingEntryModal from '@/components/accounting/AccountingEntryModal.vue'
 import { useUndoDelete } from '@/components/accounting/useUndoDelete.js'
-import { accountingApi, apiError, downloadBlob, initials, money, monthLabel, pct, short, shortDate, today } from '@/components/accounting/accounting.js'
+import { accountingApi, apiError, dealLabel, downloadBlob, initials, money, monthLabel, pct, short, shortDate, today } from '@/components/accounting/accounting.js'
 import { showCrmToast } from '@/utils/crmToast.js'
 import '@/components/accounting/accounting.css'
 
@@ -200,7 +179,8 @@ const firstName = computed(() => String(p.value.name || '').split(' ')[0])
 const agentOptions = computed(() => (p.value.id ? [{ id: p.value.id, name: p.value.name }] : []))
 const agentDeals = computed(() => (data.value?.deals || []).map((r) => ({
   id: r.id,
-  label: `${r.unit_no || r.deal_number || '#' + r.id} · ${r.deal_type_label}`,
+  label: dealLabel(r),
+  hint: [r.deal_type_label, r.deal_number].filter(Boolean).join(' · '),
   agent_id: p.value.id,
 })))
 
@@ -215,7 +195,6 @@ const flow = computed(() => ({
 const flowTotal = computed(() => flow.value.paid + flow.value.ready + flow.value.wait)
 const flowW = (v) => `${flowTotal.value ? (v / flowTotal.value) * 100 : 0}%`
 const flowPct = (v) => `${flowTotal.value ? Math.round((v / flowTotal.value) * 100) : 0}%`
-const meterW = (fraction) => `${fraction === null || fraction === undefined ? 0 : Math.min(100, Math.max(0, fraction * 100))}%`
 
 // Always list the three deal types, so a missing type reads as "0 deals".
 const typeRows = computed(() => {
@@ -348,19 +327,11 @@ a.aa-info__value:hover { color: var(--color-primary, #733E87); }
 .ax-part { border-radius: 12px; padding: 10px 12px; background: var(--color-primary-soft, #f7f2f8); border-left: 5px solid; min-width: 0; }
 .ax-part strong { display: block; font-size: 12.5px; }
 .ax-part b { display: block; font-size: 17px; color: var(--color-primary-ink, #3f2148); }
-.ax-part small { color: var(--color-text-muted, #8b8798); font-size: 11.5px; }
-.ax-owe { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--gradient-primary, linear-gradient(135deg, #733E87, #9d5cb5)); color: #fff; }
-.ax-owe i { font-size: 20px; }
-.ax-owe span { opacity: 0.92; }
-.ax-owe b { font-size: 19px; }
-.ax-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.ax-fact { display: flex; gap: 10px; align-items: flex-start; background: var(--color-surface, #fff); border: 1px solid var(--color-primary-border, #e7dcec); border-radius: 14px; padding: 12px; min-width: 0; }
-.ax-fact > i { flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-size: 19px; color: var(--color-primary, #733E87); background: var(--color-primary-soft, #f7f2f8); }
-.ax-fact b { display: block; font-size: 16px; color: var(--color-primary-ink, #3f2148); }
-.ax-fact span { font-size: 12.5px; color: var(--color-text-secondary, #6b6678); }
+.ax-ahead { color: #b3261e !important; font-weight: 600; }
 .ax-meter { height: 6px; border-radius: 3px; background: var(--color-primary-soft, #f7f2f8); margin-top: 6px; overflow: hidden; }
-.ax-meter--lg { height: 10px; border-radius: 5px; }
 .ax-meter i { display: block; height: 100%; background: var(--ax-paid); border-radius: inherit; }
+.ax-meter--lg { height: 10px; border-radius: 5px; }
+.ax-part small { color: var(--color-text-muted, #8b8798); font-size: 11.5px; }
 .ax-sub { margin: -4px 0 10px !important; }
 .ax-month { display: grid; grid-template-columns: 5.5em minmax(0, 1fr); gap: 8px; align-items: center; margin: 8px 0; font-size: 12.5px; }
 .ax-bars div { display: flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
@@ -375,7 +346,7 @@ a.aa-info__value:hover { color: var(--color-primary, #733E87); }
   .aa-profile { position: static; }
 }
 @media (max-width: 760px) {
-  .ax-parts, .ax-facts { grid-template-columns: minmax(0, 1fr); }
+  .ax-parts { grid-template-columns: minmax(0, 1fr); }
 }
 @media (prefers-reduced-motion: reduce) { .aa-btn { transition: none; } }
 </style>
