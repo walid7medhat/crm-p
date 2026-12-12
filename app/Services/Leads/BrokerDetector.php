@@ -36,21 +36,31 @@ class BrokerDetector
     public const POOL_STAGE_ID = 10;
 
     /**
-     * Stages where leads get the Broker flag: Lead Pool, New Lead, Contacted, Lost, Unqualified
-     * (ids from config/lead_merge.php). Everywhere else is_broker is always 0.
-     * Contacted is label only: the lead keeps its board column (not in parkedStageIds()).
+     * Stages where leads get the Broker flag: every lead stage. Only Lost / Unqualified
+     * brokers leave the board for the Lead Pool Broker tab (parkedStageIds()); in every
+     * other stage the flag is a label only and the lead keeps its column.
      *
      * @return int[]
      */
     public static function stageIds(): array
     {
-        return array_values(array_unique(array_filter([
+        $fixed = [
             (int) config('lead_merge.lead_pool_stage_id', self::POOL_STAGE_ID),
             (int) config('lead_merge.new_lead_stage_id', 3),
-            (int) config('lead_merge.contacted_stage_id', 5),
             (int) config('lead_merge.lost_stage_id', 2),
             (int) config('lead_merge.unqualified_stage_id', 11),
-        ])));
+        ];
+        try {
+            $leadStages = Cache::remember('broker.lead_stage_ids.v1', 600, fn () => DB::table('stages')
+                ->where('stage_type', 'lead')
+                ->pluck('id')
+                ->map(fn ($id) => (int) $id)
+                ->all());
+        } catch (\Throwable) {
+            $leadStages = [];
+        }
+
+        return array_values(array_unique(array_filter(array_merge($fixed, $leadStages))));
     }
 
     /**
@@ -155,7 +165,7 @@ class BrokerDetector
         return null;
     }
 
-    /** Broker flag applies to Lead Pool, New Lead, Lost and Unqualified leads only. */
+    /** Broker flag applies to every lead stage (see stageIds()). */
     public static function inBrokerStage($stageId): bool
     {
         return in_array((int) $stageId, self::stageIds(), true);

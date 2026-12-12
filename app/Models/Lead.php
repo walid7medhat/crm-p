@@ -348,7 +348,11 @@ protected const NON_ENGAGEMENT_FIELDS = [
             return $query;
         }
 
-        /** True when automatic assignment must skip this lead (it is a broker). */
+        /**
+         * True when automatic assignment of a New Lead must skip this lead (it is a broker).
+         * Only checked for New Lead: brokers in Assigned etc. carry the label only, so the
+         * SLA / stuck reassignment still runs for them.
+         */
         public function skipsAutoAssignment(): bool
         {
             return \App\Services\Leads\BrokerDetector::enabled() && (bool) $this->is_broker;
