@@ -6,7 +6,7 @@ use App\Services\Leads\BrokerDetector;
 use Illuminate\Console\Command;
 
 /**
- * Set leads.is_broker on Lead Pool / New Lead / Lost / Unqualified leads (run once after deploy;
+ * Set leads.is_broker on Lead Pool / New Lead / Contacted / Lost / Unqualified leads (run once after deploy;
  * the scheduler re-checks those stages every 10 minutes for leads moved in/out without model
  * events, e.g. raw updates) and clear it on leads that are no longer in one of them.
  */

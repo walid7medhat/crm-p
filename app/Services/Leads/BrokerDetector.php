@@ -36,8 +36,9 @@ class BrokerDetector
     public const POOL_STAGE_ID = 10;
 
     /**
-     * Stages where leads get the Broker flag: Lead Pool, New Lead, Lost, Unqualified
+     * Stages where leads get the Broker flag: Lead Pool, New Lead, Contacted, Lost, Unqualified
      * (ids from config/lead_merge.php). Everywhere else is_broker is always 0.
+     * Contacted is label only: the lead keeps its board column (not in parkedStageIds()).
      *
      * @return int[]
      */
@@ -46,6 +47,7 @@ class BrokerDetector
         return array_values(array_unique(array_filter([
             (int) config('lead_merge.lead_pool_stage_id', self::POOL_STAGE_ID),
             (int) config('lead_merge.new_lead_stage_id', 3),
+            (int) config('lead_merge.contacted_stage_id', 5),
             (int) config('lead_merge.lost_stage_id', 2),
             (int) config('lead_merge.unqualified_stage_id', 11),
         ])));
