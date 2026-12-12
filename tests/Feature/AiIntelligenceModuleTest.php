@@ -584,6 +584,38 @@ class AiIntelligenceModuleTest extends TestCase
         $this->assertSame([], $message['leads']);
     }
 
+    public function test_ask_alt_answers_in_the_language_of_the_question(): void
+    {
+        config([
+            'ai_intelligence.enabled' => true,
+            'ai_intelligence.api_key' => 'test-only',
+            'ai_intelligence.model' => 'gpt-4o-mini',
+        ]);
+
+        $super = $this->makeUser('Ask ALT Language', 'super_admin');
+        $plan = $this->openAiText([
+            'intent' => 'chat',
+            'stage_name' => '',
+            'person_name' => '',
+            'name_variants' => [],
+            'lead_focus' => 'any',
+            'follow_previous' => false,
+            'terms' => [],
+        ]);
+
+        Http::fake(['api.openai.com/*' => Http::sequence()
+            ->push($plan)
+            ->push($this->openAiText(['reply' => 'أهلاً، تحب أدورلك على إيه؟', 'suggestions' => ['قولي الحضور']]))
+            ->push($this->openAiText(['reply' => 'Hi. What should I look up?', 'suggestions' => ['Who was late today', 'قولي الحضور']]))]);
+
+        $english = $this->asUser($super)->postJson('/api/admin/ai-ask/messages', [
+            'message' => 'how are you',
+        ]);
+        $english->assertOk();
+        $this->assertSame('Hi. What should I look up?', $english->json('data.message.body'));
+        $this->assertSame(['Who was late today'], $english->json('data.message.suggestions'));
+    }
+
     public function test_ask_alt_lists_leads_in_a_stage_from_arabic_letters(): void
     {
         config([
@@ -902,9 +934,11 @@ class AiIntelligenceModuleTest extends TestCase
                 $call('l2', 'search_listings', ['filters' => ['mine' => true] + $listingFilters, 'limit' => 20]),
                 $call('l3', 'search_listings', ['filters' => ['text' => $theirUnit, 'purpose' => 'any'] + $listingFilters, 'limit' => 20]),
             ]];
-            $final = $this->openAiText(['reply' => 'Here they are.', 'lead_ids' => [], 'person_ids' => [], 'suggestions' => [],
-                'deal_ids' => [$myDeal->id, $theirDeal->id], 'listing_ids' => [$myListing->id, $theirListing->id]]);
-            Http::fake(['api.openai.com/*' => Http::sequence()->push($plan)->push($calls)->push($final)->push($plan)->push($calls)->push($final)]);
+            $shown = ['lead_ids' => [], 'person_ids' => [], 'suggestions' => [],
+                'deal_ids' => [$myDeal->id, $theirDeal->id], 'listing_ids' => [$myListing->id, $theirListing->id]];
+            $finalAr = $this->openAiText(['reply' => 'دول الديلز والشقق.'] + $shown);
+            $finalEn = $this->openAiText(['reply' => 'Here they are.'] + $shown);
+            Http::fake(['api.openai.com/*' => Http::sequence()->push($plan)->push($calls)->push($finalAr)->push($plan)->push($calls)->push($finalEn)]);
 
             // A sales agent: own deals only; the shared listings pool, and "mine" is their own.
             $this->actingAs($mine, 'api');
