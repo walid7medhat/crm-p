@@ -329,8 +329,8 @@ class StageController extends Controller
         // Temporary benchmark switch — see config/lead_scoring.php → kanban_search.skip_ranking
         $skipSearchRanking = $isTextSearch && (bool) config('lead_scoring.kanban_search.skip_ranking', false);
         // Super-admin "Duplicates" toggle — same soft board path as text search (skip exact COUNT).
-        $isDuplicateFilter = ($request->boolean('has_duplicate') || $request->boolean('has_blacklist'))
-            && $user->canUseDuplicateFilters();
+        $isDuplicateFilter = (($request->boolean('has_duplicate') || $request->boolean('has_blacklist'))
+            && $user->canUseDuplicateFilters()) || $this->wantsBrokerOnly($request);
         $skipHeavyBoardAggregates = $isTextSearch || $skipSearchRanking || $isDuplicateFilter;
 
         // ================= analytics counts (chip totals, pre-heat-filter) =================
@@ -725,8 +725,8 @@ class StageController extends Controller
 
             $baseLeadsQuery = $this->scopedLeadsQuery($request, $user);
             $isTextSearch = $request->filled('search') && LeadTextSearch::isActionable((string) $request->search);
-            $isDuplicateFilter = ($request->boolean('has_duplicate') || $request->boolean('has_blacklist'))
-                && $user->canUseDuplicateFilters();
+            $isDuplicateFilter = (($request->boolean('has_duplicate') || $request->boolean('has_blacklist'))
+                && $user->canUseDuplicateFilters()) || $this->wantsBrokerOnly($request);
 
             if ($request->filled('heat')) {
                 $heat = $request->heat;
@@ -1819,6 +1819,18 @@ public function getOffices()
         if ($request->boolean('has_blacklist') && auth()->user()?->canUseDuplicateFilters()) {
             $query->hasBlacklistDuplicate();
         }
+        // "Broker" toggle (super admin): only broker-flagged leads. Lost / Unqualified brokers
+        // stay off the board (hideParkedBrokers) — they live in the Lead Pool Broker tab.
+        if ($this->wantsBrokerOnly($request)) {
+            $query->where('leads.is_broker', true);
+        }
+    }
+
+    private function wantsBrokerOnly(Request $request): bool
+    {
+        return $request->boolean('broker_only')
+            && \App\Services\Leads\BrokerDetector::enabled()
+            && (bool) auth()->user()?->hasRole('super_admin');
     }
 
     /**

@@ -92,7 +92,8 @@
                 :metrics="leadAnalyticsMetrics"
                 :active-filter="activeShortcutFilter"
                 :show-flags="canUseFlagFilters"
-                :flags="{ duplicates: liveDuplicatesOnly, blacklist: liveBlacklistOnly }"
+                :show-broker-flag="canUseBrokerFilter"
+                :flags="{ duplicates: liveDuplicatesOnly, blacklist: liveBlacklistOnly, broker: liveBrokerOnly }"
                 @toggle-filter="onShortcutFilterToggle"
                 @toggle-flag="onFlagToggle"
             />
@@ -2679,6 +2680,9 @@ function restoreBoardFromSearchSnapshot() {
 const liveDuplicatesOnly = ref(false)
 /** Super-admin Blacklisted toggle — same instant hide, on has_service_duplicate. */
 const liveBlacklistOnly = ref(false)
+/** Super-admin Broker toggle (broker_only) — instant hide of non-broker cards. */
+const liveBrokerOnly = ref(false)
+const canUseBrokerFilter = computed(() => !!user.value?.roles?.includes('super_admin'))
 
 /** FLAGS chips: same audience as the API (User::canUseDuplicateFilters). */
 const canUseFlagFilters = computed(() =>
@@ -2695,6 +2699,7 @@ function syncLiveTextFromQuery(q) {
         liveTextSearch.value = ''
         liveDuplicatesOnly.value = false
         liveBlacklistOnly.value = false
+        liveBrokerOnly.value = false
         return
     }
     liveTextSearch.value = String(
@@ -2702,6 +2707,7 @@ function syncLiveTextFromQuery(q) {
     ).trim()
     liveDuplicatesOnly.value = !!(q.has_duplicate)
     liveBlacklistOnly.value = !!(q.has_blacklist)
+    liveBrokerOnly.value = !!(q.broker_only)
 }
 
 /** Lead deleted from the lead view modal — drop its card without waiting for realtime. */
@@ -2718,6 +2724,9 @@ function onKanbanLeadLiveFilter(event) {
     }
     if (Object.prototype.hasOwnProperty.call(event?.detail || {}, 'blacklistOnly')) {
         liveBlacklistOnly.value = !!event.detail.blacklistOnly
+    }
+    if (Object.prototype.hasOwnProperty.call(event?.detail || {}, 'brokerOnly')) {
+        liveBrokerOnly.value = !!event.detail.brokerOnly
     }
 }
 
@@ -2740,6 +2749,7 @@ function leadCardIsVisible(lead) {
     return !leadIsParkedBroker(lead)
         && leadMatchesShortcutFilter(lead) && leadMatchesLiveText(lead)
         && leadMatchesDuplicatesOnly(lead) && leadMatchesBlacklistOnly(lead)
+        && (!liveBrokerOnly.value || !!lead?.is_broker)
 }
 
 /** Text / field text and/or navbar toggles: cards stay visible (live filter), no blocking overlay. */
@@ -2754,6 +2764,7 @@ function isSoftLiveFilter(params) {
             'email',
             'has_duplicate',
             'has_blacklist',
+            'broker_only',
         ].includes(key))
 }
 
@@ -3289,6 +3300,8 @@ function buildLeadSearchApiParams(q = {}) {
         ...(q.has_duplicate && { has_duplicate: 1 }),
         // Super admin "Blacklisted" toggle (navbar); same — ignored for other roles.
         ...(q.has_blacklist && { has_blacklist: 1 }),
+        // Super admin "Broker" toggle (navbar); ignored by the API for other roles.
+        ...(q.broker_only && { broker_only: 1 }),
     }
 
     if (q.office_branch != null && q.office_branch !== '') {
@@ -3553,7 +3566,7 @@ const executeFetchLeads = async (options = {}) => {
     const q = effectiveSearchParams.value
     const params = {
         // Smaller first page on free-text / duplicates → faster TTFB; load-more still available.
-        per_page: ((q.search && String(q.search).trim()) || q.has_duplicate || q.has_blacklist)
+        per_page: ((q.search && String(q.search).trim()) || q.has_duplicate || q.has_blacklist || q.broker_only)
             ? Math.min(Number(leadsPerPage.value) || 15, 12)
             : leadsPerPage.value,
         page: 1,

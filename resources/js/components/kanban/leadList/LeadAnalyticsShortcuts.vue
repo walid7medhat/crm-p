@@ -110,7 +110,12 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
-  /** `{ duplicates: bool, blacklist: bool }` — which flags are on. */
+  /** Super admin only: add the "Broker" chip to FLAGS. */
+  showBrokerFlag: {
+    type: Boolean,
+    default: false,
+  },
+  /** `{ duplicates: bool, blacklist: bool, broker: bool }` — which flags are on. */
   flags: {
     type: Object,
     default: () => ({}),
@@ -119,10 +124,13 @@ const props = defineProps({
 
 const emit = defineEmits(['toggle-filter', 'toggle-flag'])
 
-const flagChips = [
+const allFlagChips = [
   { key: 'has_duplicate', stateKey: 'duplicates', label: 'Duplicates', tone: 'duplicates', icon: 'lucide:copy', hint: 'Show only leads with a duplicate' },
   { key: 'has_blacklist', stateKey: 'blacklist', label: 'Blacklisted', tone: 'blacklist', icon: 'lucide:ban', hint: 'Show only blacklisted leads' },
+  { key: 'broker_only', stateKey: 'broker', label: 'Broker', tone: 'broker', icon: 'lucide:briefcase', hint: 'Show only broker leads', brokerOnly: true },
 ]
+
+const flagChips = computed(() => allFlagChips.filter((f) => !f.brokerOnly || props.showBrokerFlag))
 
 const isMobileTemp = computed(() => props.variant === 'mobile-temp')
 
@@ -332,6 +340,10 @@ function onChipClick(key) {
 
 .lfs-pill--duplicates {
   --pill-accent: var(--color-primary);
+}
+
+.lfs-pill--broker {
+  --pill-accent: #d97706;
 }
 
 .lfs-pill--blacklist {

@@ -242,6 +242,17 @@
             >
               <iconify-icon icon="lucide:ban" aria-hidden="true" />
             </button>
+            <button
+              v-if="showBrokerToggle"
+              type="button"
+              class="dup-only-toggle dup-only-toggle--mobile dup-only-toggle--broker"
+              :class="{ 'is-active': brokerOnly }"
+              :aria-pressed="brokerOnly ? 'true' : 'false'"
+              aria-label="Show only broker leads"
+              @click.stop="toggleBrokerOnly"
+            >
+              <iconify-icon icon="lucide:briefcase" aria-hidden="true" />
+            </button>
             </div>
             <div
               v-if="resolvedActiveFilters.length"
@@ -1942,6 +1953,10 @@ const blacklistOnly = computed(() => !!lastQuery.value?.has_blacklist);
 
 const toggleDuplicatesOnly = () => toggleQueryFlag('has_duplicate', 'duplicatesOnly');
 const toggleBlacklistOnly = () => toggleQueryFlag('has_blacklist', 'blacklistOnly');
+// "Broker" toggle (broker_only): super admin only, on the API too.
+const showBrokerToggle = computed(() => isSuperAdmin.value && showDuplicatesToggle.value);
+const brokerOnly = computed(() => !!lastQuery.value?.broker_only);
+const toggleBrokerOnly = () => toggleQueryFlag('broker_only', 'brokerOnly');
 
 /** Board FLAGS chips (leads.vue) ask the navbar to flip a flag; the query lives here. */
 function onLeadFlagToggle(event) {
@@ -1949,6 +1964,7 @@ function onLeadFlagToggle(event) {
     const flag = event?.detail?.flag;
     if (flag === 'has_duplicate') toggleDuplicatesOnly();
     else if (flag === 'has_blacklist') toggleBlacklistOnly();
+    else if (flag === 'broker_only' && showBrokerToggle.value) toggleBrokerOnly();
 }
 
 const toggleQueryFlag = (key, liveKey) => {
@@ -6395,6 +6411,21 @@ body:has(.modal.show, [class*="modal-overlay"], .complete-fields-overlay, .date-
 .dup-only-toggle--blacklist.is-active {
   background: linear-gradient(135deg, #be6666 0%, #b66262 100%);
   border-color: #b66262;
+  color: #ffffff;
+}
+
+/* Broker toggle — amber, like the card's Broker badge */
+.dup-only-toggle--broker {
+  color: #d97706;
+}
+
+.dup-only-toggle--broker:hover {
+  border-color: #d97706;
+}
+
+.dup-only-toggle--broker.is-active {
+  background: linear-gradient(135deg, #fbbf24 0%, #d97706 100%);
+  border-color: #d97706;
   color: #ffffff;
 }
 
